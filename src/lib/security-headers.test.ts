@@ -9,6 +9,7 @@ import {
   renderHeadersFile,
   securityHeaders,
 } from './security-headers.ts';
+import { googleFontsHref } from './font-families.ts';
 
 const HEADERS_FILE = new URL('../../public/_headers', import.meta.url);
 const NEXT_CONFIG = new URL('../../next.config.ts', import.meta.url);
@@ -29,6 +30,14 @@ test('report-only CSP keeps inline scripts/styles and allows fonts/images but bl
   assert.match(CSP_REPORT_ONLY_VALUE, /font-src[^;]*https:/);
   assert.match(CSP_REPORT_ONLY_VALUE, /frame-ancestors 'self'/);
   assert.match(CSP_REPORT_ONLY_VALUE, /report-uri \/api\/csp-report/);
+});
+
+test('report-only CSP allows the Google Fonts stylesheet actually loaded by the page', () => {
+  const href = googleFontsHref(['latin']);
+  assert.ok(href, 'Google Fonts stylesheet URL must exist');
+  const origin = new URL(href).origin;
+  const styleSrc = CSP_REPORT_ONLY_VALUE.match(/(?:^|;)\s*style-src([^;]*)/)?.[1] ?? '';
+  assert.ok(styleSrc.includes(origin), `style-src must allow ${origin}`);
 });
 
 test('renderHeadersFile emits one indented line per header under each rule', () => {
