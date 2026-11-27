@@ -275,10 +275,6 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   }, [cachedSongs]);
 
   useEffect(() => {
-    void requestSongList('all').then(applySongListResult);
-  }, [applySongListResult]);
-
-  useEffect(() => {
     if (!currentUser?.email) return;
     // Cached identity may be shown first; refresh-backed state re-runs this only when it changed.
     fetch('/api/songs?favorites=1').then(r => r.json()).then(favs => {
@@ -287,7 +283,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
     fetch('/api/collections').then(r => r.json()).then(setCollections).catch(() => {});
   }, [currentUser?.email]);
 
-  // Re-fetch songs when "my songs" toggle changes
+  // The single list loader: runs on mount and whenever "my songs" changes.
   useEffect(() => {
     void requestSongList(mySongsOnly ? 'mine' : 'all').then(applySongListResult);
   }, [mySongsOnly, applySongListResult]);
