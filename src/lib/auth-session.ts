@@ -112,8 +112,15 @@ export function useAuthSession() {
     window.addEventListener(SESSION_EVENT, sync);
     refreshAuthSession()
       .then((next) => setSession((previous) => sessionsEqual(previous, next) ? previous : next))
-      // A transient network error must not turn a known cached login state into a false logout.
-      .catch(() => {});
+      .catch(() => {
+        // A transient network error must not turn a known cached login state into a false logout.
+        // With no cache at all (e.g. an offline cold start), staying `null` means every
+        // consumer reads "still loading" forever — settle on the same disconnected
+        // session the homepage CTA uses when its status request fails.
+        if (!getCachedAuthSession()) {
+          setSession((previous) => previous ?? { user: null, spotify: { connected: false } });
+        }
+      });
     return () => window.removeEventListener(SESSION_EVENT, sync);
   }, []);
 
