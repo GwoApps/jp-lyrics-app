@@ -95,18 +95,6 @@ export default function FuriganaEditPage() {
       const data = (await res.json()) as SongData;
       setLoadError(false);
       setSong(data);
-      if (!data.cover_url) {
-        fetch(`/api/songs/${id}/cover`)
-          .then(async (coverResponse) => {
-            if (!coverResponse.ok) return null;
-            const coverData = await coverResponse.json() as { cover_url?: string | null };
-            return coverData.cover_url ?? null;
-          })
-          .then((url) => {
-            if (url) setSong((current) => current ? { ...current, cover_url: url } : current);
-          })
-          .catch(() => {});
-      }
       const parsed = parseFurigana(data.lyrics_furigana);
       // Legacy/generated annotations can become stale after lyrics are edited. Rebuild them before
       // presenting the editor so a one-word reading correction never submits an invalid full payload.

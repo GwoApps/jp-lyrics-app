@@ -373,17 +373,7 @@ export function useSongData(id: string): UseSongDataReturn {
     if (data.lyrics_translation_reasoning) {
       seedFromLoad(data);
     }
-    if (!data.spotify_track_id && data.permissions?.can_edit) {
-      fetch(`/api/songs/${id}/cover`)
-        .then(async (metadataResponse) => {
-          if (!metadataResponse.ok) return null;
-          const refreshed = await fetch(`/api/songs/${id}`, { cache: 'no-store' });
-          return refreshed.ok ? refreshed.json() : null;
-        })
-        .then((enriched) => { if (enriched) setSong(enriched); })
-        .catch(() => {});
-    }
-  }, [id, seedFromLoad]);
+  }, [seedFromLoad]);
 
   // ── Sync sub-hook ──────────────────────────────────────
   const {

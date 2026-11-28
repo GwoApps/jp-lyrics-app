@@ -122,18 +122,6 @@ export default function TranslationEditPage() {
       const data = (await res.json()) as SongData;
       setLoadError(false);
       setSong(data);
-      if (!data.cover_url) {
-        fetch(`/api/songs/${id}/cover`)
-          .then(async (coverResponse) => {
-            if (!coverResponse.ok) return null;
-            const coverData = await coverResponse.json() as { cover_url?: string | null };
-            return coverData.cover_url ?? null;
-          })
-          .then((url) => {
-            if (url) setSong((current) => current ? { ...current, cover_url: url } : current);
-          })
-          .catch(() => {});
-      }
       const rawLines = data.lyrics_raw.split('\n');
       // Index-aligned to the current lyric lines; stale non-string slots become
       // '' and extra entries are dropped instead of shifting later lines.

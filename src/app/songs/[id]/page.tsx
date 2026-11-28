@@ -366,8 +366,8 @@ export default function SongViewPage() {
   // content from the first rendered frame. Read after hydration, since
   // localStorage takes no part in the server render (issue #419).
   const cachedCoverUrl = useCachedSongCover(id);
-  const [fetchedCoverUrl, setFetchedCoverUrl] = useState<string | null>(null);
-  const fallbackCoverUrl = fetchedCoverUrl ?? cachedCoverUrl;
+  const fallbackCoverUrl = cachedCoverUrl;
+
   const [showSongInfo, setShowSongInfo] = useState(false);
   const [showDownloadDialog, setShowDownloadDialog] = useState(false);
   // The favorite is otherwise only reachable from the home list's star; the
@@ -429,22 +429,6 @@ export default function SongViewPage() {
       cacheSongCover(id, data.song.cover_url);
     }
   }, [data.song?.cover_url, id]);
-  useEffect(() => {
-    if (!id || !currentUserEmail || !spotifyConnected || coverUrl || !data.song?.permissions?.can_edit) return;
-    fetch(`/api/songs/${id}/cover`)
-      .then(async (r) => {
-        if (!r.ok) return null;
-        const d = await r.json();
-        return d.cover_url as string | null;
-      })
-      .then((url) => {
-        if (url) {
-          cacheSongCover(id, url);
-          setFetchedCoverUrl(url);
-        }
-      })
-      .catch(() => {});
-  }, [id, currentUserEmail, spotifyConnected, coverUrl, data.song?.permissions?.can_edit]);
   // Roving keyboard focus on one row (issue #473): the container stays the only
   // Tab stop, while aria-current names the row j/k/Enter operate on. Playback
   // follow owns the same attribute for the active line, so browsing pauses it
