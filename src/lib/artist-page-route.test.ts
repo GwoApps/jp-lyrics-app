@@ -11,7 +11,14 @@ const source = readFileSync(new URL('../app/artists/[name]/page.tsx', import.met
 const exports: { default?: (props: { params: Promise<{ name: string }> }) => Promise<ReactElement<{ name: string }>> } = {};
 runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText, {
   exports,
-  require: (specifier: string) => specifier === '@/components/artists/ArtistDetailPage' ? { default: 'artist-detail' } : require(specifier),
+  require: (specifier: string) => {
+    if (specifier === '@/components/artists/ArtistDetailPage') return { default: 'artist-detail' };
+    // Metadata locale lookup is irrelevant to this decoding test; keep the VM
+    // offline instead of pulling in the full root layout (React, CSS, ...).
+    if (specifier === '@/app/layout') return { readRequestLocaleForMetadata: async () => 'ja' };
+    if (specifier === '@/lib/route-metadata') return { artistDetailDescription: (value: string) => value };
+    return require(specifier);
+  },
 });
 for (const name of ['明透', 'AC/DC', '100% Artist', 'Literal %20 name', 'A & B']) {
   test(`artist page decodes its raw Next page segment exactly once: ${name}`, async () => {

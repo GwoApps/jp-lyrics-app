@@ -2,11 +2,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
-  DEFAULT_DESCRIPTION, SITE_NAME, buildSongMetadata, songDescription, songTitle,
+  ALBUMS_DESCRIPTION, ARTISTS_DESCRIPTION, DEFAULT_DESCRIPTION, SITE_NAME,
+  artistDetailDescription, buildSongMetadata, songDescription, songTitle,
 } from './route-metadata.ts';
 
 const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8');
 const songLayout = readFileSync(new URL('../app/songs/[id]/layout.tsx', import.meta.url), 'utf8');
+const albumsPage = readFileSync(new URL('../app/albums/page.tsx', import.meta.url), 'utf8');
+const artistsPage = readFileSync(new URL('../app/artists/page.tsx', import.meta.url), 'utf8');
+const artistDetailPage = readFileSync(new URL('../app/artists/[name]/page.tsx', import.meta.url), 'utf8');
 
 /** Mimic the root layout template to catch duplicated site names. */
 function templateTitle(title: unknown): string {
@@ -153,4 +157,45 @@ test('root layout sets an env-derived metadataBase; song metadata is absolute fr
   assert.match(layout, /x-forwarded-host/);
   assert.match(layout, /host/);
   assert.match(songLayout, /resolveSiteOrigin/);
+});
+
+test('library route descriptions cover all four locales (issue #543)', () => {
+  for (const table of [DEFAULT_DESCRIPTION, ALBUMS_DESCRIPTION, ARTISTS_DESCRIPTION]) {
+    assert.deepEqual(Object.keys(table).sort(), ['en', 'ja', 'zh-CN', 'zh-TW']);
+    for (const value of Object.values(table)) assert.ok(value && typeof value === 'string');
+  }
+  // Each locale has distinct copy; no stale Japanese text leaks into other locales.
+  for (const table of [ALBUMS_DESCRIPTION, ARTISTS_DESCRIPTION]) {
+    assert.equal(new Set(Object.values(table)).size, 4);
+    assert.match(table.en, /^Lyrics Note/);
+    assert.doesNotMatch(table['zh-CN'], /[ぁ-んァ-ン]/);
+    assert.doesNotMatch(table['zh-TW'], /[ぁ-んァ-ン]/);
+  }
+});
+
+test('artist detail description keeps the name verbatim and localizes the template', () => {
+  const name = '稀羽すう';
+  assert.equal(artistDetailDescription(name, 'ja'), '稀羽すう の歌詞・アルバム一覧 — 歌詞ノート。');
+  assert.equal(artistDetailDescription(name, 'en'), '稀羽すう — lyrics and albums on Lyrics Note.');
+  assert.equal(artistDetailDescription(name, 'zh-CN'), '稀羽すう 的歌词与专辑列表 — 歌词笔记。');
+  assert.equal(artistDetailDescription(name, 'zh-TW'), '稀羽すう 的歌詞與專輯列表 — 歌詞筆記。');
+  for (const locale of ['ja', 'en', 'zh-CN', 'zh-TW'] as const) {
+    assert.ok(artistDetailDescription(name, locale).startsWith(name));
+  }
+  // Empty name falls back to the localized artists index description.
+  assert.equal(artistDetailDescription('', 'en'), ARTISTS_DESCRIPTION.en);
+  assert.equal(artistDetailDescription('  ', 'zh-CN'), ARTISTS_DESCRIPTION['zh-CN']);
+});
+
+test('albums and artists pages generate their description from the request locale', () => {
+  for (const [source, descTable] of [[albumsPage, 'ALBUMS_DESCRIPTION'], [artistsPage, 'ARTISTS_DESCRIPTION']] as const) {
+    assert.match(source, /export async function generateMetadata\(\)/);
+    assert.match(source, /readRequestLocaleForMetadata\(\)/);
+    assert.ok(source.includes(`description: ${descTable}[`));
+    assert.doesNotMatch(source, /export const metadata/);
+    assert.doesNotMatch(source, /歌詞ノートの/);
+  }
+  assert.match(artistDetailPage, /readRequestLocaleForMetadata\(\)/);
+  assert.match(artistDetailPage, /artistDetailDescription\(name, locale\)/);
+  assert.doesNotMatch(artistDetailPage, /の歌詞・アルバム一覧/);
 });

@@ -16,6 +16,34 @@ export const DEFAULT_DESCRIPTION: Record<Locale, string> = {
   'zh-TW': '歌詞筆記 — 附注音的日語歌詞，支援與 Spotify 同步。',
 };
 
+/** Descriptions for the static library routes, aligned with `DEFAULT_DESCRIPTION` (issue #543). */
+export const ALBUMS_DESCRIPTION: Record<Locale, string> = {
+  ja: '歌詞ノートのアルバム一覧 — 曲名・歌手で整理した歌詞ライブラリ。',
+  en: 'Lyrics Note — Browse albums, organized by song title and artist.',
+  'zh-CN': '歌词笔记 — 按曲名和歌手整理的专辑列表。',
+  'zh-TW': '歌詞筆記 — 依曲名與歌手整理的專輯列表。',
+};
+
+export const ARTISTS_DESCRIPTION: Record<Locale, string> = {
+  ja: '歌詞ノートのアーティスト一覧 — 歌手ごとに歌詞を探す。',
+  en: 'Lyrics Note — Browse artists and find lyrics by singer.',
+  'zh-CN': '歌词笔记 — 按歌手查找歌词的艺人列表。',
+  'zh-TW': '歌詞筆記 — 依歌手尋找歌詞的藝人列表。',
+};
+
+/** The artist name stays verbatim; only the surrounding template is localized. */
+export function artistDetailDescription(name: string, locale: Locale): string {
+  const value = name.trim();
+  if (!value) return ARTISTS_DESCRIPTION[locale];
+  const templates: Record<Locale, (value: string) => string> = {
+    ja: (value) => `${value} の歌詞・アルバム一覧 — 歌詞ノート。`,
+    en: (value) => `${value} — lyrics and albums on Lyrics Note.`,
+    'zh-CN': (value) => `${value} 的歌词与专辑列表 — 歌词笔记。`,
+    'zh-TW': (value) => `${value} 的歌詞與專輯列表 — 歌詞筆記。`,
+  };
+  return templates[locale](value);
+}
+
 /**
  * Build a song page's title/description from the row we already read for the
  * ACL check. Lyrics are turned into a short caption without revealing any

@@ -1,14 +1,16 @@
 import type { Metadata } from 'next';
 import ArtistDetailPage from '@/components/artists/ArtistDetailPage';
+import { readRequestLocaleForMetadata } from '@/app/layout';
+import { artistDetailDescription } from '@/lib/route-metadata';
 
 export async function generateMetadata(
   { params }: { params: Promise<{ name: string }> },
 ): Promise<Metadata> {
-  const { name: segment } = await params;
+  const [{ name: segment }, locale] = await Promise.all([params, readRequestLocaleForMetadata()]);
   const name = decodeURIComponent(segment).trim();
   return {
     ...(name ? { title: name } : {}),
-    description: `${name} の歌詞・アルバム一覧 — 歌詞ノート。`,
+    description: artistDetailDescription(name, locale),
   };
 }
 

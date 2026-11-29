@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import SongLibraryPage from '@/components/home/SongLibraryPage';
+import { readRequestLocaleForMetadata } from '@/app/layout';
+import { ALBUMS_DESCRIPTION } from '@/lib/route-metadata';
 
-export const metadata: Metadata = {
-  description: '歌詞ノートのアルバム一覧 — 曲名・歌手で整理した歌詞ライブラリ。',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { description: ALBUMS_DESCRIPTION[await readRequestLocaleForMetadata()] };
+}
 
 export default function AlbumsPage() {
   return <SongLibraryPage key="albums" listKind="albums" />;

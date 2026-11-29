@@ -1,9 +1,11 @@
 import type { Metadata } from 'next';
 import ArtistsPage from '@/components/artists/ArtistsPage';
+import { readRequestLocaleForMetadata } from '@/app/layout';
+import { ARTISTS_DESCRIPTION } from '@/lib/route-metadata';
 
-export const metadata: Metadata = {
-  description: '歌詞ノートのアーティスト一覧 — 歌手ごとに歌詞を探す。',
-};
+export async function generateMetadata(): Promise<Metadata> {
+  return { description: ARTISTS_DESCRIPTION[await readRequestLocaleForMetadata()] };
+}
 
 export default function Page() {
   return <ArtistsPage />;
