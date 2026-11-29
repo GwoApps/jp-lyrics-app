@@ -197,6 +197,11 @@ export function useSongData(id: string): UseSongDataReturn {
 
   const [song, setSong] = useState<SongData | null>(null);
   const [loading, setLoading] = useState(true);
+  // Only the newest song request may apply its result: the language reproject
+  // (issue #551) can finish before the initial unprojected fetch it replaces.
+  const songRequestSeqRef = useRef(0);
+  // The language the mount request actually used (null = unprojected).
+  const mountLangRef = useRef<string | null | undefined>(undefined);
   // Kept in a ref so refreshSong/fetchSong stay stable (useTranslation calls
   // them from its own callbacks; changing identity would restart effects).
   const targetLangRef = useRef<string | null>(null);
@@ -395,10 +400,38 @@ export function useSongData(id: string): UseSongDataReturn {
   // Fetch the single song on mount. The previous full public-song list fetch
   // was removed — the detail page no longer needs the entire catalogue for a
   // single "now playing" match; callers use `matchSong` on demand instead.
+  // ISSUE #551: the target language is still resolving from /api/me/settings
+  // at this point, so the first request has no `translation_lang`. The effect
+  // below re-projects the song once that language is known; both requests use
+  // this same fetch/apply path so no extra request is stacked on #537's dedup.
   useEffect(() => {
     if (!id) return;
-    void fetchSong().then((result) => { applySongResult(result); setLoading(false); });
+    // Capture the language the mount request actually used. If settings resolve
+    // first, this includes the projection and no follow-up request is needed.
+    const mountLang = targetLangRef.current;
+    mountLangRef.current = mountLang;
+    const seq = ++songRequestSeqRef.current;
+    void fetchSong(mountLang ?? undefined).then((result) => {
+      if (seq === songRequestSeqRef.current) applySongResult(result);
+      setLoading(false);
+    });
   }, [id, fetchSong, applySongResult]);
+
+  // ISSUE #551: on first load `targetLangRef` is null while useTranslation is
+  // awaiting the shared /api/me/settings request, so the mount fetch falls back
+  // to the legacy columns (last writer's language). Re-project the song as soon
+  // as that first language resolves. `setTargetLang` already refetches on an
+  // explicit switch, so only the initial resolution gets a follow-up request.
+  const initialLangSyncRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!id || !targetLang || initialLangSyncRef.current === id) return;
+    initialLangSyncRef.current = id;
+    if (mountLangRef.current === targetLang) return; // mount fetch already projected
+    const seq = ++songRequestSeqRef.current;
+    void fetchSong(targetLang).then((result) => {
+      if (seq === songRequestSeqRef.current) applySongResult(result);
+    });
+  }, [id, targetLang, fetchSong, applySongResult]);
 
   const handleDelete = useCallback(() => {
     if (!song) return;
