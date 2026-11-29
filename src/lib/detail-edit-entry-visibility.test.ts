@@ -19,6 +19,7 @@ const pageSource = read('src/app/songs/[id]/page.tsx');
 const toolbarSource = read('src/components/song/ToolbarMenu.tsx');
 const lineSource = read('src/components/FuriganaLine.tsx');
 const mobileSource = read('src/components/song/MobileMenu.tsx');
+const translationHookSource = read('src/hooks/useTranslation.ts');
 
 const mustMatch = (source: string, pattern: RegExp, message: string) => {
   assert.ok(pattern.test(source), message);
@@ -78,4 +79,13 @@ test('lyrics line context menu: furigana correction is hidden for readers', () =
 
 test('mobile menu keeps its own edit submenu guard', () => {
   mustMatch(mobileSource, /\{canEdit && \(/, '移动端编辑子菜单缺少 canEdit 守卫');
+});
+
+test('the "translate it now?" toast is not offered to readers', () => {
+  // A reader cannot translate; the toast action would only 403.
+  mustMatch(
+    translationHookSource,
+    /song\?\.permissions\?\.can_edit === true/,
+    '翻译提示没有按 can_edit 收口（游客会看到只触发 403 的「翻译」按钮）',
+  );
 });
