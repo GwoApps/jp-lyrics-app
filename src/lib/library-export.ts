@@ -8,8 +8,8 @@
  * back to the importer.
  *
  * v2 adds favorites, collections and uploaded cover artwork so the document
- * can serve as a genuine disaster-recovery backup. v1 files (songs only) stay
- * readable by the importer.
+ * can serve as a genuine disaster-recovery backup. Only v2 files are accepted
+ * by the importer.
  *
  * Pure functions over row objects: no DB handle, no server/runtime dependency,
  * so the shape can be unit-tested in isolation.
@@ -18,13 +18,10 @@
 /** Bump when the JSON shape changes incompatibly. */
 export const LIBRARY_EXPORT_VERSION = 2;
 
-/** Earliest payload version the importer still accepts. */
-export const LIBRARY_IMPORT_MIN_VERSION = 1;
-
 /** Current payload format tag. */
 export const LIBRARY_EXPORT_FORMAT = 'jp-lyrics-library';
 
-/** Version tag placed in every exported file for forward/backward compatibility. */
+/** Timestamp placed in every exported file. */
 export function libraryExportGeneratedAt(now = new Date()): string {
   return now.toISOString();
 }

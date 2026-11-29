@@ -8,7 +8,7 @@
  */
 
 import {
-  LIBRARY_IMPORT_MIN_VERSION,
+  LIBRARY_EXPORT_VERSION,
   LIBRARY_EXPORT_FORMAT,
   type LibraryExportPayload,
 } from './library-export.ts';
@@ -107,7 +107,7 @@ function parsePayload(raw: string): LibraryExportPayload {
     throw new LibraryImportError('unsupported_backup_format');
   }
   const version = finiteNumber(parsed.version, 0);
-  if (!Number.isInteger(version) || version < LIBRARY_IMPORT_MIN_VERSION || version > 2) {
+  if (version !== LIBRARY_EXPORT_VERSION) {
     throw new LibraryImportError('unsupported_backup_version');
   }
   const songs = array(parsed.songs, MAX_SONGS);

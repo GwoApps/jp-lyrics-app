@@ -84,30 +84,16 @@ test('preview reports new and changed songs without applying writes', () => {
   assert.equal(noop.counts.songs_changed, 0);
 });
 
-test('v1 backups remain restorable', () => {
-  const v1 = JSON.stringify({
-    format: 'jp-lyrics-library', version: 1, exported_at: NOW, song_count: 1,
-    songs: [{
-      id: 'song-1', title: 'Old', artist: '', lyrics: '', furigana: [], reading_scheme: 'ja-kana',
-      synced_lyrics: '', translation: [], translation_lang: null, glossary: [],
-      metadata: { lyrics_source: 'manual', lyrics_confidence: 100, lyrics_fetched_at: null,
-        spotify_track_id: null, spotify_album: null, spotify_duration_ms: null,
-        created_at: NOW, updated_at: NOW },
-    }],
-  });
-  const plan = planLibraryImport(v1, { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
-  assert.equal(plan.version, 1);
-  assert.equal(plan.counts.songs, 1);
-});
-
 test('invalid, unsupported and oversized backups are rejected', () => {
   const opts = { mode: 'merge' as const, includeFavorites: true, includeCovers: true };
   assert.throws(() => planLibraryImport('not json', opts, []),
     (e: unknown) => e instanceof LibraryImportError && e.code === 'invalid_backup_json');
   assert.throws(() => planLibraryImport(JSON.stringify({ format: 'other', version: 2 }), opts, []),
     (e: unknown) => e instanceof LibraryImportError && e.code === 'unsupported_backup_format');
-  assert.throws(() => planLibraryImport(JSON.stringify({ format: 'jp-lyrics-library', version: 3 }), opts, []),
-    (e: unknown) => e instanceof LibraryImportError && e.code === 'unsupported_backup_version');
+  for (const version of [1, 3]) {
+    assert.throws(() => planLibraryImport(JSON.stringify({ format: 'jp-lyrics-library', version }), opts, []),
+      (e: unknown) => e instanceof LibraryImportError && e.code === 'unsupported_backup_version');
+  }
   assert.throws(() => planLibraryImport(JSON.stringify({ format: 'jp-lyrics-library', version: 2, songs: [{ id: 'a' }] }), opts, []),
     (e: unknown) => e instanceof LibraryImportError && e.code === 'invalid_song');
 });
