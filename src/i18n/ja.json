@@ -246,7 +246,8 @@
     "deleteCollectionConfirmBody": "この操作は取り消せません。",
     "disconnectConfirmTitle": "Spotify を切断しますか？",
     "disconnectConfirmBody": "切断するとログアウトされます。再度 Spotify を認証するまで、再生中の曲の同期と取り込みが利用できなくなります。",
-    "playlistImportRetryRateLimited": "{count} 曲を再試行"
+    "playlistImportRetryRateLimited": "{count} 曲を再試行",
+    "songOfflineBadge": "オフラインで読める"
   },
   "song": {
     "notFound": "曲が見つかりません",
@@ -525,7 +526,8 @@
     "syncDiffConfirmBody": "取得した歌詞は保存済みのものと異なります。確認すると歌詞を上書きし、行番号で対応するふりがな・翻訳・自動抽出された用語集がリセットされます。この操作は取り消せません。",
     "syncDiffSummary": "変更: 追加 {added} 行、削除 {removed} 行、変更 {changed} 行",
     "syncDiffExpand": "すべての {count} 件の変更を表示",
-    "translationAvailableLangs": "利用可能な翻訳: {langs}"
+    "translationAvailableLangs": "利用可能な翻訳: {langs}",
+    "offlineAvailable": "オフラインで読めます"
   },
   "timeline": {
     "title": "LRC タイムライン編集",

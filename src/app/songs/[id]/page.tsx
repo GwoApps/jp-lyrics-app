@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/navigation/ViewTransitions';
 import Link from 'next/link';
-import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
+import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
 import ConfirmDialog, { ARTIST_LINK_MARKER, artistLinkedDialogBody } from '@/components/ConfirmDialog';
 import CoverImage from '@/components/CoverImage';
 import FuriganaLineView from '@/components/FuriganaLine';
@@ -51,6 +51,7 @@ import type { CoverPalette } from '@/lib/cover-color';
 import { useCoverTheme } from '@/hooks/useCoverPalette';
 import { useCachedSongCover, cacheSongCover, clearCachedSongPalette } from '@/lib/song-cover-cache';
 import { useCachedSong } from '@/lib/song-list-cache';
+import { useSongOfflineStatus } from '@/lib/offline-copies';
 import type { FuriganaLine } from '@/lib/types';
 import { useAuthSession } from '@/lib/auth-session';
 import type { SyncRefs } from '@/hooks/useSpotifySync';
@@ -170,6 +171,8 @@ export default function SongViewPage() {
   const searchParams = useSearchParams();
   const { t, bcp47 } = useI18n();
   const id = params?.id as string;
+  // Issue #566: whether this song's own payload is cached for offline reading.
+  const offlineStatus = useSongOfflineStatus(id ? [id] : []);
   // Post-hydration only: sessionStorage is invisible to the server (issue #419).
   const cachedSong = useCachedSong(id);
 
@@ -855,6 +858,17 @@ export default function SongViewPage() {
               )}
               {song.is_public === 0 && song.public_requested === 1 && (
                 <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--warning)]/20 text-[var(--warning)]">{t('song.requestPublicPending')}</span>
+              )}
+              {/* Issue #566: a first-paint list cache is not a copy of this
+                  song's lyrics, so only the identity-scoped probe counts. */}
+              {offlineStatus[id] === true && (
+                <span
+                  data-offline-status="available"
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--success)]/15 text-[var(--success)]"
+                >
+                  <HardDriveDownload className="h-3 w-3" aria-hidden="true" />
+                  {t('song.offlineAvailable')}
+                </span>
               )}
               {/* Admin moderation from the header: private songs get 设为公开, public ones 设为私密. */}
               {isAdmin && canEdit && (

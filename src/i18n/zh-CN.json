@@ -246,7 +246,8 @@
     "deleteCollectionConfirmBody": "此操作不可撤销。",
     "disconnectConfirmTitle": "确定断开 Spotify？",
     "disconnectConfirmBody": "断开等于退出登录。在重新授权 Spotify 之前，播放同步和歌曲导入都将无法使用。",
-    "playlistImportRetryRateLimited": "重试 {count} 首"
+    "playlistImportRetryRateLimited": "重试 {count} 首",
+    "songOfflineBadge": "可离线阅读"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -525,7 +526,8 @@
     "syncDiffConfirmBody": "获取到的歌词与库中不同。确认后将覆盖歌词，并重置下方涉及的按行注音、译文与自动抽取的术语表，此操作不可撤销。",
     "syncDiffSummary": "变更：新增 {added} 行、删除 {removed} 行、修改 {changed} 行",
     "syncDiffExpand": "查看全部 {count} 处变更",
-    "translationAvailableLangs": "已有译文：{langs}"
+    "translationAvailableLangs": "已有译文：{langs}",
+    "offlineAvailable": "已缓存，可离线阅读"
   },
   "timeline": {
     "title": "LRC 时间轴编辑",

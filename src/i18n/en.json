@@ -246,7 +246,8 @@
     "deleteCollectionConfirmBody": "This action cannot be undone.",
     "disconnectConfirmTitle": "Disconnect Spotify?",
     "disconnectConfirmBody": "Disconnecting signs you out: playback sync and imports stop working until you authorize Spotify again.",
-    "playlistImportRetryRateLimited": "Retry {count} track(s)"
+    "playlistImportRetryRateLimited": "Retry {count} track(s)",
+    "songOfflineBadge": "Available offline"
   },
   "song": {
     "notFound": "Song not found",
@@ -525,7 +526,8 @@
     "syncDiffConfirmBody": "The fetched lyrics differ from what is stored. Confirming will overwrite the lyrics and reset the line-indexed furigana, translation and auto-extracted glossary shown below. This cannot be undone.",
     "syncDiffSummary": "Changes: +{added} added, -{removed} removed, ~{changed} modified",
     "syncDiffExpand": "Show all {count} changes",
-    "translationAvailableLangs": "Available translations: {langs}"
+    "translationAvailableLangs": "Available translations: {langs}",
+    "offlineAvailable": "Available offline"
   },
   "timeline": {
     "title": "LRC Timeline Editor",

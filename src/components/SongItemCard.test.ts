@@ -20,7 +20,7 @@ function nodes(root: React.ReactNode): Element[] {
   return [node, ...React.Children.toArray(node.props.children as React.ReactNode).flatMap(nodes)];
 }
 
-function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyReason?: 'never-fetched' | 'not-found'; searchSnippet?: { prefix: string; keyword: string; suffix: string } }): Element {
+function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyReason?: 'never-fetched' | 'not-found'; searchSnippet?: { prefix: string; keyword: string; suffix: string }; offlineAvailable?: boolean }): Element {
   const exports: { default?: (props: Record<string, unknown>) => React.ReactNode } = {};
   const hooks = {
     useRef: () => ({ current: null }),
@@ -59,6 +59,8 @@ function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyRe
     favoriteLabel: (title: string) => `Favorite ${title}`,
     deleteLabel: (title: string) => `Delete ${title}`,
     searchSnippet: options.searchSnippet,
+    offlineAvailable: options.offlineAvailable,
+    offlineBadgeLabel: 'Available offline',
     onPrefetch: () => {},
     onToggleFavorite: () => {},
     onShare: () => {},
@@ -111,4 +113,15 @@ test('search results show the lyric match with the keyword highlighted (ISSUE #5
     String(node.props.className ?? '').includes('song-item-card__snippet'),
   );
   assert.deepEqual(withoutMatch, [], 'no snippet line without a match');
+});
+
+test('offline badge reflects the identity-scoped cache probe, not the list cache (ISSUE #566)', () => {
+  const cached = render({ canEdit: false, offlineAvailable: true });
+  const badges = nodes(cached).filter((node) => String(node.props.className ?? '').includes('rounded-full') && node.props['data-offline-badge'] === '');
+  assert.equal(badges.length, 1);
+  assert.equal(badges[0].props['aria-label'], 'Available offline');
+  assert.equal(badges[0].props.title, 'Available offline');
+
+  const uncached = render({ canEdit: false });
+  assert.deepEqual(nodes(uncached).filter((node) => node.props['data-offline-badge'] === ''), []);
 });

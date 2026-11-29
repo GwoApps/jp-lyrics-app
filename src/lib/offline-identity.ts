@@ -33,3 +33,6 @@ export function withOfflineIdentity<T extends Response>(response: T, userId: str
     return response;
   });
 }
+
+/** Song-cache name shared with the service worker (`public/sw.js`). */
+export const SONG_CACHE_NAME = 'jplrc-songs-v1';

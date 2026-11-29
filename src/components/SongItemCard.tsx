@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Share2, Star, Trash2 } from 'lucide-react';
+import { AlertTriangle, HardDriveDownload, Share2, Star, Trash2 } from 'lucide-react';
 import { Link } from '@/components/navigation/ViewTransitions';
 import CoverImage from '@/components/CoverImage';
 import ArtistLinks from '@/components/ArtistLinks';
@@ -42,6 +42,10 @@ interface SongItemCardProps {
   emptyLyricsNotFoundLabel?: string;
   /** Issue #547: matching lyric/reading excerpt with the query term highlighted. */
   searchSnippet?: SearchSnippet | null;
+  /** Issue #566: `true` when this song's own payload is cached for offline reading. */
+  offlineAvailable?: boolean;
+  /** Accessible label / title for the offline badge. */
+  offlineBadgeLabel?: string;
   shareLabel: string;
   openSongLabel: (title: string) => string;
   favoriteLabel: (title: string, isFavorite: boolean) => string;
@@ -68,6 +72,8 @@ export default function SongItemCard({
   emptyLyricsNeverFetchedLabel,
   emptyLyricsNotFoundLabel,
   searchSnippet,
+  offlineAvailable = false,
+  offlineBadgeLabel,
   shareLabel,
   openSongLabel,
   favoriteLabel: favoriteAccessibleName,
@@ -178,6 +184,17 @@ export default function SongItemCard({
             {emptyLyricsBadgeLabel && (
               <span className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--muted)] text-[var(--muted-foreground)]">
                 {emptyLyricsBadgeLabel}
+              </span>
+            )}
+            {offlineAvailable && (
+              <span
+                data-offline-badge=""
+                className="inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--success)]/15 text-[var(--success)]"
+                aria-label={offlineBadgeLabel}
+                title={offlineBadgeLabel}
+              >
+                <HardDriveDownload className="h-3 w-3 mr-0.5" aria-hidden="true" />
+                {offlineBadgeLabel}
               </span>
             )}
             {isPlaying && <span className="inline-block h-1.5 w-1.5 rounded-full bg-[var(--success)] animate-pulse shrink-0" />}
