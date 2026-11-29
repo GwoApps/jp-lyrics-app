@@ -1103,7 +1103,21 @@
     "sectionSync": "Sync",
     "syncSettings": "Sync preferences across devices",
     "syncSettingsOn": "When on, your preferences are saved to your account and synced automatically on new devices/sessions.",
-    "syncSettingsOff": "When off, preferences stay only in this device's browser and are not synced to your account."
+    "syncSettingsOff": "When off, preferences stay only in this device's browser and are not synced to your account.",
+    "offlineSection": "Offline copies",
+    "offlineHint": "Local song copies kept by this browser for offline reading. Storage is an estimate; some browsers do not report exact sizes.",
+    "offlineLoading": "Reading the offline cache…",
+    "offlineUnavailable": "Offline storage is unavailable here. Keep the service worker enabled and try again.",
+    "offlineEmpty": "No songs cached for offline reading yet. Open a song once to make it available offline.",
+    "offlineTotal": "{count} cached songs · about {size}",
+    "offlineClearAll": "Clear all",
+    "offlineClearAllTitle": "Clear all offline copies?",
+    "offlineClearAllBody": "This removes every offline song copy stored by this browser. The server library is not affected.",
+    "offlineClearOne": "Clear offline copy: {title}",
+    "offlineCleared": "Cleared {count} offline copy/copies.",
+    "offlineClearFailed": "Failed to clear offline copies",
+    "offlineClearOneTitle": "Clear this offline copy?",
+    "offlineClearOneBody": "Remove the offline copy of “{title}” from this browser. The server library is not affected."
   },
   "artistProfile": {
     "edit": "Edit profile",

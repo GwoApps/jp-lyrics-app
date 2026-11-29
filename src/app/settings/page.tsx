@@ -22,6 +22,7 @@ import { useTheme } from '@/lib/theme';
 import Toast from '@/components/Toast';
 import { getPiPCapabilities, type PiPCapabilities } from '@/lib/pip-support';
 import { TARGET_LANG_PRESETS, targetLangDisplay } from '@/lib/target-lang';
+import OfflineCopiesPanel from '@/components/settings/OfflineCopiesPanel';
 
 type ToastState = { type: 'success' | 'error'; msg: string } | null;
 
@@ -314,6 +315,8 @@ export default function SettingsPage() {
           />
         </div>
       </section>
+
+      <OfflineCopiesPanel />
 
       {/* 外观 */}
       <section className="mb-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">

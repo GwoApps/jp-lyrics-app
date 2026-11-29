@@ -45,6 +45,71 @@ async function clearSongCache() {
   await caches.delete(SONG_CACHE);
 }
 
+/** Original URL of an identity-scoped copy; the `__offline` suffix is internal. */
+function songUrlFromKey(key) {
+  const url = new URL(key);
+  url.searchParams.delete('__offline');
+  return url.toString();
+}
+
+/**
+ * Only song responses the worker itself persisted may be listed or removed.
+ * A foreign cache entry (e.g. the `/__identity__` marker) is never shown and
+ * never taken as a removable copy; callers get a plain, structured snapshot.
+ */
+async function withSongCacheStore(handler) {
+  const cache = await caches.open(SONG_CACHE);
+  return handler(cache);
+}
+
+/** Only identity-scoped song copies may be listed or removed. */
+function isOfflineCopyKey(key) {
+  return key !== '/__identity__' && new URL(key).searchParams.has('__offline');
+}
+
+/** Summaries of the current account's offline copies, sorted by URL. */
+async function listOfflineCopies() {
+  return withSongCacheStore(async (cache) => {
+    const entries = [];
+    for (const key of await cache.keys()) {
+      const url = typeof key === 'string' ? key : key.url;
+      if (!isOfflineCopyKey(url)) continue;
+      // The response body is not needed for the listing — headers alone give
+      // the size estimate without pulling every cached lyric into memory.
+      const response = await cache.match(url);
+      let bytes = 0;
+      try { bytes = Number((response?.headers.get('Content-Length')) || 0); } catch {}
+      if (!Number.isFinite(bytes) || bytes < 0) bytes = 0;
+      entries.push({
+        url: songUrlFromKey(url),
+        id: new URL(url).pathname.replace(/^\/api\/songs\//, ''),
+        bytes,
+      });
+    }
+    entries.sort((a, b) => a.url.localeCompare(b.url));
+    return entries;
+  });
+}
+
+/** Delete one identity-scoped copy, or all of them when no url is supplied. */
+async function clearOfflineCopies(url) {
+  return withSongCacheStore(async (cache) => {
+    const requests = await cache.keys();
+    const doomed = requests.filter((request) => {
+      const key = typeof request === 'string' ? request : request.url;
+      if (!isOfflineCopyKey(key)) return false;
+      return !url || songUrlFromKey(key) === url;
+    });
+    await Promise.all(doomed.map((request) => cache.delete(request)));
+    return doomed.length;
+  });
+}
+
+/** Reply to a page message on the same channel, when one was supplied. */
+function reply(port, payload) {
+  if (port && typeof port.postMessage === 'function') port.postMessage(payload);
+}
+
 /** Current identity, mirrored from the app after each /api/me refresh. */
 async function currentIdentity() {
   const cache = await caches.open(SONG_CACHE);
@@ -99,11 +164,31 @@ self.addEventListener('activate', (event) => {
   );
 });
 
-// Identity reconciliation from the page (issue #467).
+// Identity reconciliation + offline copy management from the page (issues #467, #554).
 self.addEventListener('message', (event) => {
-  const identity = event.data && event.data.type === 'OFFLINE_IDENTITY' ? event.data.identity : null;
-  if (event.waitUntil) event.waitUntil(syncIdentity(identity));
-  else syncIdentity(identity);
+  const data = event.data || {};
+  if (data.type === 'OFFLINE_IDENTITY') {
+    const task = syncIdentity(data.identity || 'anon');
+    if (event.waitUntil) event.waitUntil(task);
+    return;
+  }
+  if (data.type === 'LIST_OFFLINE_COPIES') {
+    // Every key in SONG_CACHE is already scoped to one browser identity, so
+    // the page cannot ask for a different account's entries.
+    const task = listOfflineCopies()
+      .then((entries) => reply(data.replyTo, { type: 'OFFLINE_COPIES', entries }))
+      .catch(() => reply(data.replyTo, { type: 'OFFLINE_COPIES', entries: [] }));
+    if (event.waitUntil) event.waitUntil(task);
+    return;
+  }
+  if (data.type === 'CLEAR_OFFLINE_COPIES') {
+    // Only worker-written song keys are deletable; a crafted url never
+    // touches the identity marker or any other cache.
+    const task = clearOfflineCopies(data.url)
+      .then((removed) => reply(data.replyTo, { type: 'OFFLINE_COPIES_CLEARED', removed }))
+      .catch(() => reply(data.replyTo, { type: 'OFFLINE_COPIES_CLEARED', removed: 0 }));
+    if (event.waitUntil) event.waitUntil(task);
+  }
 });
 
 // Fetch handler

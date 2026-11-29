@@ -1103,7 +1103,21 @@
     "sectionSync": "同步",
     "syncSettings": "跨设备同步偏好",
     "syncSettingsOn": "开启后，你的偏好会保存到账号，换设备/新会话自动同步。",
-    "syncSettingsOff": "关闭后，偏好仅保存在此设备浏览器，不同步到账号。"
+    "syncSettingsOff": "关闭后，偏好仅保存在此设备浏览器，不同步到账号。",
+    "offlineSection": "离线副本",
+    "offlineHint": "本浏览器为离线阅读保存的歌曲本地副本。占用为估算值，部分浏览器不会报告精确大小。",
+    "offlineLoading": "正在读取离线缓存…",
+    "offlineUnavailable": "当前环境无法使用离线存储。请保持 Service Worker 开启后重试。",
+    "offlineEmpty": "还没有离线歌曲。打开一首歌后即可离线阅读。",
+    "offlineTotal": "已缓存 {count} 首 · 约 {size}",
+    "offlineClearAll": "全部清除",
+    "offlineClearAllTitle": "清除全部离线副本？",
+    "offlineClearAllBody": "这会删除本浏览器保存的所有歌曲离线副本，不会改动服务器曲库。",
+    "offlineClearOne": "清除离线副本：{title}",
+    "offlineCleared": "已清除 {count} 个离线副本。",
+    "offlineClearFailed": "清除离线副本失败",
+    "offlineClearOneTitle": "清除这条离线副本？",
+    "offlineClearOneBody": "从本浏览器删除《{title}》的离线副本，不会改动服务器曲库。"
   },
   "artistProfile": {
     "edit": "编辑资料",

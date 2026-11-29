@@ -1103,7 +1103,21 @@
     "sectionSync": "同期",
     "syncSettings": "デバイス間で設定を同期",
     "syncSettingsOn": "オンにすると、設定がアカウントに保存され、新しいデバイス/セッションで自動的に同期されます。",
-    "syncSettingsOff": "オフにすると、設定はこのデバイスのブラウザのみに保存され、アカウントには同期されません。"
+    "syncSettingsOff": "オフにすると、設定はこのデバイスのブラウザのみに保存され、アカウントには同期されません。",
+    "offlineSection": "オフライン副本",
+    "offlineHint": "このブラウザがオフライン閲覧用に保存した歌のローカル副本です。容量は推定値で、正確なサイズを報告しないブラウザもあります。",
+    "offlineLoading": "オフラインキャッシュを読み込み中…",
+    "offlineUnavailable": "この環境ではオフラインストレージを利用できません。サービスワーカーを有効にして再度お試しください。",
+    "offlineEmpty": "オフライン用に保存された歌はありません。歌を一度開くとオフラインで読めるようになります。",
+    "offlineTotal": "{count} 曲を保存 · 約 {size}",
+    "offlineClearAll": "すべて削除",
+    "offlineClearAllTitle": "すべてのオフライン副本を削除しますか？",
+    "offlineClearAllBody": "このブラウザに保存されたすべての歌のオフライン副本を削除します。サーバーの曲庫には影響しません。",
+    "offlineClearOne": "オフライン副本を削除: {title}",
+    "offlineCleared": "{count} 件のオフライン副本を削除しました。",
+    "offlineClearFailed": "オフライン副本の削除に失敗しました",
+    "offlineClearOneTitle": "このオフライン副本を削除しますか？",
+    "offlineClearOneBody": "このブラウザから「{title}」のオフライン副本を削除します。サーバーの曲庫には影響しません。"
   },
   "artistProfile": {
     "edit": "プロフィールを編集",

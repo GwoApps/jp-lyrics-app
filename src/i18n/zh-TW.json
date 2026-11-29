@@ -1103,7 +1103,21 @@
     "sectionSync": "同步",
     "syncSettings": "跨裝置同步偏好",
     "syncSettingsOn": "開啟後，你的偏好會儲存到帳號，換裝置/新工作階段自動同步。",
-    "syncSettingsOff": "關閉後，偏好僅儲存在此裝置瀏覽器，不會同步到帳號。"
+    "syncSettingsOff": "關閉後，偏好僅儲存在此裝置瀏覽器，不會同步到帳號。",
+    "offlineSection": "離線副本",
+    "offlineHint": "本瀏覽器為離線閱讀儲存的歌曲本機副本。占用為估算值，部分瀏覽器不會回報精確大小。",
+    "offlineLoading": "正在讀取離線快取…",
+    "offlineUnavailable": "目前環境無法使用離線儲存。請保持 Service Worker 開啟後重試。",
+    "offlineEmpty": "還沒有離線歌曲。開啟一首歌後即可離線閱讀。",
+    "offlineTotal": "已快取 {count} 首 · 約 {size}",
+    "offlineClearAll": "全部清除",
+    "offlineClearAllTitle": "清除全部離線副本？",
+    "offlineClearAllBody": "這會刪除本瀏覽器儲存的所有歌曲離線副本，不會變更伺服器曲庫。",
+    "offlineClearOne": "清除離線副本：{title}",
+    "offlineCleared": "已清除 {count} 個離線副本。",
+    "offlineClearFailed": "清除離線副本失敗",
+    "offlineClearOneTitle": "清除這則離線副本？",
+    "offlineClearOneBody": "從本瀏覽器刪除《{title}》的離線副本，不會變更伺服器曲庫。"
   },
   "artistProfile": {
     "edit": "編輯資料",
