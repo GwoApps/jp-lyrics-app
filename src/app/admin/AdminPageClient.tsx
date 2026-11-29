@@ -648,13 +648,7 @@ export default function AdminPage() {
                 onReject={(s) => runSongAction(s, 'reject_public')}
                 onUndoApprove={(s) => runSongAction(s, 'undo_approve')}
               />
-            ) : (
-              !queueLoading && !queueError && (
-                <div className="flex items-center justify-center py-16 text-[var(--muted-foreground)] text-sm">
-                  {t('admin.noPending')}
-                </div>
-              )
-            )}
+            ) : null}
           </div>
         </div>
       )}
