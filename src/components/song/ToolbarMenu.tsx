@@ -116,7 +116,9 @@ export function buildReadingMenuItems(
       keepOpen: true,
       onClick: () => {},
     } as ToolbarMenuItem] : []),
-    {
+    // A reader keeps the display toggle only when there is something to show;
+    // a guest never sees a dead 「翻译为…」 row that could only 403.
+    ...(data.hasTranslation || canEdit ? [{
       icon: data.translating ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Languages className="h-3.5 w-3.5" />,
       label: translationLabel(),
       status: translationStatus(),
@@ -131,17 +133,18 @@ export function buildReadingMenuItems(
           data.setShowTranslation(!data.showTranslation);
         }
       },
-      disabled: data.translating || (!canEdit && !data.hasTranslation),
+      disabled: data.translating,
       // A translation request can outlive the menu; close the Radix modal so
       // the completion toast (and its review action) remains focusable/clickable.
       // A plain display-mode toggle may keep the menu open.
       keepOpen: togglesDisplay,
-    },
+    } as ToolbarMenuItem] : []),
     // Force re-translate entry — after the user changes their target language
     // (or wants fresh output) the cache is no longer trusted; `force: true`
     // bypasses the server cache short-circuit entirely (issue #93). Its status
     // names the language that run would produce, so the choice is not blind.
-    ...(data.hasTranslation && !data.translating ? [{
+    // Editor-only: a guest click would just be a 403, so the row is not rendered.
+    ...(canEdit && data.hasTranslation && !data.translating ? [{
       icon: <RefreshCw className="h-3.5 w-3.5" />,
       label: t('song.reTranslate'),
       status: targetLabel ? t('song.translationTarget', { lang: targetLabel }) : undefined,

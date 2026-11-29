@@ -18,7 +18,7 @@ import Toast from '@/components/Toast';
 import TranslationStatusOverlay from '@/components/TranslationStatusOverlay';
 import SyncStatusOverlay from '@/components/SyncStatusOverlay';
 import SongTopStatusStack, { StatusLayer } from '@/components/SongTopStatusStack';
-import { ToolbarMenu, buildReadingMenuItems } from '@/components/song/ToolbarMenu';
+import { ToolbarMenu, buildReadingMenuItems, type ToolbarMenuItem } from '@/components/song/ToolbarMenu';
 import { MobileMenu } from '@/components/song/MobileMenu';
 import FuriganaLineDialog from '@/components/song/FuriganaLineDialog';
 import FavoriteCategoriesDialog from '@/components/home/FavoriteCategoriesDialog';
@@ -997,39 +997,40 @@ export default function SongViewPage() {
               items={buildReadingMenuItems(data, song, t, canEdit)}
             />
 
+            {/* A guest must not see dead editor rows: hide the whole menu instead of
+                rendering four disabled items (the mobile menu already hides it). */}
+            {(canEdit || data.debug) && (
             <ToolbarMenu
               label={<span className="inline-flex items-center gap-1">{t('common.edit')} <ChevronDown className="h-3 w-3 opacity-60" /></span>}
               items={[
+                ...(canEdit ? [
                 {
                   icon: <Pencil className="h-3.5 w-3.5" />,
                   label: t('common.edit'),
                   onClick: () => router.push(`/songs/${id}/edit`),
-                  disabled: !canEdit,
                 },
                 {
                   icon: <Languages className="h-3.5 w-3.5" />,
                   label: t('furigana.title'),
                   onClick: () => router.push(`/songs/${id}/furigana/edit`),
-                  disabled: !canEdit,
                 },
                 {
                   icon: <Languages className="h-3.5 w-3.5" />,
                   label: t('song.translationEdit'),
                   onClick: () => router.push(`/songs/${id}/translation/edit`),
-                  disabled: !canEdit,
                 },
                 ...(song.lyrics_raw ? [{
                   icon: <Clock3 className="h-3.5 w-3.5" />,
                   label: t('song.timelineEdit'),
                   onClick: () => router.push(`/songs/${id}/timeline/edit`),
-                  disabled: !canEdit,
-                } as const] : []),
+                }] : []),
                 {
                   icon: <RefreshCw className={`h-3.5 w-3.5 ${data.syncing ? 'animate-spin' : ''}`} />,
                   label: data.syncing ? t('song.syncing') : t('song.sync'),
                   onClick: () => setShowSyncConfirm(true),
-                  disabled: data.syncing || !canEdit,
+                  disabled: data.syncing,
                 },
+                ] : []),
                 ...(data.debug ? [
                   {
                     icon: <Palette className="h-3.5 w-3.5" />,
@@ -1044,9 +1045,10 @@ export default function SongViewPage() {
                     label: t('song.dotParams'),
                     onClick: () => setShowDotParams((v) => !v),
                   },
-                ] as const : []),
-              ]}
+                ] : []),
+              ] as ToolbarMenuItem[]}
             />
+            )}
 
             <ToolbarMenu
               label={<span className="inline-flex items-center gap-1">{t('song.more')} <ChevronDown className="h-3 w-3 opacity-60" /></span>}
@@ -1067,14 +1069,13 @@ export default function SongViewPage() {
                   label: t('song.downloadWithEllipsis'),
                   onClick: () => setShowDownloadDialog(true),
                 },
-                {
+                ...(canEdit ? [{
                   icon: <Trash2 className="h-3.5 w-3.5" />,
                   label: t('common.delete'),
                   danger: true,
                   onClick: data.handleDelete,
-                  disabled: !canEdit,
-                },
-              ]}
+                }] : []),
+              ] as ToolbarMenuItem[]}
             />
             </div>
             <div className="song-detail-font-size song-accent-surface inline-flex items-center justify-center gap-0.5 rounded-md px-1.5" title={t('song.fontSize')}>
@@ -1179,8 +1180,9 @@ export default function SongViewPage() {
       )}
       {/* Issue #428: provider HTML entities in the stored lyrics are offered as
           a repair, never applied silently. A refusal is remembered per song, so
-          this banner cannot nag about the same lyrics twice. */}
-      {data.lyricsEntityRepair.needsRepair && (
+          this banner cannot nag about the same lyrics twice.
+          Editor-only: a guest cannot repair, so the banner is not shown at all. */}
+      {canEdit && data.lyricsEntityRepair.needsRepair && (
         <div className="song-print-hide mb-3 flex shrink-0 flex-col gap-3 rounded-lg border border-[var(--song-accent)]/25 bg-[var(--accent)]/60 px-3 py-3 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">
             <p className="text-xs font-medium text-[var(--foreground)]">{t('song.entityRepairTitle')}</p>
