@@ -2,15 +2,26 @@
  * The per-song terminology table (`songs.lyrics_glossary`) — parsing, state
  * classification and write validation.
  *
- * The column stores a JSON array of `{ original, translation }`. Before this
- * module the column had four states the UI could not tell apart (NULL, 'null',
- * '[]', a damaged blob), while the extraction pipeline treats them very
- * differently: an array is reused as a hard constraint on every later
+ * The column stores a JSON object keyed by target language:
+ * `{ "zh-CN": [{ original, translation }] }`. Only Chinese output is supported
+ * (issue #558): extraction and glossary injection run for `zh-CN` only, so a
+ * glossary for another language is never injected into a prompt. A legacy flat
+ * array (the pre-#558 shape) is read as the default Chinese table and is
+ * upgraded to the keyed shape on the next write.
+ *
+ * Before this module the column had four states the UI could not tell apart
+ * (NULL, 'null', '[]', a damaged blob), while the extraction pipeline treats
+ * them very differently: an array is reused as a hard constraint on every later
  * translation, 'null' means "last extraction failed, retry next time", and a
- * damaged value silently degrades to "no terminology" (issue #341).
+ * damaged value silently degrades to "no terminology" (issue #341). The four
+ * states now apply to the effective Chinese table; a keyed value with no
+ * `zh-CN` entry is `absent` (its other languages are preserved on writes).
  *
  * Zero server imports on purpose: the client renders the exact same states.
  */
+
+/** The only target language glossary extraction/injection supports (issue #558). */
+export const GLOSSARY_LANG = 'zh-CN';
 
 export interface GlossaryEntry {
   original: string;
@@ -24,6 +35,15 @@ export interface GlossaryEntry {
   manual?: boolean;
 }
 
+/**
+ * On-disk shape: one table per target language. Unknown keys stay intact when
+ * a language-specific write happens, so a future non-Chinese glossary would
+ * not be destroyed just because the Chinese one was edited.
+ */
+export interface StoredGlossaries {
+  [lang: string]: GlossaryEntry[];
+}
+
 /** Hard cap shared with `GLOSSARY_PROMPT` ("Max 20 entries"). */
 export const GLOSSARY_MAX_ENTRIES = 20;
 /** Per-field cap (characters, after trimming) for hand-written entries. */
@@ -33,11 +53,13 @@ export const GLOSSARY_MAX_LENGTH = 200;
 export const GLOSSARY_FAILED_MARKER = 'null';
 
 /**
- * - `absent`  — the column is NULL: never extracted, or explicitly cleared.
+ * - `absent`  — no table for the effective language: never extracted, cleared,
+ *   or a keyed value holding only other languages.
  * - `failed`  — the last extraction failed; the next translation retries.
  * - `ok`      — a successful extraction, possibly with zero entries.
- * - `damaged` — unparseable / not an array: the next translation re-extracts
- *   (and repairs the column) instead of running unconstrained forever.
+ * - `damaged` — unparseable / not an array or keyed object: the next
+ *   translation re-extracts (and repairs the column) instead of running
+ *   unconstrained forever.
  */
 export type GlossaryState = 'absent' | 'failed' | 'ok' | 'damaged';
 
@@ -56,8 +78,50 @@ function isEntry(value: unknown): value is GlossaryEntry {
     && typeof (value as GlossaryEntry).translation === 'string';
 }
 
-/** Classify the stored column value into one of the four states. */
-export function parseLyricsGlossary(raw: string | null | undefined): ParsedGlossary {
+function isValidLang(value: unknown): value is string {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function isGlossaryTable(value: unknown): value is GlossaryEntry[] {
+  return Array.isArray(value) && value.every((item) => !item || typeof item === 'object');
+}
+
+/** Filter a stored table down to well-formed entries (legacy blobs included). */
+function validEntries(value: unknown): GlossaryEntry[] {
+  return Array.isArray(value) ? value.filter(isEntry) : [];
+}
+
+/** Parse the whole stored value into its language map (legacy array → default language). */
+export function parseStoredGlossaries(
+  raw: string | null | undefined,
+  lang: string = GLOSSARY_LANG,
+): StoredGlossaries {
+  if (raw === null || raw === undefined || raw.trim() === '') return {};
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return {};
+  }
+  if (!parsed || typeof parsed !== 'object') return {};
+  if (Array.isArray(parsed)) {
+    // A legacy flat array is the only table that existed before the language
+    // dimension; it was used for whatever target language was configured.
+    // Assign it to the requested language so a read on that language sees it.
+    return isGlossaryTable(parsed) ? { [lang]: parsed } : {};
+  }
+  const result: StoredGlossaries = {};
+  for (const [key, value] of Object.entries(parsed)) {
+    if (isValidLang(key) && isGlossaryTable(value)) result[key.trim()] = validEntries(value);
+  }
+  return result;
+}
+
+/** Classify the effective (Chinese) table into one of the four states. */
+export function parseLyricsGlossary(
+  raw: string | null | undefined,
+  lang: string = GLOSSARY_LANG,
+): ParsedGlossary {
   if (raw === null || raw === undefined || raw.trim() === '') return PARSED_ABSENT;
   let parsed: unknown;
   try {
@@ -66,8 +130,23 @@ export function parseLyricsGlossary(raw: string | null | undefined): ParsedGloss
     return PARSED_DAMAGED;
   }
   if (parsed === null) return PARSED_FAILED;
-  if (!Array.isArray(parsed)) return PARSED_DAMAGED;
-  return { state: 'ok', entries: parsed.filter(isEntry) };
+  // Legacy flat array: the only table that existed before the language
+  // dimension. It is read as the requested language's table so old rows keep
+  // working (see `parseStoredGlossaries` for the same rule).
+  if (Array.isArray(parsed)) {
+    return isGlossaryTable(parsed) ? { state: 'ok', entries: validEntries(parsed) } : PARSED_DAMAGED;
+  }
+  if (!parsed || typeof parsed !== 'object') return PARSED_DAMAGED;
+  const record = parsed as Record<string, unknown>;
+  const value = record[lang];
+  if (value !== undefined) {
+    return isGlossaryTable(value) ? { state: 'ok', entries: validEntries(value) } : PARSED_DAMAGED;
+  }
+  // A language-keyed object with at least one valid table is a real map: no
+  // entry for this language means `absent`. Anything else (e.g. the legacy
+  // `{"夜":"night"}` blob) is unreadable and stays `damaged`.
+  const anyTable = Object.values(record).some((v) => isGlossaryTable(v));
+  return anyTable ? PARSED_ABSENT : PARSED_DAMAGED;
 }
 
 /**
@@ -97,8 +176,11 @@ export function hasAutoGlossaryEntries(raw: string | null | undefined): boolean 
 }
 
 /** Only the hand-written entries (what survives a lyrics change). */
-export function manualGlossaryEntries(raw: string | null | undefined): GlossaryEntry[] {
-  return parseLyricsGlossary(raw).entries.filter((entry) => entry.manual === true);
+export function manualGlossaryEntries(
+  raw: string | null | undefined,
+  lang: string = GLOSSARY_LANG,
+): GlossaryEntry[] {
+  return parseLyricsGlossary(raw, lang).entries.filter((entry) => entry.manual === true);
 }
 
 /**
@@ -146,9 +228,34 @@ export function needsGlossaryExtraction(parsed: ParsedGlossary): boolean {
   return parsed.entries.length > 0 && parsed.entries.every((entry) => entry.manual === true);
 }
 
-/** Serialize entries for storage ('[]' is a real value: "extracted, no terms"). */
-export function serializeLyricsGlossary(entries: GlossaryEntry[]): string {
-  return JSON.stringify(entries);
+/**
+ * Serialize one language's entries into the language-keyed column, preserving
+ * the other languages that were already stored. '[]' is a real value:
+ * "extracted, no terms". A `null` map clears the whole column (explicit clear).
+ * `null` tables are dropped; use `writeGlossaryFailure` for the retry marker.
+ */
+export function serializeLyricsGlossary(
+  entries: GlossaryEntry[] | null,
+  raw: string | null | undefined = null,
+  lang: string = GLOSSARY_LANG,
+): string | null {
+  if (entries === null) return null;
+  const stored = parseStoredGlossaries(raw, lang);
+  stored[lang] = entries;
+  return JSON.stringify(stored);
+}
+
+/** Persist the extraction-FAILED marker without discarding other languages. */
+export function writeGlossaryFailure(
+  raw: string | null | undefined,
+  lang: string = GLOSSARY_LANG,
+): string {
+  const stored = parseStoredGlossaries(raw, lang);
+  delete stored[lang];
+  const serialized = JSON.stringify(stored);
+  // With no other language to keep, use the legacy marker verbatim: it is the
+  // documented "failed" shape older readers already understand.
+  return serialized === '{}' ? GLOSSARY_FAILED_MARKER : serialized;
 }
 
 /**
@@ -163,8 +270,9 @@ export function serializeLyricsGlossary(entries: GlossaryEntry[]): string {
 export function applyManualPins(
   submitted: GlossaryEntry[],
   storedRaw: string | null | undefined,
+  lang: string = GLOSSARY_LANG,
 ): GlossaryEntry[] {
-  const stored = new Map(parseLyricsGlossary(storedRaw).entries.map((entry) => [entry.original, entry]));
+  const stored = new Map(parseLyricsGlossary(storedRaw, lang).entries.map((entry) => [entry.original, entry]));
   return submitted.map((entry) => {
     const previous = stored.get(entry.original);
     const pinned = !previous || previous.manual === true || previous.translation !== entry.translation;

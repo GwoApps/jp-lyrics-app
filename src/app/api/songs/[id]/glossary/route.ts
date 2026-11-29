@@ -6,10 +6,11 @@ import { extractLyricsGlossary, getTranslationConfig } from '@/lib/translation';
 import { getStoredTranslationConfig, resolveTranslationConfig } from '@/lib/translation-settings';
 import { writeSongField } from '@/lib/translation-cache';
 import {
-  GLOSSARY_FAILED_MARKER,
+  GLOSSARY_LANG,
   manualGlossaryEntries,
   mergeGlossaryEntries,
   serializeLyricsGlossary,
+  writeGlossaryFailure,
 } from '@/lib/lyrics-glossary';
 
 /**
@@ -71,7 +72,8 @@ export async function POST(
 
   const storedRow = await db.select({ lyricsGlossary: schema.songs.lyricsGlossary })
     .from(schema.songs).where(eq(schema.songs.id, id)).get();
-  const manual = manualGlossaryEntries(storedRow?.lyricsGlossary ?? null);
+  const raw = storedRow?.lyricsGlossary ?? null;
+  const manual = manualGlossaryEntries(raw, GLOSSARY_LANG);
 
   const extracted = await extractLyricsGlossary(
     existing.title, existing.artist, lines, config, { signal: request.signal },
@@ -81,8 +83,8 @@ export async function POST(
   // With hand-pinned terms a failure needs no marker: their presence alone
   // keeps the state retryable, and the model must not be able to erase them.
   const value = extracted === null && merged.length === 0
-    ? GLOSSARY_FAILED_MARKER
-    : serializeLyricsGlossary(merged);
+    ? writeGlossaryFailure(raw, GLOSSARY_LANG)
+    : serializeLyricsGlossary(merged, raw, GLOSSARY_LANG);
 
   const write = await writeSongField(db, {
     id,

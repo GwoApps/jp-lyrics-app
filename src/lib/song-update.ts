@@ -1,6 +1,6 @@
 import { or, sql } from 'drizzle-orm';
 import type { CoverPaletteJson } from '@/lib/types';
-import { manualGlossaryEntries, type GlossaryEntry } from '@/lib/lyrics-glossary';
+import { GLOSSARY_LANG, manualGlossaryEntries, serializeLyricsGlossary, type GlossaryEntry } from '@/lib/lyrics-glossary';
 import { resolveLrcTextUpdate } from '@/lib/lrc';
 import { normalizeLyricsEol } from '@/lib/lyrics-content';
 import { nowUtcSql } from './db-time-sql.ts';
@@ -124,16 +124,19 @@ export function buildSongUpdateSet(
     set.lyricsGlossary = null;
   } else if (effectiveNewRaw !== undefined) {
     const manual = manualGlossaryEntries(existing.lyrics_glossary ?? null);
-    set.lyricsGlossary = manual.length > 0
-      ? sql`CASE WHEN ${effectiveNewRaw} != lyrics_raw THEN ${JSON.stringify(manual)} ELSE lyrics_glossary END`
-      : sql`CASE WHEN ${effectiveNewRaw} != lyrics_raw THEN NULL ELSE lyrics_glossary END`;
+    // Replace only the effective language's table: other languages (if any)
+    // survive in the keyed column instead of being flattened away.
+    const kept = serializeLyricsGlossary(manual.length > 0 ? manual : null, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
+    set.lyricsGlossary = sql`CASE WHEN ${effectiveNewRaw} != lyrics_raw THEN ${kept} ELSE lyrics_glossary END`;
   }
 
   // Explicit hand-edited glossary wins over the invalidation above: the user
   // submitted these terms, so they must survive even a lyrics change in the
   // same request (issue #341).
   if (lyrics_glossary !== undefined) {
-    set.lyricsGlossary = lyrics_glossary === null ? null : JSON.stringify(lyrics_glossary);
+    set.lyricsGlossary = lyrics_glossary === null
+      ? null
+      : serializeLyricsGlossary(lyrics_glossary, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
   }
 
   // reading_scheme_confirmed auto-reset: when lyrics content changes and the

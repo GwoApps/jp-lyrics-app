@@ -41,7 +41,7 @@ test('a lyrics edit keeps hand-pinned terms and drops the extracted ones', async
 
   const row = await t.client.execute(`SELECT lyrics_glossary, lyrics_raw FROM songs WHERE id = '${SONG_ID}'`);
   const stored = JSON.parse(String(row.rows[0].lyrics_glossary));
-  assert.deepEqual(stored, [PINNED], 'the pin must outlive the edit, the auto entry must not');
+  assert.deepEqual(stored, { 'zh-CN': [PINNED] }, 'the pin must outlive the edit, the auto entry must not');
   assert.equal(row.rows[0].lyrics_raw, 'brand new line');
 });
 

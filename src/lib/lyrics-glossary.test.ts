@@ -8,6 +8,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  GLOSSARY_LANG,
   GLOSSARY_MAX_ENTRIES,
   GLOSSARY_MAX_LENGTH,
   applyManualPins,
@@ -17,7 +18,10 @@ import {
   mergeGlossaryEntries,
   needsGlossaryExtraction,
   parseLyricsGlossary,
+  parseStoredGlossaries,
+  serializeLyricsGlossary,
   validateGlossaryInput,
+  writeGlossaryFailure,
 } from './lyrics-glossary.ts';
 import { buildSongUpdateSet } from './song-update.ts';
 import { hasDerivedLyricsCaches } from './lyrics-content.ts';
@@ -116,7 +120,7 @@ test('a hand-edited glossary survives a same-request lyrics edit', () => {
     { lyrics_raw: 'old', lyrics_synced: '' },
     { lyrics_raw: 'new', lyrics_glossary: [{ original: '花火', translation: '烟花', manual: true }] },
   );
-  assert.equal(set.lyricsGlossary, JSON.stringify([{ original: '花火', translation: '烟花', manual: true }]));
+  assert.equal(set.lyricsGlossary, JSON.stringify({ [GLOSSARY_LANG]: [{ original: '花火', translation: '烟花', manual: true }] }));
 });
 
 test('a lyrics edit drops auto-extracted terms but keeps hand-written ones', () => {
@@ -243,4 +247,52 @@ test('only a non-empty, valid table is reported back for reuse', () => {
     reusableGlossary([{ original: '花火', translation: '烟花', manual: true }]),
     [{ original: '花火', translation: '烟花' }],
   );
+});
+
+
+// ── Language dimension (issue #558) ─────────────────────────────────
+
+const ZH_TERMS = [{ original: '花火', translation: '烟花' }];
+const EN_TERMS = [{ original: '花火', translation: 'fireworks' }];
+
+test('a flat legacy array is read as the default Chinese table', () => {
+  const raw = JSON.stringify(ZH_TERMS);
+  assert.deepEqual(parseLyricsGlossary(raw).entries, ZH_TERMS);
+  assert.deepEqual(parseStoredGlossaries(raw), { [GLOSSARY_LANG]: ZH_TERMS });
+  // A legacy array is read as-is for any language that asks for it — it was
+  // written before the language dimension existed and cannot be attributed.
+  assert.deepEqual(parseLyricsGlossary(raw, 'en-US').entries, ZH_TERMS);
+  // A keyed value, by contrast, never leaks its entries to another language.
+});
+
+test('a language-keyed glossary only injects its own language', () => {
+  const raw = JSON.stringify({ [GLOSSARY_LANG]: ZH_TERMS, 'en-US': EN_TERMS });
+  assert.deepEqual(parseLyricsGlossary(raw).entries, ZH_TERMS);
+  assert.deepEqual(parseLyricsGlossary(raw, 'en-US').entries, EN_TERMS);
+  assert.equal(parseLyricsGlossary(raw, 'ja').state, 'absent');
+  assert.equal(parseLyricsGlossary(JSON.stringify({ 'en-US': EN_TERMS })).state, 'absent');
+});
+
+test('writing one language preserves the others and upgrades legacy arrays', () => {
+  assert.equal(
+    serializeLyricsGlossary(ZH_TERMS),
+    JSON.stringify({ [GLOSSARY_LANG]: ZH_TERMS }),
+  );
+  const raw = JSON.stringify({ [GLOSSARY_LANG]: ZH_TERMS, 'en-US': EN_TERMS });
+  assert.deepEqual(
+    JSON.parse(serializeLyricsGlossary([{ original: '東京', translation: '东京' }], raw)!),
+    { [GLOSSARY_LANG]: [{ original: '東京', translation: '东京' }], 'en-US': EN_TERMS },
+  );
+  // Excluding a language keeps its siblings (and the legacy marker when no
+  // other table remains).
+  assert.deepEqual(JSON.parse(writeGlossaryFailure(raw)!), { 'en-US': EN_TERMS });
+  assert.equal(writeGlossaryFailure(JSON.stringify({ [GLOSSARY_LANG]: ZH_TERMS })), 'null');
+});
+
+test('a keyed value with a damaged table is damaged only for that language', () => {
+  assert.equal(parseLyricsGlossary(JSON.stringify({ [GLOSSARY_LANG]: 'null' })).state, 'damaged');
+  assert.equal(parseLyricsGlossary(JSON.stringify({ [GLOSSARY_LANG]: 42 })).state, 'damaged');
+  assert.equal(parseLyricsGlossary(JSON.stringify({ 'en-US': 'nope' })).state, 'damaged');
+  assert.equal(parseLyricsGlossary(JSON.stringify({ '夜': 'night' })).state, 'damaged');
+  assert.deepEqual(parseStoredGlossaries(JSON.stringify({ 'en-US': 'nope' })), {});
 });

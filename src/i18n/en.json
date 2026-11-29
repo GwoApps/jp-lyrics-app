@@ -477,7 +477,7 @@
     "clearGlossary": "Clear glossary",
     "glossaryCleared": "Glossary cleared",
     "glossaryTitle": "Terminology",
-    "glossaryHint": "These entries are injected into every later translation as \"use exactly these translations\". If the model keeps mistranslating a name, delete or correct the entry here.",
+    "glossaryHint": "The glossary applies only when translating into Simplified Chinese; it is never injected into other target languages. These entries are injected into every later Chinese translation as \"use exactly these translations\". If the model keeps mistranslating a name, delete or correct the entry here.",
     "glossaryCount": "{count} terms",
     "glossaryEmpty": "No terms",
     "glossaryNotExtracted": "Not extracted yet",

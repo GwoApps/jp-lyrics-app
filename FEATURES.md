@@ -69,7 +69,10 @@ and [DEPLOYMENT.md](DEPLOYMENT.md).
   visible and editable per song (edit page): delete a wrong rendering, pin the
   correct one by hand, or re-run the extraction. "No terms" and "extraction
   failed" are reported differently, so a translation that ran without the
-  terminology constraint is never mistaken for a checked one.
+  terminology constraint is never mistaken for a checked one. The table is
+  stored per target language, but extraction/injection is deliberately limited
+  to Simplified Chinese (`zh-CN`): other target languages do not receive the
+  Chinese terminology.
 - **Pluggable providers** — OpenAI-compatible APIs, Anthropic Messages API,
   and Cloudflare Workers AI (`TRANSLATION_PROVIDER`). Admin-stored non-empty
   translation settings override environment defaults; blank values fall back.
