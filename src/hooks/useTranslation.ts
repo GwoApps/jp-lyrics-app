@@ -7,6 +7,7 @@ import { parseTranslationCache } from '@/lib/translation/parse';
 import { copyToClipboard } from '@/lib/clipboard';
 import { isLanguageTag, targetLangDisplay } from '@/lib/target-lang';
 import { useAuthSession } from '@/lib/auth-session';
+import { fetchMeSettings } from '@/lib/sync-settings';
 import { translationLangState } from '@/lib/translation-lang-match';
 import type { SongData } from '@/lib/types';
 
@@ -168,17 +169,11 @@ export function useTranslation(deps: UseTranslationDeps): UseTranslationReturn {
   useEffect(() => {
     if (!signedIn) return;
     let cancelled = false;
-    fetch('/api/me/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: {
-        effective_target_lang?: string;
-        settings?: { translation_target_lang?: string };
-      } | null) => {
-        if (cancelled || !data) return;
-        applyEffectiveLang(data.effective_target_lang);
-        setTargetLangOverride(data.settings?.translation_target_lang ?? '');
-      })
-      .catch(() => { /* keep the cached/default target language */ });
+    void fetchMeSettings().then((data) => {
+      if (cancelled || !data) return;
+      applyEffectiveLang(data.effective_target_lang);
+      setTargetLangOverride(data.settings?.translation_target_lang ?? '');
+    });
     return () => { cancelled = true; };
   }, [signedIn, applyEffectiveLang]);
 

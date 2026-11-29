@@ -47,8 +47,35 @@ export const SYNCABLE_KEYS: readonly (keyof typeof SETTING_TO_LS)[] = [
   'pip_theme',
 ];
 
+/** The GET /api/me/settings response shared by every client consumer. */
+export interface MeSettingsResponse {
+  settings?: SettingsPayload;
+  effective_target_lang?: string;
+}
+
 /** A server-persisted settings payload (values are strings). */
 export type SettingsPayload = Record<string, string | undefined>;
+
+/**
+ * One in-flight GET /api/me/settings per document. Every page that needs the
+ * server settings (AppShell bootstrap, translation hook, /settings, share and
+ * editor pages) awaits this same promise, so opening a page cannot fire the
+ * identical request from several chunks (issue #537). PUT writes go through
+ * their own channels and are deliberately not deduped here.
+ */
+let meSettingsRequest: Promise<MeSettingsResponse | null> | null = null;
+
+/** Fetch the current user's settings once per document; resolves null on failure. */
+export function fetchMeSettings(): Promise<MeSettingsResponse | null> {
+  if (typeof window === 'undefined') return Promise.resolve(null);
+  if (!meSettingsRequest) {
+    meSettingsRequest = fetch('/api/me/settings', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() as Promise<MeSettingsResponse> : null))
+      .catch(() => null)
+      .finally(() => { meSettingsRequest = null; });
+  }
+  return meSettingsRequest;
+}
 
 /**
  * Whether cross-device sync is currently enabled, read from localStorage.
@@ -132,10 +159,9 @@ export async function fetchAndSyncSettings(
   if (typeof window === 'undefined') return null;
   if (!isSyncEnabled()) return null;
   try {
-    const res = await fetch('/api/me/settings', { cache: 'no-store' });
-    if (!res.ok) return null;
-    const data = await res.json();
-    const settings: SettingsPayload = data?.settings ?? {};
+    const data = await fetchMeSettings();
+    if (!data) return null;
+    const settings: SettingsPayload = data.settings ?? {};
     syncSettingsToLocalStorage(settings);
     applyLiveSettings(settings, apply ?? {});
     return settings;

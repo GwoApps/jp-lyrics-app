@@ -23,6 +23,7 @@ import { TRANSLATION_ERROR_KEYS } from '@/lib/translation-errors';
 import type { GlossaryEntry } from '@/lib/lyrics-glossary';
 import type { SongData } from '@/lib/types';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
+import { fetchMeSettings } from '@/lib/sync-settings';
 
 interface AuthState {
   authenticated: boolean;
@@ -146,12 +147,9 @@ export default function TranslationEditPage() {
 
   useEffect(() => {
     let cancelled = false;
-    fetch('/api/me/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { effective_target_lang?: string } | null) => {
-        if (!cancelled) setTargetLang(data?.effective_target_lang || 'zh-CN');
-      })
-      .catch(() => { /* keep default view */ });
+    void fetchMeSettings().then((data) => {
+      if (!cancelled) setTargetLang(data?.effective_target_lang || 'zh-CN');
+    });
     return () => { cancelled = true; };
   }, []);
 

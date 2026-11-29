@@ -15,6 +15,7 @@ import {
   syncSettingsToLocalStorage,
   mergeSettingsWithLocal,
   setSyncEnabled,
+  fetchMeSettings,
   SYNCABLE_KEYS,
   type SettingsPayload,
 } from '@/lib/sync-settings';
@@ -137,24 +138,18 @@ export default function SettingsPage() {
       setLoading(false);
       return;
     }
-    fetch('/api/me/settings', { cache: 'no-store' })
-      .then((r) => {
-        if (!r.ok) throw new Error('load_failed');
-        return r.json();
-      })
+    void fetchMeSettings()
       .then((data) => {
         // Union with the browser's current values: a local preference is real
         // state even when the server has never seen it (issue #519). Never
         // copy the server map into localStorage here — the reader may have
-        // changed a preference on the song page after the last upload.
+        // changed a preference on the song page after the last upload. On a
+        // transient failure we still seed from localStorage alone.
         const merged = mergeSettingsWithLocal(
-          data.settings ?? {},
+          data?.settings ?? {},
           (lsKey) => localStorage.getItem(lsKey),
         ) as SettingsMap;
         setSettings(merged);
-      })
-      .catch(() => {
-        // Falls back to existing localStorage behaviour on transient failure.
       })
       .finally(() => setLoading(false));
   }, [user, syncEnabled]);

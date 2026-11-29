@@ -19,6 +19,7 @@ import ShareCardPreview from '@/components/share/ShareCardPreview';
 import ShareCopyFeedback from '@/components/share/ShareCopyFeedback';
 import '@/components/share/share-controls.css';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
+import { fetchMeSettings } from '@/lib/sync-settings';
 
 export default function SharePage() {
   const params = useParams();
@@ -66,12 +67,9 @@ export default function SharePage() {
   useEffect(() => {
     if (!session?.user) return;
     let cancelled = false;
-    fetch('/api/me/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data: { effective_target_lang?: string } | null) => {
-        if (!cancelled && data?.effective_target_lang) setTargetLang(data.effective_target_lang);
-      })
-      .catch(() => { /* no target language → no mismatch badge */ });
+    void fetchMeSettings().then((data) => {
+      if (!cancelled && data?.effective_target_lang) setTargetLang(data.effective_target_lang);
+    });
     return () => { cancelled = true; };
   }, [session?.user]);
 
