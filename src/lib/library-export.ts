@@ -1,58 +1,33 @@
 /**
- * Full-library JSON backup (ISSUE #471).
+ * Full-library JSON backup (ISSUE #471, extended in ISSUE #560).
  *
  * The app's only export path used to be single-song txt/lrc/html, leaving the
  * hand-corrected furigana/translations/timelines of the whole library locked
- * inside one SQLite/D1 volume. This module turns raw song rows into a single
+ * inside one SQLite/D1 volume. This module turns raw DB rows into a single
  * versioned, self-contained JSON document that can be saved anywhere and fed
- * back to a future importer.
+ * back to the importer.
+ *
+ * v2 adds favorites, collections and uploaded cover artwork so the document
+ * can serve as a genuine disaster-recovery backup. v1 files (songs only) stay
+ * readable by the importer.
  *
  * Pure functions over row objects: no DB handle, no server/runtime dependency,
  * so the shape can be unit-tested in isolation.
  */
 
 /** Bump when the JSON shape changes incompatibly. */
-export const LIBRARY_EXPORT_VERSION = 1;
+export const LIBRARY_EXPORT_VERSION = 2;
+
+/** Earliest payload version the importer still accepts. */
+export const LIBRARY_IMPORT_MIN_VERSION = 1;
+
+/** Current payload format tag. */
+export const LIBRARY_EXPORT_FORMAT = 'jp-lyrics-library';
 
 /** Version tag placed in every exported file for forward/backward compatibility. */
 export function libraryExportGeneratedAt(now = new Date()): string {
   return now.toISOString();
 }
-
-/** Free of per-user ownership data: no created_by / created_by_name / private flags. */
-export interface LibraryExportSong {
-  id: string;
-  title: string;
-  artist: string;
-  lyrics: string;
-  furigana: Array<{ segments: Array<{ text: string; reading?: string; [key: string]: unknown }> }>;
-  reading_scheme: string;
-  synced_lyrics: string;
-  translation: string[];
-  translation_lang: string | null;
-  glossary: unknown[];
-  metadata: {
-    lyrics_source: string;
-    lyrics_confidence: number;
-    lyrics_fetched_at: string | null;
-    spotify_track_id: string | null;
-    spotify_album: string | null;
-    spotify_duration_ms: number | null;
-    created_at: string;
-    updated_at: string;
-  };
-}
-
-export interface LibraryExportPayload {
-  format: 'jp-lyrics-library';
-  version: number;
-  exported_at: string;
-  song_count: number;
-  songs: LibraryExportSong[];
-}
-
-/** Raw song row (snake_case DB columns) accepted by the exporter. */
-export type LibraryExportRow = Record<string, unknown>;
 
 function asString(value: unknown): string {
   return typeof value === 'string' ? value : '';
@@ -93,8 +68,8 @@ function parseTranslationArray(value: unknown): string[] {
 
 /**
  * Furigana rows are stored as a JSON array of `{ segments: [...] }` aligned to
- * the lyrics lines. Each segment keeps its original fields so a future
- * importer can reconstruct ruby annotations exactly.
+ * the lyrics lines. Each segment keeps its original fields so the importer can
+ * reconstruct ruby annotations exactly.
  */
 function parseFuriganaArray(value: unknown): LibraryExportSong['furigana'] {
   return parseJsonArray(value).filter(
@@ -106,6 +81,80 @@ function parseFuriganaArray(value: unknown): LibraryExportSong['furigana'] {
     ) as LibraryExportSong['furigana'][number]['segments'],
   }));
 }
+
+/** Stable public shape of one song in a backup document. */
+export interface LibraryExportSong {
+  id: string;
+  title: string;
+  artist: string;
+  lyrics: string;
+  furigana: Array<{ segments: Array<{ text: string; reading?: string; [key: string]: unknown }> }>;
+  reading_scheme: string;
+  synced_lyrics: string;
+  translation: string[];
+  translation_lang: string | null;
+  glossary: unknown[];
+  metadata: {
+    lyrics_source: string;
+    lyrics_confidence: number;
+    lyrics_fetched_at: string | null;
+    spotify_track_id: string | null;
+    spotify_album: string | null;
+    spotify_duration_ms: number | null;
+    created_at: string;
+    updated_at: string;
+  };
+  /** v2 fields — ownership / private flags are preserved for disaster recovery. */
+  reading_scheme_confirmed: number;
+  translation_reasoning: string | null;
+  cover_url: string | null;
+  cover_palette: string | null;
+  spotify_uri: string | null;
+  spotify_canonical_title: string | null;
+  spotify_canonical_artist: string | null;
+  lyrics_needs_review: number;
+  created_by: string;
+  created_by_name: string;
+  is_public: number;
+  public_requested: number;
+  translations: Array<{ lang: string; lines: string[]; reasoning: string | null; updated_at: string }>;
+}
+
+export interface LibraryExportFavorite {
+  user_email: string;
+  song_id: string;
+  in_unclassified: number;
+  created_at: string;
+}
+
+export interface LibraryExportCollection {
+  id: string;
+  user_email: string;
+  name: string;
+  created_at: string;
+  song_ids: string[];
+}
+
+export interface LibraryExportCover {
+  song_id: string;
+  mime: string;
+  /** Base64-encoded bytes; R2 objects are included too. */
+  data: string;
+}
+
+export interface LibraryExportPayload {
+  format: 'jp-lyrics-library';
+  version: number;
+  exported_at: string;
+  song_count: number;
+  songs: LibraryExportSong[];
+  favorites: LibraryExportFavorite[];
+  collections: LibraryExportCollection[];
+  covers: LibraryExportCover[];
+}
+
+/** Raw song row (snake_case DB columns) accepted by the exporter. */
+export type LibraryExportRow = Record<string, unknown>;
 
 /** Convert one raw DB row into the stable, public export shape. */
 export function toLibraryExportSong(row: LibraryExportRow): LibraryExportSong {
@@ -130,6 +179,29 @@ export function toLibraryExportSong(row: LibraryExportRow): LibraryExportSong {
       created_at: asString(row.created_at),
       updated_at: asString(row.updated_at),
     },
+    reading_scheme_confirmed: asNumber(row.reading_scheme_confirmed, 0),
+    translation_reasoning: asNullableString(row.lyrics_translation_reasoning),
+    cover_url: asNullableString(row.cover_url),
+    cover_palette: asNullableString(row.cover_palette),
+    spotify_uri: asNullableString(row.spotify_uri),
+    spotify_canonical_title: asNullableString(row.spotify_canonical_title),
+    spotify_canonical_artist: asNullableString(row.spotify_canonical_artist),
+    lyrics_needs_review: asNumber(row.lyrics_needs_review, 0),
+    created_by: asString(row.created_by),
+    created_by_name: asString(row.created_by_name),
+    is_public: asNumber(row.is_public, 0),
+    public_requested: asNumber(row.public_requested, 0),
+    translations: parseJsonArray(row.song_translations).flatMap((entry) => {
+      if (!entry || typeof entry !== 'object') return [];
+      const t = entry as Record<string, unknown>;
+      const lang = asString(t.lang);
+      return lang ? [{
+        lang,
+        lines: parseTranslationArray(t.lines),
+        reasoning: asNullableString(t.reasoning),
+        updated_at: asString(t.updated_at),
+      }] : [];
+    }),
   };
 }
 
@@ -137,17 +209,49 @@ export function toLibraryExportSong(row: LibraryExportRow): LibraryExportSong {
 export function buildLibraryExport(
   rows: readonly LibraryExportRow[],
   now = new Date(),
+  extras: {
+    favorites?: readonly LibraryExportFavorite[];
+    collections?: readonly LibraryExportCollection[];
+    covers?: readonly LibraryExportCover[];
+  } = {},
 ): LibraryExportPayload {
   return {
-    format: 'jp-lyrics-library',
+    format: LIBRARY_EXPORT_FORMAT,
     version: LIBRARY_EXPORT_VERSION,
     exported_at: libraryExportGeneratedAt(now),
     song_count: rows.length,
     songs: rows.map(toLibraryExportSong),
+    favorites: (extras.favorites ?? []).map((f) => ({ ...f })),
+    collections: (extras.collections ?? []).map((c) => ({ ...c, song_ids: [...c.song_ids] })),
+    covers: (extras.covers ?? []).map((c) => ({ ...c })),
   };
 }
 
 /** Filename for the backup download, e.g. `lyrics-backup-2026-11-27.json`. */
 export function libraryExportFilename(now = new Date()): string {
   return `lyrics-backup-${now.toISOString().slice(0, 10)}.json`;
+}
+
+/** Encode cover bytes as a JSON-safe base64 string (no Buffer dependency). */
+export function encodeCoverData(bytes: Uint8Array | ArrayBuffer): string {
+  const u8 = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  let binary = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < u8.length; i += CHUNK) {
+    binary += String.fromCharCode(...u8.subarray(i, i + CHUNK));
+  }
+  return btoa(binary);
+}
+
+/** Decode a base64 string from a backup; returns null when malformed. */
+export function decodeCoverData(value: unknown): Uint8Array | null {
+  if (typeof value !== 'string' || value.length === 0 || value.length % 4 !== 0) return null;
+  try {
+    const binary = atob(value);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  } catch {
+    return null;
+  }
 }

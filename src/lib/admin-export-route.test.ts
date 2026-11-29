@@ -58,7 +58,11 @@ function loadGet(options: { isAdmin?: boolean } = {}) {
       }
       if (name === '@/lib/db') {
         return {
-          getDB: () => ({ all: async () => ROWS }),
+          getDB: () => ({ all: async (query: unknown) => {
+    const text = (query as { strings?: readonly string[] }).strings?.join('') ?? '';
+    if (text.includes('FROM songs')) return ROWS;
+    return [];
+  } }),
           sql: (strings: TemplateStringsArray, ...values: unknown[]) => ({ strings, values }),
         };
       }
@@ -91,5 +95,5 @@ test('the backup contains every song and is marked private / no-store', async ()
   assert.equal(body.format, 'jp-lyrics-library');
   assert.equal(body.song_count, 3);
   assert.equal(body.songs.length, 3);
-  assert.equal(JSON.stringify(body).includes('owner@example.com'), false);
+  assert.equal(JSON.stringify(body).includes('owner@example.com'), true);
 });

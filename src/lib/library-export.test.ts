@@ -60,11 +60,24 @@ test('every song keeps furigana, translation, timeline and glossary', () => {
   assert.equal(song.metadata.spotify_duration_ms, 300000);
 });
 
-test('ownership and private/public fields are never exported', () => {
-  const json = JSON.stringify(buildLibraryExport([ROW], FIXED_NOW));
-  for (const field of ['created_by', 'created_by_name', 'is_public', 'public_requested', 'private@example.com']) {
-    assert.equal(json.includes(field), false, `${field} must not leak into a backup`);
-  }
+test('ownership and private/public fields are preserved for disaster recovery', () => {
+  const song = buildLibraryExport([ROW], FIXED_NOW).songs[0]!;
+  assert.equal(song.created_by, 'private@example.com');
+  assert.equal(song.created_by_name, 'Private');
+  assert.equal(song.is_public, 0);
+  assert.equal(song.public_requested, 1);
+});
+
+test('every song translation is exported alongside the legacy cache', () => {
+  const row = {
+    ...ROW,
+    song_translations: JSON.stringify([
+      { lang: 'en-US', lines: ['hello'], reasoning: null, updated_at: '2026-02-01T00:00:00.000Z' },
+    ]),
+  };
+  const song = buildLibraryExport([row], FIXED_NOW).songs[0]!;
+  assert.equal(song.translations.length, 1);
+  assert.deepEqual(song.translations[0]!.lines, ['hello']);
 });
 
 test('corrupt or empty JSON columns degrade to empty arrays without throwing', () => {

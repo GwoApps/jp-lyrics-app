@@ -3,7 +3,10 @@ import { getDB, sql } from '@/lib/db';
 import { getAuthUser } from '@/lib/auth';
 import {
   buildLibraryExport,
+  encodeCoverData,
   libraryExportFilename,
+  type LibraryExportCover,
+  type LibraryExportFavorite,
   type LibraryExportRow,
 } from '@/lib/library-export';
 
@@ -13,11 +16,11 @@ const NO_STORE_HEADERS = {
 };
 
 /**
- * GET /api/admin/export — full-library JSON backup (ISSUE #471).
+ * GET /api/admin/export — full-library JSON backup (ISSUE #471, #560).
  *
- * Admin only. Every song row is exported with its hand-corrected furigana,
- * translation, synced timeline and glossary; per-user ownership fields
- * (created_by / created_by_name / is_public) are intentionally left out.
+ * Admin only. v2 exports the complete song rows plus favorites, collections
+ * and cover artwork so the file can be used for disaster recovery. Uploaded
+ * covers are read from both the SQLite BLOB and the R2 binding.
  */
 export async function GET(request: NextRequest) {
   const user = await getAuthUser(request);
@@ -27,19 +30,89 @@ export async function GET(request: NextRequest) {
 
   const db = getDB();
   const rows = (await db.all(sql`
-    SELECT id, title, artist, lyrics_raw, lyrics_furigana, reading_scheme,
-           lyrics_synced, lyrics_translation, lyrics_translation_lang,
-           lyrics_glossary, lyrics_source, lyrics_confidence, lyrics_fetched_at,
-           spotify_track_id, spotify_album, spotify_duration_ms,
-           created_at, updated_at
-    FROM songs
-    ORDER BY created_at ASC, id ASC
+    SELECT s.*,
+           (SELECT json_group_array(json_object('lang', t.lang, 'lines', t.lines,
+                                               'reasoning', t.reasoning, 'updated_at', t.updated_at))
+            FROM song_translations t WHERE t.song_id = s.id) AS song_translations
+    FROM songs s
+    ORDER BY s.created_at ASC, s.id ASC
   `)) as LibraryExportRow[];
 
-  const payload = buildLibraryExport(rows);
+  const favorites = (await db.all(sql`
+    SELECT user_email, song_id, in_unclassified, created_at
+    FROM favorites ORDER BY created_at ASC, user_email ASC, song_id ASC
+  `)) as LibraryExportFavorite[];
+
+  const collectionRows = (await db.all(sql`
+    SELECT id, user_email, name, created_at
+    FROM collections ORDER BY created_at ASC, id ASC
+  `)) as Array<{ id: string; user_email: string; name: string; created_at: string }>;
+  const membership = (await db.all(sql`
+    SELECT collection_id, song_id FROM collection_songs
+  `)) as Array<{ collection_id: string; song_id: string }>;
+  const songsByCollection = new Map<string, string[]>();
+  for (const m of membership) {
+    const list = songsByCollection.get(m.collection_id) ?? [];
+    list.push(m.song_id);
+    songsByCollection.set(m.collection_id, list);
+  }
+  const collections = collectionRows.map((c) => ({
+    ...c,
+    song_ids: (songsByCollection.get(c.id) ?? []).sort(),
+  }));
+
+  // Covers live in R2 on Cloudflare and/or the song_covers BLOB locally.
+  // Read both so a migration between backends never loses artwork.
+  const coverRows = (await db.all(sql`
+    SELECT song_id, mime, data FROM song_covers
+  `)) as Array<{ song_id: string; mime: string; data: unknown }>;
+  const covers: LibraryExportCover[] = coverRows.map((row) => ({
+    song_id: row.song_id,
+    mime: row.mime,
+    data: encodeCoverData(row.data as Uint8Array | ArrayBuffer),
+  }));
+  try {
+    const bucket = await getR2Bucket();
+    if (bucket) {
+      const listed = await bucket.list({ prefix: 'covers/' });
+      for (const object of listed.objects) {
+        const songId = object.key.slice('covers/'.length);
+        if (!songId || covers.some((c) => c.song_id === songId)) continue;
+        const stored = await bucket.get(object.key);
+        if (!stored?.body) continue;
+        const bytes = await new Response(stored.body).arrayBuffer();
+        covers.push({
+          song_id: songId,
+          mime: stored.httpMetadata?.contentType ?? object.httpMetadata?.contentType ?? 'image/jpeg',
+          data: encodeCoverData(bytes),
+        });
+      }
+    }
+  } catch {
+    // R2 is optional: a local backup of the SQLite BLOBs is still complete.
+  }
+
+  const payload = buildLibraryExport(rows, new Date(), { favorites, collections, covers });
   const headers = {
     ...NO_STORE_HEADERS,
     'Content-Disposition': `attachment; filename="lyrics-backup.json"; filename*=UTF-8''${encodeURIComponent(libraryExportFilename())}`,
   };
   return NextResponse.json(payload, { headers });
+}
+
+interface R2Like {
+  list(options: { prefix: string }): Promise<{
+    objects: Array<{ key: string; httpMetadata?: { contentType?: string } }>;
+  }>;
+  get(key: string): Promise<{ body: ReadableStream | null; httpMetadata?: { contentType?: string } } | null>;
+}
+
+async function getR2Bucket(): Promise<R2Like | null> {
+  try {
+    const { getCloudflareContext } = await import('@opennextjs/cloudflare');
+    const ctx = await getCloudflareContext({ async: true });
+    return (ctx.env as Record<string, unknown>).COVER_R2_BUCKET as R2Like | undefined ?? null;
+  } catch {
+    return null;
+  }
 }

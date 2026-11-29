@@ -1,10 +1,10 @@
-/* eslint-disable react-hooks/set-state-in-effect */
+/* eslint-disable react-hooks/set-state-in-effect, react-hooks/preserve-manual-memoization */
 
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity, CheckCircle2, CircleAlert, Clock, Download, Loader2, Plug, ServerCrash, Settings2, X, XCircle,
+  Activity, CheckCircle2, CircleAlert, Clock, Download, Loader2, Plug, RotateCcw, ServerCrash, Settings2, X, XCircle,
 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import Dialog from '@/components/ui/dialog';
@@ -12,6 +12,25 @@ import { localeToBCP47 } from './admin-types';
 import { formatDbDateTime } from '@/lib/db-time';
 import TranslationConfigPanel from './TranslationConfigPanel';
 import LyricsProvidersPanel from './LyricsProvidersPanel';
+
+const RESTORE_CHANGE_LABEL: Record<string, string> = {
+  song_add: 'admin.restoreChange_song_add',
+  song_update: 'admin.restoreChange_song_update',
+  favorite_add: 'admin.restoreChange_favorite_add',
+  collection_add: 'admin.restoreChange_collection_add',
+  cover_set: 'admin.restoreChange_cover_set',
+};
+
+interface RestorePlan {
+  version: number;
+  exported_at: string;
+  mode: 'merge' | 'replace';
+  counts: {
+    songs: number; songs_new: number; songs_changed: number;
+    favorites: number; collections: number; covers: number;
+  };
+  changes: Array<{ kind: string; id: string; detail: string }>;
+}
 
 interface SystemData {
   translation: {
@@ -72,7 +91,16 @@ export default function AdminSystemPanel() {
   const [error, setError] = useState(false);
   const [configOpen, setConfigOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [backupText, setBackupText] = useState('');
+  const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
+  const [includeFavorites, setIncludeFavorites] = useState(true);
+  const [includeCovers, setIncludeCovers] = useState(true);
+  const [restorePlan, setRestorePlan] = useState<RestorePlan | null>(null);
+  const [restoreBusy, setRestoreBusy] = useState(false);
+  const [restoreError, setRestoreError] = useState('');
   const configCloseRef = useRef<HTMLButtonElement>(null);
+  const restoreCloseRef = useRef<HTMLButtonElement>(null);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -117,6 +145,62 @@ export default function AdminSystemPanel() {
       setExporting(false);
     }
   }, []);
+
+  const restoreBody = useCallback((action: 'preview' | 'restore') => ({
+    action,
+    backup: backupText,
+    mode: restoreMode,
+    include_favorites: includeFavorites,
+    include_covers: includeCovers,
+  }), [backupText, restoreMode, includeFavorites, includeCovers]);
+
+  const handlePreview = useCallback(async () => {
+    setRestoreBusy(true);
+    setRestoreError('');
+    setRestorePlan(null);
+    try {
+      const res = await fetch('/api/admin/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(restoreBody('preview')),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setRestoreError(t('admin.restoreInvalidBackup'));
+        return;
+      }
+      setRestorePlan(data as RestorePlan);
+    } catch {
+      setRestoreError(t('admin.restoreInvalidBackup'));
+    } finally {
+      setRestoreBusy(false);
+    }
+  }, [restoreBody, t]);
+
+  const handleRestore = useCallback(async () => {
+    setRestoreBusy(true);
+    setRestoreError('');
+    try {
+      const res = await fetch('/api/admin/import', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(restoreBody('restore')),
+      });
+      if (!res.ok) {
+        await res.json().catch(() => null);
+        setRestoreError(t('admin.restoreFailed'));
+        return;
+      }
+      setRestoreOpen(false);
+      setRestorePlan(null);
+      setBackupText('');
+      void load(true);
+    } catch {
+      setRestoreError(t('admin.restoreFailed'));
+    } finally {
+      setRestoreBusy(false);
+    }
+  }, [restoreBody, t, load]);
 
   if (loading) {
     return (
@@ -280,6 +364,18 @@ export default function AdminSystemPanel() {
             : <Download className="h-3.5 w-3.5" />}
           {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupButton')}
         </button>
+        <button
+          type="button"
+          onClick={() => {
+            setRestoreOpen(true);
+            setRestorePlan(null);
+            setRestoreError('');
+          }}
+          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)]"
+        >
+          <RotateCcw className="h-3.5 w-3.5" />
+          {t('admin.systemRestoreButton')}
+        </button>
       </section>
 
       {/* Recent admin activity */}
@@ -311,6 +407,93 @@ export default function AdminSystemPanel() {
           </ul>
         )}
       </section>
+
+      <Dialog
+        open={restoreOpen}
+        onClose={() => setRestoreOpen(false)}
+        title={t('admin.systemRestoreTitle')}
+        initialFocusRef={restoreCloseRef}
+        className="flex max-h-[calc(100dvh-2rem)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)] shadow-2xl"
+      >
+        <header className="flex shrink-0 items-center gap-3 border-b border-[var(--border)] px-5 py-4">
+          <div className="min-w-0">
+            <h2 className="text-sm font-semibold">{t('admin.systemRestoreTitle')}</h2>
+            <p className="mt-0.5 text-xs text-[var(--muted-foreground)]">{t('admin.systemRestoreWarning')}</p>
+          </div>
+          <button
+            ref={restoreCloseRef}
+            type="button"
+            onClick={() => setRestoreOpen(false)}
+            className="ml-auto rounded-md p-2 text-[var(--muted-foreground)] transition-colors hover:bg-[var(--muted)] hover:text-[var(--foreground)]"
+            aria-label={t('common.close')}
+          >
+            <X className="h-4 w-4" />
+          </button>
+        </header>
+        <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+          <textarea
+            value={backupText}
+            onChange={(e) => { setBackupText(e.target.value); setRestorePlan(null); }}
+            placeholder={t('admin.restoreFilePlaceholder')}
+            className="h-28 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--muted)]/30 p-2 font-mono text-xs"
+            aria-label={t('admin.restoreFilePlaceholder')}
+          />
+          <label className="block text-xs">
+            {t('admin.restoreMode')}
+            <select
+              value={restoreMode}
+              onChange={(e) => { setRestoreMode(e.target.value as 'merge' | 'replace'); setRestorePlan(null); }}
+              className="mt-1 w-full rounded-md border border-[var(--border)] bg-[var(--background)] p-1.5 text-xs"
+            >
+              <option value="merge">{t('admin.restoreModeMerge')}</option>
+              <option value="replace">{t('admin.restoreModeReplace')}</option>
+            </select>
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={includeFavorites}
+              onChange={(e) => { setIncludeFavorites(e.target.checked); setRestorePlan(null); }} />
+            {t('admin.restoreIncludeFavorites')}
+          </label>
+          <label className="flex items-center gap-2 text-xs">
+            <input type="checkbox" checked={includeCovers}
+              onChange={(e) => { setIncludeCovers(e.target.checked); setRestorePlan(null); }} />
+            {t('admin.restoreIncludeCovers')}
+          </label>
+          {restoreError && <p className="text-xs text-[var(--destructive)]">{restoreError}</p>}
+          {restorePlan && (
+            <div className="rounded-md border border-[var(--border)] p-3 text-xs">
+              <p className="mb-2 font-medium">{t('admin.restorePreviewTitle')}</p>
+              <p className="mb-2 text-[var(--muted-foreground)]">
+                {t('admin.restorePreviewCounts')}: {restorePlan.counts.songs_new} / {restorePlan.counts.songs_changed} / {restorePlan.counts.favorites} / {restorePlan.counts.collections} / {restorePlan.counts.covers}
+              </p>
+              <ul className="max-h-32 space-y-1 overflow-y-auto text-[var(--muted-foreground)]">
+                {restorePlan.changes.slice(0, 50).map((change) => (
+                  <li key={`${change.kind}-${change.id}`} className="truncate">
+                    {t(RESTORE_CHANGE_LABEL[change.kind] ?? 'admin.restoreChange_song_add')} · {change.detail}
+                  </li>
+                ))}
+              </ul>
+              {restorePlan.changes.length > 50 && (
+                <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">
+                  +{restorePlan.changes.length - 50}…
+                </p>
+              )}
+            </div>
+          )}
+        </div>
+        <footer className="flex shrink-0 flex-wrap items-center gap-2 border-t border-[var(--border)] px-5 py-3">
+          <button type="button" onClick={() => void handlePreview()}
+            disabled={restoreBusy || !backupText.trim()}
+            className="rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:opacity-50">
+            {t('admin.restorePreviewButton')}
+          </button>
+          <button type="button" onClick={() => void handleRestore()}
+            disabled={restoreBusy || !restorePlan}
+            className="rounded-md bg-[var(--destructive)] px-3 py-1.5 text-xs font-medium text-white transition-opacity hover:opacity-90 disabled:opacity-50">
+            {t('admin.restoreConfirmButton')}
+          </button>
+        </footer>
+      </Dialog>
 
       <Dialog
         open={configOpen}
