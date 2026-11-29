@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import type { TestContext } from 'node:test';
 import { createTestDb, createSongsTable } from './test-db.ts';
+import { ensureSongTranslations, readSongTranslation, writeSongTranslation } from './song-translations.ts';
 import { sql } from 'drizzle-orm';
 import { mergeLineEditsIntoCache, mergeSliceIntoCache, writeSongField } from './translation-cache.ts';
 import { parseTranslationCache } from './translation/parse.ts';
@@ -558,4 +559,78 @@ test('an AI slice still stamps its language on top of an old-language cache', as
   });
   assert.equal(result.ok, true);
   assert.equal(await readLang(t), 'en');
+});
+
+// ISSUE #556 — clearing every line through the editor must really invalidate
+// the per-language cache. Before the fix the mirror was written as ["","",…]
+// with a NULL stamp while the old zh-CN row survived, so the whole-song
+// translate route's readSongTranslation() found it and short-circuited with
+// the cleared translations resurrected.
+test('clearing every line deletes the stale per-language cache row', async (ctx) => {
+  const t = makeTestDb(ctx, 'translation-cache-clear-invalidation');
+  await createSongsTable(t.client);
+  await seedSong(t, { cache: '["一","二","三","四"]' });
+  await t.db.update(songs).set({ lyricsTranslationLang: 'zh-CN' }).where(sql`id = ${SONG_ID}`).run();
+  await ensureSongTranslations(t.db);
+  await writeSongTranslation(t.db, {
+    songId: SONG_ID,
+    lang: 'zh-CN',
+    lines: '["一","二","三","四"]',
+  });
+
+  const result = await mergeLineEditsIntoCache(t.db, {
+    id: SONG_ID,
+    sourceLyrics: LYRICS,
+    totalLines: 4,
+    edits: [
+      { index: 0, translation: '' },
+      { index: 1, translation: '' },
+      { index: 2, translation: '' },
+      { index: 3, translation: '' },
+    ],
+    lang: 'zh-CN',
+  });
+  assert.equal(result.ok, true);
+  assert.deepEqual(result.cache, ['', '', '', '']);
+
+  // The legacy mirror is emptied and unstamped, exactly as before the fix.
+  const row = await readSong(t);
+  assert.equal(row?.lyricsTranslation, '["","","",""]');
+  assert.equal(await readLang(t), null);
+
+  // The key regression: the per-language row is gone, so a whole-song request
+  // can no longer short-circuit on the old translations.
+  const mirrorRows = await t.db.all(sql`SELECT lang FROM song_translations WHERE song_id = ${SONG_ID}`) as { lang: string }[];
+  assert.deepEqual(mirrorRows, [], 'the stale per-language row must be deleted');
+});
+
+test('clearing every line keeps an unrelated language cache', async (ctx) => {
+  const t = makeTestDb(ctx, 'translation-cache-clear-keeps-other-lang');
+  await createSongsTable(t.client);
+  await seedSong(t, { cache: '["一","二","三","四"]' });
+  await t.db.update(songs).set({ lyricsTranslationLang: 'zh-CN' }).where(sql`id = ${SONG_ID}`).run();
+  await ensureSongTranslations(t.db);
+  await writeSongTranslation(t.db, { songId: SONG_ID, lang: 'zh-CN', lines: '["一","二","三","四"]' });
+  await writeSongTranslation(t.db, { songId: SONG_ID, lang: 'en-US', lines: '["one","two","three","four"]' });
+
+  const result = await mergeLineEditsIntoCache(t.db, {
+    id: SONG_ID,
+    sourceLyrics: LYRICS,
+    totalLines: 4,
+    edits: [
+      { index: 0, translation: '' },
+      { index: 1, translation: '' },
+      { index: 2, translation: '' },
+      { index: 3, translation: '' },
+    ],
+    lang: 'zh-CN',
+  });
+  assert.equal(result.ok, true);
+
+  const mirrorRows = await t.db.all(sql`SELECT lang FROM song_translations WHERE song_id = ${SONG_ID} ORDER BY lang`) as { lang: string }[];
+  assert.deepEqual(mirrorRows, [{ lang: 'en-US' }], 'only the cleared language row is deleted');
+  assert.deepEqual(
+    await readSongTranslation(t.db, SONG_ID, 'en-US', {}),
+    { lines: '["one","two","three","four"]', reasoning: null },
+  );
 });

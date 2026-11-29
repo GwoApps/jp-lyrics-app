@@ -32,7 +32,7 @@
 
 import { and, eq } from 'drizzle-orm';
 import * as schema from './schema.ts';
-import { writeSongTranslation } from './song-translations.ts';
+import { deleteSongTranslation, writeSongTranslation } from './song-translations.ts';
 import { parseTranslationCache } from './translation/parse.ts';
 import { nowUtcSql } from './db-time-sql.ts';
 import { applyLineEdits, type LineEdit } from './translation-line-edits.ts';
@@ -179,7 +179,29 @@ async function mergeUnderOptimisticLock(
       // mirror. The mirror already committed, so a failure here is a repair
       // case for the next write rather than a reason to fail this request.
       const mirrorLang = stampedLang !== undefined ? stampedLang : latest.lyricsTranslationLang;
-      if (mirrorLang) {
+      // An emptied cache has no language of its own (decideTranslationLangStamp
+      // NULLs the stamp), so mirroring `["","",…]` under a language would keep
+      // the old per-language row readable by the whole-song cache short-circuit
+      // and resurrect the cleared translations (issue #556). Invalidate the row
+      // that held them instead — the language stamped before this write, or the
+      // default display language for an unlabelled legacy cache (the same 'zh-CN'
+      // seed rule readSongTranslation / the backfill use).
+      const mirrorIsEmpty = merged.every((line) => String(line ?? '').trim() === '');
+      if (mirrorIsEmpty) {
+        const invalidate = new Set<string>();
+        const stored = String(latest.lyricsTranslationLang ?? '').trim();
+        if (stored) invalidate.add(stored);
+        else invalidate.add('zh-CN');
+        const stamped = String(stampedLang ?? '').trim();
+        if (stamped) invalidate.add(stamped);
+        for (const lang of invalidate) {
+          try {
+            await deleteSongTranslation(db, { songId: opts.id, lang });
+          } catch (error) {
+            console.warn(`[translation] per-language cache invalidation failed for ${opts.id}: ${error instanceof Error ? error.message : String(error)}`);
+          }
+        }
+      } else if (mirrorLang) {
         try {
           await writeSongTranslation(db, {
             songId: opts.id,

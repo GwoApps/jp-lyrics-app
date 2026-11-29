@@ -155,6 +155,23 @@ export async function writeSongTranslation(
   `);
 }
 
+/**
+ * Delete one language's cache row. Used when the compatibility mirror is
+ * emptied (issue #556): with no language left to stamp, the legacy columns
+ * carry no language, so the stale per-language row is the only thing that can
+ * resurrect the cleared translations on the next whole-song request.
+ */
+export async function deleteSongTranslation(
+  db: any,
+  opts: { songId: string; lang: string },
+): Promise<void> {
+  await ensureSongTranslations(db);
+  await db.run(sql`
+    DELETE FROM song_translations
+    WHERE song_id = ${opts.songId} AND lang = ${opts.lang}
+  `);
+}
+
 /** Clear every language's cache when the source lyrics change. */
 export async function clearSongTranslations(db: any, songId: string): Promise<void> {
   await ensureSongTranslations(db);

@@ -6,6 +6,7 @@ import {
   readSongTranslation,
   listSongTranslationLangs,
   writeSongTranslation,
+  deleteSongTranslation,
   clearSongTranslations,
 } from './song-translations.ts';
 
@@ -73,4 +74,31 @@ test('ISSUE #485 — unrecorded legacy cache is readable under the default tag',
     { lines: '["默认"]', reasoning: null },
   );
   assert.equal(await readSongTranslation(db.db, 's2', 'en-US', {}), null);
+});
+
+test('ISSUE #556 — deleting one language leaves the others intact', async (t) => {
+  const db = await createTestDb(t, 'song-translations-delete-one', {});
+  await db.client.execute(`CREATE TABLE songs (
+    id TEXT PRIMARY KEY,
+    lyrics_translation TEXT NOT NULL DEFAULT '[]',
+    lyrics_translation_lang TEXT,
+    lyrics_translation_reasoning TEXT,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+  )`);
+  await db.client.execute(`INSERT INTO songs (id) VALUES ('s1')`);
+  await ensureSongTranslations(db.db);
+  await writeSongTranslation(db.db, {
+    songId: 's1', lang: 'zh-CN', lines: '["一","二"]',
+  });
+  await writeSongTranslation(db.db, {
+    songId: 's1', lang: 'en-US', lines: '["one","two"]',
+  });
+
+  await deleteSongTranslation(db.db, { songId: 's1', lang: 'zh-CN' });
+
+  assert.equal(await readSongTranslation(db.db, 's1', 'zh-CN', {}), null);
+  assert.deepEqual(await readSongTranslation(db.db, 's1', 'en-US', {}), {
+    lines: '["one","two"]', reasoning: null,
+  });
+  assert.deepEqual(await listSongTranslationLangs(db.db, 's1'), ['en-US']);
 });
