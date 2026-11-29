@@ -8,15 +8,20 @@
  * back to the importer.
  *
  * v2 adds favorites, collections and uploaded cover artwork so the document
- * can serve as a genuine disaster-recovery backup. Only v2 files are accepted
- * by the importer.
+ * can serve as a genuine disaster-recovery backup. v3 makes `translations` an
+ * authoritative map of every stored language (issue #538); the legacy
+ * `translation` / `translation_lang` pair stays as the current-language mirror.
+ * v2 and v3 files are accepted by the importer.
  *
  * Pure functions over row objects: no DB handle, no server/runtime dependency,
  * so the shape can be unit-tested in isolation.
  */
 
 /** Bump when the JSON shape changes incompatibly. */
-export const LIBRARY_EXPORT_VERSION = 2;
+export const LIBRARY_EXPORT_VERSION = 3;
+
+/** Oldest document the importer still accepts. */
+export const LIBRARY_IMPORT_MIN_VERSION = 2;
 
 /** Current payload format tag. */
 export const LIBRARY_EXPORT_FORMAT = 'jp-lyrics-library';
@@ -79,6 +84,13 @@ function parseFuriganaArray(value: unknown): LibraryExportSong['furigana'] {
   }));
 }
 
+/** One language's cache in a v3 backup document. */
+export interface LibraryExportTranslation {
+  lines: string[];
+  reasoning?: string | null;
+  updated_at?: string;
+}
+
 /** Stable public shape of one song in a backup document. */
 export interface LibraryExportSong {
   id: string;
@@ -115,6 +127,8 @@ export interface LibraryExportSong {
   is_public: number;
   public_requested: number;
   translations: Array<{ lang: string; lines: string[]; reasoning: string | null; updated_at: string }>;
+  /** v3: keyed by language tag; the complete set of stored translations. */
+  translations_by_lang: Record<string, LibraryExportTranslation>;
 }
 
 export interface LibraryExportFavorite {
@@ -188,18 +202,58 @@ export function toLibraryExportSong(row: LibraryExportRow): LibraryExportSong {
     created_by_name: asString(row.created_by_name),
     is_public: asNumber(row.is_public, 0),
     public_requested: asNumber(row.public_requested, 0),
-    translations: parseJsonArray(row.song_translations).flatMap((entry) => {
-      if (!entry || typeof entry !== 'object') return [];
-      const t = entry as Record<string, unknown>;
-      const lang = asString(t.lang);
-      return lang ? [{
-        lang,
-        lines: parseTranslationArray(t.lines),
-        reasoning: asNullableString(t.reasoning),
-        updated_at: asString(t.updated_at),
-      }] : [];
-    }),
+    translations: parseSongTranslations(row.song_translations),
+    translations_by_lang: buildTranslationsByLang(
+      parseSongTranslations(row.song_translations),
+      asNullableString(row.lyrics_translation_lang),
+      row.lyrics_translation,
+    ),
   };
+}
+
+/** Parse the per-language rows attached to a backup song row. */
+function parseSongTranslations(value: unknown): Array<{
+  lang: string; lines: string[]; reasoning: string | null; updated_at: string;
+}> {
+  return parseJsonArray(value).flatMap((entry) => {
+    if (!entry || typeof entry !== 'object') return [];
+    const t = entry as Record<string, unknown>;
+    const lang = asString(t.lang);
+    return lang ? [{
+      lang,
+      lines: parseTranslationArray(t.lines),
+      reasoning: asNullableString(t.reasoning),
+      updated_at: asString(t.updated_at),
+    }] : [];
+  });
+}
+
+/**
+ * Build the v3 language map from the per-language rows, always including the
+ * legacy mirror so older backups and songs without a `song_translations` row
+ * keep at least their current language.
+ */
+function buildTranslationsByLang(
+  rows: ReadonlyArray<{ lang: string; lines: string[]; reasoning: string | null; updated_at: string }>,
+  legacyLang: string | null,
+  legacyLines: unknown,
+): Record<string, LibraryExportTranslation> {
+  const byLang: Record<string, LibraryExportTranslation> = {};
+  for (const row of rows) {
+    byLang[row.lang] = {
+      lines: row.lines,
+      ...(row.reasoning != null ? { reasoning: row.reasoning } : {}),
+      ...(row.updated_at ? { updated_at: row.updated_at } : {}),
+    };
+  }
+  const lang = legacyLang?.trim();
+  if (lang && !byLang[lang]) {
+    const lines = parseTranslationArray(legacyLines);
+    if (lines.some((line) => line !== '')) {
+      byLang[lang] = { lines };
+    }
+  }
+  return byLang;
 }
 
 /** Assemble the complete backup document. Rows are exported in the given order. */

@@ -107,3 +107,26 @@ test('translation entries stay index-aligned to the lyrics (non-strings become e
 test('backup filename is dated and downloadable', () => {
   assert.equal(libraryExportFilename(FIXED_NOW), 'lyrics-backup-2026-11-27.json');
 });
+
+test('ISSUE #538: every stored language is exported in the v3 language map', () => {
+  const row = {
+    ...ROW,
+    lyrics_translation: JSON.stringify(['English']),
+    lyrics_translation_lang: 'en-US',
+    song_translations: JSON.stringify([
+      { lang: 'en-US', lines: ['English'], reasoning: null, updated_at: '2026-03-01T00:00:00.000Z' },
+      { lang: 'zh-CN', lines: ['中文'], reasoning: 'note', updated_at: '2026-02-01T00:00:00.000Z' },
+    ]),
+  };
+  const song = buildLibraryExport([row], FIXED_NOW).songs[0]!;
+  assert.equal(LIBRARY_EXPORT_VERSION, 3);
+  assert.deepEqual(song.translations_by_lang, {
+    'en-US': { lines: ['English'], updated_at: '2026-03-01T00:00:00.000Z' },
+    'zh-CN': { lines: ['中文'], reasoning: 'note', updated_at: '2026-02-01T00:00:00.000Z' },
+  });
+});
+
+test('ISSUE #538: a legacy mirror is preserved in the language map', () => {
+  const song = buildLibraryExport([ROW], FIXED_NOW).songs[0]!;
+  assert.deepEqual(song.translations_by_lang, { 'zh-CN': { lines: ['残忍的天使', ''] } });
+});

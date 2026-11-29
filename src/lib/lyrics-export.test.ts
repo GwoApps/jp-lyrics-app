@@ -477,3 +477,22 @@ test('buildExport routes CSV with a BOM and text/csv content type', () => {
   // the aligned furigana column — the whole point of the CSV export.
   assert.match(csv.body, /"1","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
 });
+
+test('ISSUE #538: single-song exports include every stored language', () => {
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'en-US',
+    allTranslations: [{ lang: 'zh-CN', lines: JSON.stringify(['樱花飞舞', '', '向明天']) }],
+  };
+  const txt = buildTextExport(song, true, 'none');
+  assert.match(txt, /Cherry blossoms dance/);
+  assert.match(txt, /樱花飞舞/);
+  const html = buildHtmlExport(song, true, 'none');
+  assert.match(html, /lang="zh-CN"/);
+  assert.match(html, /樱花飞舞/);
+  const lrc = buildExport(song, { format: 'lrc', includeTranslation: true });
+  assert.match(lrc.body, /\[00:01\.000\]樱花飞舞/);
+  const csv = buildReviewCsvExport(song, true, 'none');
+  assert.match(csv, /Translation \(zh-CN\)/);
+  assert.match(csv, /樱花飞舞/);
+});

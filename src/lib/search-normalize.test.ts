@@ -84,3 +84,15 @@ test('ISSUE #475: malformed lyric caches never shift lines or leak JSON fragment
   const base = { title: 'seaglass', artist: 'Aimer', spotify_album: 'Dive iN' };
   assert.equal(songSearchText(base), 'seaglass aimer dive in');
 });
+
+test('ISSUE #538: search text indexes every stored translation language', () => {
+  const text = buildLyricSearchText({
+    lyrics_translation: JSON.stringify(['Falling blossoms']),
+    all_translations: [JSON.stringify(['落下する花']), JSON.stringify(['落花'])],
+  });
+  assert.match(text, /falling blossoms/);
+  assert.match(text, /落下する花/);
+  assert.match(text, /落花/);
+  // SQLite json_group_array returns a JSON string in raw SQL projections.
+  assert.match(buildLyricSearchText({ all_translations: '[["one"],["two"]]' }), /one two/);
+});

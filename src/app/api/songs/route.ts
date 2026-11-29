@@ -8,6 +8,7 @@ import { parseJsonBody } from '@/lib/admin';
 import { normalizeLyricsEol } from '@/lib/lyrics-content';
 import { emptyLyricsReason, hasLyricsContent } from '@/lib/empty-lyrics';
 import { buildLyricSearchText } from '@/lib/search-normalize';
+import { ensureSongTranslations } from '@/lib/song-translations';
 import { songVisibilityWhere, SONGS_S_COLUMNS } from '@/lib/song-visibility';
 import { withOfflineIdentity } from '@/lib/offline-identity';
 import type { SQL } from 'drizzle-orm';
@@ -57,13 +58,17 @@ export async function GET(request: NextRequest) {
   // and a SQLite syntax error for admins (2026-10-08 outage, admin-only).
   const visibleWhere = songVisibilityWhere(user, SONGS_S_COLUMNS);
 
+  // #538: search indexes every stored language; D1 needs the table created lazily.
+  await ensureSongTranslations(db);
+
   // Issue #462: expose the same edit permission GET /api/songs/[id] computes.
   // Anonymous viewers must never match `created_by = ''`, so their branch is
   // a literal 0 (legacy rows can have an empty owner).
   const canEditColumn = user
     ? sql`CASE WHEN ${user.isAdmin ? sql`1 = 1` : sql`1 = 0`} OR s.created_by = ${userEmail} THEN 1 ELSE 0 END AS can_edit`
     : sql`0 AS can_edit`;
-  const selectColumns = sql`s.id, s.title, s.artist, s.cover_url, s.spotify_track_id, s.spotify_album, s.created_by_name, s.is_public, s.public_requested, s.created_at, s.updated_at, s.lyrics_needs_review, s.lyrics_source, s.lyrics_fetched_at, s.lyrics_raw, ${canEditColumn}`;
+  const selectColumns = sql`s.id, s.title, s.artist, s.cover_url, s.spotify_track_id, s.spotify_album, s.created_by_name, s.is_public, s.public_requested, s.created_at, s.updated_at, s.lyrics_needs_review, s.lyrics_source, s.lyrics_fetched_at, s.lyrics_raw, ${canEditColumn},
+    COALESCE((SELECT json_group_array(t.lines) FROM song_translations t WHERE t.song_id = s.id), '[]') AS all_translations`;
 
   /**
    * Normalize SQLite 0/1 and mark only songs with no visible lyric text. The
@@ -72,11 +77,12 @@ export async function GET(request: NextRequest) {
    */
   function toSongListItems(rows: unknown[]): SongListItem[] {
     return rows.map((row) => {
-      const { lyrics_furigana, lyrics_translation, lyrics_raw, ...song } =
+      const { lyrics_furigana, lyrics_translation, all_translations, lyrics_raw, ...song } =
         row as Omit<SongListItem, 'can_edit' | 'empty_lyrics_reason'> & {
           can_edit?: number;
           lyrics_furigana?: string | null;
           lyrics_translation?: string | null;
+          all_translations?: string[] | null;
           lyrics_raw?: string | null;
           lyrics_source?: string | null;
           lyrics_fetched_at?: string | null;
@@ -84,7 +90,7 @@ export async function GET(request: NextRequest) {
       return {
         ...song,
         can_edit: song.can_edit === 1,
-        search_text: buildLyricSearchText({ lyrics_furigana, lyrics_translation }),
+        search_text: buildLyricSearchText({ lyrics_furigana, lyrics_translation, all_translations }),
         ...(hasLyricsContent(lyrics_raw) ? {} : { empty_lyrics_reason: emptyLyricsReason(song) }),
       };
     });

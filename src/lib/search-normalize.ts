@@ -49,11 +49,24 @@ export function searchTerms(query: string): string[] {
 export function buildLyricSearchText({
   lyrics_furigana,
   lyrics_translation,
+  all_translations,
 }: {
   lyrics_furigana?: string | null;
   lyrics_translation?: string | null;
+  /** Other stored language caches; each `lines` value is a JSON string array. */
+  all_translations?: string | ReadonlyArray<string | null | undefined> | null;
 }): string {
-  const translations = parseTranslationCache(lyrics_translation);
+  let extraCaches: unknown = all_translations;
+  if (typeof extraCaches === 'string') {
+    try { extraCaches = JSON.parse(extraCaches); } catch { extraCaches = []; }
+  }
+  const translations = [
+    ...parseTranslationCache(lyrics_translation),
+    ...(Array.isArray(extraCaches) ? extraCaches : []).flatMap((lines) =>
+      Array.isArray(lines)
+        ? lines.filter((line): line is string => typeof line === 'string')
+        : parseTranslationCache(typeof lines === 'string' ? lines : null)),
+  ];
   let furigana: FuriganaLine[] = [];
   if (lyrics_furigana) {
     try {

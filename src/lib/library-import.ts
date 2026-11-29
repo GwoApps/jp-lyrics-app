@@ -9,8 +9,10 @@
 
 import {
   LIBRARY_EXPORT_VERSION,
+  LIBRARY_IMPORT_MIN_VERSION,
   LIBRARY_EXPORT_FORMAT,
   type LibraryExportPayload,
+  type LibraryExportTranslation,
 } from './library-export.ts';
 
 export interface LibraryImportOptions {
@@ -93,6 +95,48 @@ function jsonValue(value: unknown): string {
   return JSON.stringify(value ?? []);
 }
 
+/** Canonical per-language rows for the write step, derived from v3's map or v2's flat array. */
+function parseTranslations(
+  entry: Record<string, unknown>,
+  legacyLang: string | null,
+  legacyLines: string[],
+): Array<{ lang: string; lines: string; reasoning: string | null; updated_at: string }> {
+  const byLang: Record<string, LibraryExportTranslation> = {};
+  if (isPlainObject(entry.translations_by_lang)) {
+    for (const [rawLang, value] of Object.entries(entry.translations_by_lang)) {
+      const lang = text(rawLang, 64);
+      if (!lang || !isPlainObject(value)) continue;
+      byLang[lang] = { lines: array(value.lines, MAX_SONGS).map((line) => text(line, MAX_STRING)) };
+      const reasoning = nullableText(value.reasoning, MAX_STRING);
+      if (reasoning !== null) byLang[lang]!.reasoning = reasoning;
+      const updated = text(value.updated_at, 64);
+      if (updated) byLang[lang]!.updated_at = updated;
+    }
+  }
+  for (const t of array(entry.translations, MAX_SONGS)) {
+    if (!isPlainObject(t)) continue;
+    const lang = text(t.lang, 64);
+    if (!lang || byLang[lang]) continue;
+    byLang[lang] = { lines: array(t.lines, MAX_SONGS).map((line) => text(line, MAX_STRING)) };
+    const reasoning = nullableText(t.reasoning, MAX_STRING);
+    if (reasoning !== null) byLang[lang]!.reasoning = reasoning;
+    const updated = text(t.updated_at, 64);
+    if (updated) byLang[lang]!.updated_at = updated;
+  }
+  // v2 backups (and rows written before the per-language table existed) only
+  // carry the current-language mirror; keep it so a restore never drops it.
+  if (legacyLang && !byLang[legacyLang] && legacyLines.some((line) => line !== '')) {
+    byLang[legacyLang] = { lines: legacyLines };
+  }
+  const now = new Date().toISOString();
+  return Object.entries(byLang).map(([lang, t]) => ({
+    lang,
+    lines: jsonLines(t.lines),
+    reasoning: t.reasoning ?? null,
+    updated_at: t.updated_at ?? now,
+  }));
+}
+
 function parsePayload(raw: string): LibraryExportPayload {
   if (new TextEncoder().encode(raw).length > MAX_FILE_BYTES) {
     throw new LibraryImportError('backup_too_large');
@@ -107,7 +151,7 @@ function parsePayload(raw: string): LibraryExportPayload {
     throw new LibraryImportError('unsupported_backup_format');
   }
   const version = finiteNumber(parsed.version, 0);
-  if (version !== LIBRARY_EXPORT_VERSION) {
+  if (!Number.isInteger(version) || version < LIBRARY_IMPORT_MIN_VERSION || version > LIBRARY_EXPORT_VERSION) {
     throw new LibraryImportError('unsupported_backup_version');
   }
   const songs = array(parsed.songs, MAX_SONGS);
@@ -122,6 +166,8 @@ function parsePayload(raw: string): LibraryExportPayload {
     if (!id || !title) throw new LibraryImportError('invalid_song');
     if (seenSongIds.has(id)) throw new LibraryImportError('duplicate_song_id');
     seenSongIds.add(id);
+    const translationLang = nullableText(entry.translation_lang, 64);
+    const translationLines = array(entry.translation, MAX_SONGS).map((line) => text(line, MAX_STRING));
     return {
       id,
       title,
@@ -131,8 +177,8 @@ function parsePayload(raw: string): LibraryExportPayload {
       reading_scheme: text(entry.reading_scheme) || 'ja-kana',
       reading_scheme_confirmed: flag(entry.reading_scheme_confirmed),
       synced_lyrics: text(entry.synced_lyrics, MAX_STRING),
-      translation: jsonLines(entry.translation),
-      translation_lang: nullableText(entry.translation_lang, 64),
+      translation: jsonLines(translationLines),
+      translation_lang: translationLang,
       translation_reasoning: nullableText(entry.translation_reasoning, MAX_STRING),
       glossary: jsonValue(entry.glossary ?? []),
       metadata: {
@@ -155,17 +201,7 @@ function parsePayload(raw: string): LibraryExportPayload {
       created_by_name: text(entry.created_by_name),
       is_public: flag(entry.is_public),
       public_requested: flag(entry.public_requested),
-      translations: array(entry.translations, MAX_SONGS).flatMap((t) => {
-        if (!isPlainObject(t)) return [];
-        const lang = text(t.lang, 64);
-        if (!lang) return [];
-        return [{
-          lang,
-          lines: jsonLines(t.lines),
-          reasoning: nullableText(t.reasoning, MAX_STRING),
-          updated_at: text(t.updated_at, 64) || new Date().toISOString(),
-        }];
-      }),
+      translations: parseTranslations(entry, translationLang, translationLines),
     };
   });
 
