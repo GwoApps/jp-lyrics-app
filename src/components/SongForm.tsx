@@ -409,7 +409,7 @@ export default function SongForm({
         {/* Cover (edit: manage existing; create: optional pending upload) */}
         {canManageCover && (
           <div>
-            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-2">{t('song.uploadCover')}</label>
+            <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-2">{t('song.coverSection')}</label>
             <div className="flex items-center gap-4">
               <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--accent)]">
                 {coverUrl || coverPreviewUrl ? (
@@ -434,7 +434,9 @@ export default function SongForm({
                     className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium bg-[var(--accent)] text-[var(--foreground)] hover:opacity-85 transition-opacity disabled:opacity-50"
                   >
                     <ImagePlus className="h-3.5 w-3.5" />
-                    {coverUploading ? t('song.coverUploading') : t('song.uploadCover')}
+                    {coverUploading
+                      ? t('song.coverUploading')
+                      : t(mode === 'create' ? 'song.addCover' : 'song.uploadCover')}
                   </button>
                   {(mode === 'edit' ? isCustomCover : !!pendingCoverFile) && (
                     <button

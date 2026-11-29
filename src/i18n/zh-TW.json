@@ -455,6 +455,8 @@
     "dotParams": "光效參數",
     "dotParamsReset": "重置",
     "uploadCover": "更換封面",
+    "coverSection": "封面",
+    "addCover": "上傳封面",
     "coverUploading": "上傳中…",
     "removeCover": "移除封面",
     "coverUploaded": "封面已更新",
