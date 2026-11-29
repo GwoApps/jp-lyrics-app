@@ -20,6 +20,7 @@ import { useCoverTheme } from '@/hooks/useCoverPalette';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { furiganaLinesMatchSource } from '@/lib/furigana-validation';
 import { normalizeJapaneseFuriganaLines } from '@/lib/japanese-kanji-reading';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 interface AuthState {
   authenticated: boolean;
@@ -39,6 +40,7 @@ export default function FuriganaEditPage() {
   const [original, setOriginal] = useState<FuriganaLine[]>([]);
   const [loading, setLoading] = useState(true);
   const { session } = useAuthSession();
+  usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
   const coverColor = coverTheme.palette;
   const auth: AuthState | null = session === null ? null : {

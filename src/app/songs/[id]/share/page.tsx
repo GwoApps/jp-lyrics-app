@@ -18,6 +18,7 @@ import Toast from '@/components/Toast';
 import ShareCardPreview from '@/components/share/ShareCardPreview';
 import ShareCopyFeedback from '@/components/share/ShareCopyFeedback';
 import '@/components/share/share-controls.css';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 export default function SharePage() {
   const params = useParams();
@@ -79,6 +80,7 @@ export default function SharePage() {
   const pageUrl = typeof window !== 'undefined'
     ? buildSharedSongUrl(window.location.origin, id, lineParam)
     : '';
+  usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
 
   const lyricLines = useMemo(() => (song ? getLyricLines(song) : []), [song]);

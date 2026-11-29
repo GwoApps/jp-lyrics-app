@@ -40,6 +40,7 @@ import {
   pushSnapshotEntry,
   type HistoryEntry,
 } from '@/lib/timeline-history';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 interface TimelineSong {
   id: string;
@@ -49,6 +50,8 @@ interface TimelineSong {
   lyrics_synced: string;
   cover_url?: string | null;
   spotify_track_id?: string | null;
+  /** Source language of the lyrics — the only font signal this page can supply. */
+  reading_scheme?: unknown;
   permissions?: { can_edit: boolean };
 }
 
@@ -84,6 +87,7 @@ export default function TimelineEditorPage() {
   const progressAnchor = useRef({ progressMs: 0, receivedAt: 0, playing: false });
   const nowPlayingHook = useNowPlaying(true);
   const nowPlaying = nowPlayingHook.data;
+  usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url ?? null);
 
   // Pure fetch — no setState — so the effect can apply the result inside a

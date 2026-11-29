@@ -15,6 +15,7 @@ import type { SongData } from '@/lib/types';
 import { LYRICS_SOURCE_KEYS } from '@/lib/lyrics-source';
 import { formatDbDateTime } from '@/lib/db-time';
 import { hasGlossaryEntries, type GlossaryEntry } from '@/lib/lyrics-glossary';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 type SubDataKey = 'furigana' | 'translation' | 'reasoning' | 'glossary';
 
@@ -45,6 +46,7 @@ export default function EditSongPage() {
     dirty: formDirty,
   });
 
+  usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
   const coverColor = coverTheme.palette;
   const songThemeStyle = coverTheme.style;

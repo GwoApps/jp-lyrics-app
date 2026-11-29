@@ -22,6 +22,7 @@ import { computeCoverage } from '@/lib/translation-progress';
 import { TRANSLATION_ERROR_KEYS } from '@/lib/translation-errors';
 import type { GlossaryEntry } from '@/lib/lyrics-glossary';
 import type { SongData } from '@/lib/types';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 interface AuthState {
   authenticated: boolean;
@@ -82,6 +83,7 @@ export default function TranslationEditPage() {
   // The proofreading editor always works on the effective target language's
   // cache (ISSUE #485). `/api/me/settings` resolves user > admin > default.
   const [targetLang, setTargetLang] = useState<string | null>(null);
+  usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
   const coverColor = coverTheme.palette;
   const inputRefs = useRef<(HTMLTextAreaElement | null)[]>([]);

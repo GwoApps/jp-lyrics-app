@@ -1,9 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useParams, usePathname } from 'next/navigation';
-import { sourceLyricsLang } from '@/lib/lyrics-reading';
-import { resolveTranslationLang } from '@/lib/target-lang';
+import { useSongFontTags } from '@/lib/song-font-tags';
 import {
   fontFamiliesForLocale,
   fontFamiliesForTags,
@@ -28,33 +25,15 @@ const LINK_ID = 'google-fonts-stylesheet';
  * Issue #466: the server starts with the locale-derived families; after the
  * song loads the client adds whatever languages are actually on screen (source,
  * translation, readings) so no reachable font is left on a system fallback.
- * Google Fonts CSS is cached per URL, so switching between songs reuses sheets.
+ * Issue #564: the song's tags come from the data the page already loaded — the
+ * stylesheet never re-fetches `/api/songs/[id]`. Google Fonts CSS is cached per
+ * URL, so switching between songs reuses sheets.
  */
 export default function GoogleFontsStylesheet({ locale }: { locale: string }) {
-  const [extraFamilies, setExtraFamilies] = useState<readonly GoogleFontFamily[]>([]);
-  const pathname = usePathname();
-  const params = useParams<{ id?: string }>();
-
-  useEffect(() => {
-    const match = pathname?.match(/^\/songs\/[^/]+(?:\/(?:share|edit|furigana\/edit|translation\/edit|timeline\/edit))?\/?$/);
-    const id = typeof params?.id === 'string' ? params.id : '';
-    if (!match || !id) return;
-
-    let cancelled = false;
-    fetch(`/api/songs/${id}`, { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((song: { reading_scheme?: unknown; lyrics_translation_lang?: string | null } | null) => {
-        if (cancelled || !song) return;
-        const tags = [sourceLyricsLang(song.reading_scheme), resolveTranslationLang(song.lyrics_translation_lang)];
-        setExtraFamilies([...fontFamiliesForTags(tags)]);
-      })
-      .catch(() => { /* song fetch will fail on its own; keep locale-only fonts */ });
-    return () => { cancelled = true; };
-  }, [pathname, params?.id]);
-
+  const songTags = useSongFontTags();
   const families = new Set<GoogleFontFamily>([
     ...fontFamiliesForLocale(locale),
-    ...extraFamilies,
+    ...(songTags ? fontFamiliesForTags(songTags) : []),
   ]);
   const href = googleFontsHref(families);
 

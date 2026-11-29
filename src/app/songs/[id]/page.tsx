@@ -65,6 +65,7 @@ import {
   NATIVE_SCROLL_KEYS, readingViewOwnsKey,
 } from '@/lib/lyrics-keyboard-nav';
 import InitialLyrics, { useInitialLyrics } from '@/components/song/InitialLyrics';
+import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 /** Reusable button class builder */
 function btnCls(active?: boolean, variant?: 'danger') {
@@ -175,6 +176,7 @@ export default function SongViewPage() {
   // Data + handlers hook
   const data = useSongData(id);
   const initialLyrics = useInitialLyrics();
+  usePublishSongFontTags(data?.song ?? { reading_scheme: initialLyrics?.lang, lyrics_translation_lang: null });
   const [showSyncConfirm, setShowSyncConfirm] = useState(false);
   // Best existing lyric page for manual viewing (including this page when a
   // different Spotify release uses the same title/artist). Never drives sync.
