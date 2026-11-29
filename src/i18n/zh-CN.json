@@ -1065,7 +1065,7 @@
     "theme": "主题",
     "themeDark": "深色",
     "themeLight": "浅色",
-    "pipTheme": "画中画主题",
+    "pipTheme": "配色方案",
     "pipThemeHint": "歌词小窗（画中画）独立配色，可不跟随主界面。",
     "pipThemeSystem": "跟随主界面",
     "locale": "界面语言",

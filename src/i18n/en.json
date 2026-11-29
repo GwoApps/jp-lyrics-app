@@ -1065,7 +1065,7 @@
     "theme": "Theme",
     "themeDark": "Dark",
     "themeLight": "Light",
-    "pipTheme": "PiP theme",
+    "pipTheme": "Colour scheme",
     "pipThemeHint": "Colour of the floating lyrics window; can differ from the main interface.",
     "pipThemeSystem": "Follow main interface",
     "locale": "Interface language",
