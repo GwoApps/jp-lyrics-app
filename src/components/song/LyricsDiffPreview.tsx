@@ -15,7 +15,9 @@ export default function LyricsDiffPreview({ diff }: { diff: LyricsDiff }) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(false);
   const DEFAULT_ROWS = 4;
+  // The server sends every change row; this component owns the truncation.
   const shown = expanded ? diff.rows : diff.rows.slice(0, DEFAULT_ROWS);
+  const truncated = diff.rows.length - shown.length;
 
   return (
     <>
@@ -44,12 +46,12 @@ export default function LyricsDiffPreview({ diff }: { diff: LyricsDiff }) {
               </div>
             );
           })}
-          {!expanded && diff.totalChanges > shown.length && (
+          {truncated > 0 && (
             <div className="lyrics-diff-more">…</div>
           )}
         </div>
       )}
-      {diff.totalChanges > DEFAULT_ROWS && (
+      {diff.rows.length > DEFAULT_ROWS && (
         <button
           type="button"
           className="preview-toggle"
@@ -57,7 +59,7 @@ export default function LyricsDiffPreview({ diff }: { diff: LyricsDiff }) {
         >
           {expanded
             ? t('song.syncCandidatePreviewCollapse')
-            : t('song.syncDiffExpand', { count: String(diff.totalChanges) })}
+            : t('song.syncDiffExpand', { count: String(diff.rows.length) })}
         </button>
       )}
     </>

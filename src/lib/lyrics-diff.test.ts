@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { diffLyrics, MAX_DIFF_ROWS } from './lyrics-diff.ts';
+import { diffLyrics } from './lyrics-diff.ts';
 
 test('identical documents produce an empty diff', () => {
   const d = diffLyrics('A\nB\nC', 'A\nB\nC');
@@ -50,19 +50,14 @@ test('back-to-back remove+add pair into a single changed row', () => {
   ]);
 });
 
-test('counts reflect the whole document while rows are truncated', () => {
+test('the server returns every change row without truncating', () => {
   const before = Array.from({ length: 30 }, (_, i) => `old${i}`).join('\n');
   const after = Array.from({ length: 30 }, (_, i) => `new${i}`).join('\n');
   const d = diffLyrics(before, after);
   assert.equal(d.changed, 30);
   assert.equal(d.totalChanges, 30);
-  assert.equal(d.rows.length, MAX_DIFF_ROWS);
-});
-
-test('maxRows parameter is respected', () => {
-  const d = diffLyrics('A\nB\nC', 'X\nY\nZ', 2);
-  assert.equal(d.totalChanges, 3);
-  assert.equal(d.rows.length, 2);
+  assert.equal(d.rows.length, 30, 'every change survives to the client');
+  assert.deepEqual(d.rows.slice(-3).map((row) => row.text), ['new27', 'new28', 'new29']);
 });
 
 test('whitespace differences are reported as a changed row', () => {

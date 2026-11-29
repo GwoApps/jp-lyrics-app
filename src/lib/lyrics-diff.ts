@@ -9,10 +9,12 @@
  * which lines were added / removed / changed.
  *
  * Pure and dependency-free: it runs on the server while building the candidate
- * payload, and its result is a small summary carried in the signed candidate
- * token (so confirming never needs a second fetch). Diffs are computed on the
- * same EOL-normalized text that is written to `lyrics_raw`, so line numbers in
- * the preview line up with the furigana / translation row indices.
+ * payload, and its result is carried in the signed candidate token (so
+ * confirming never needs a second fetch). The server returns every change row;
+ * the client decides how many to show before/after expanding. Diffs are
+ * computed on the same EOL-normalized text that is written to `lyrics_raw`, so
+ * line numbers in the preview line up with the furigana / translation row
+ * indices.
  */
 
 export interface LyricsDiffLine {
@@ -32,14 +34,11 @@ export interface LyricsDiff {
   added: number;
   removed: number;
   changed: number;
-  /** Change rows in document order, truncated to `MAX_DIFF_ROWS`. */
+  /** All change rows in document order — the client decides how many to show. */
   rows: LyricsDiffLine[];
-  /** Total change rows before truncation. */
+  /** Total number of change rows (equals `rows.length`). */
   totalChanges: number;
 }
-
-/** Cap the payload / dialog size for long songs. */
-export const MAX_DIFF_ROWS = 8;
 
 type Op = { kind: 'removed'; line: number; text: string }
   | { kind: 'added'; line: number; text: string };
@@ -88,10 +87,10 @@ function lcsTable(a: string[], b: string[]): number[][] {
  *
  * `added` / `removed` count lines present on only one side; a replacement
  * (a removal immediately followed by an addition) is reported as one `changed`
- * row. The summary counts always reflect the full document, while `rows` is
- * capped at `maxRows` so a long song cannot blow up the token or the dialog.
+ * row. Every change is returned in `rows` so the confirmation dialog can show
+ * all of them on expand — truncation is the client's job, not the server's.
  */
-export function diffLyrics(before: string, after: string, maxRows: number = MAX_DIFF_ROWS): LyricsDiff {
+export function diffLyrics(before: string, after: string): LyricsDiff {
   const a = splitLines(before, false);
   const b = splitLines(after, true);
   const dp = lcsTable(a, b);
@@ -120,9 +119,7 @@ export function diffLyrics(before: string, after: string, maxRows: number = MAX_
   //    readable ("line 3: old → new") without losing any content.
   const counts = { added: 0, removed: 0, changed: 0 };
   const rows: LyricsDiffLine[] = [];
-  const push = (row: LyricsDiffLine) => {
-    if (rows.length < maxRows) rows.push(row);
-  };
+  const push = (row: LyricsDiffLine) => { rows.push(row); };
   const nextRunStart = (from: number): number => {
     let k = from;
     while (k < ops.length && ops[k].kind === ops[from].kind) k++;
