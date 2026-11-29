@@ -444,15 +444,16 @@ test('buildReviewCsvExport keeps one row per source line including blank separat
   assert.equal(rows.length, 4, 'header + 3 source lines (blank separator included)');
   // Issue #501: the blank source row stays in its own row, no paragraph is
   // merged away, and it never consumes a translation from the next line.
-  assert.equal(rows[2], '"1","","",""');
-  assert.equal(rows[3], '"2","明日へ","","Toward tomorrow"');
+  // Issue #563: line numbers are 1-based, like the share page and the timeline.
+  assert.equal(rows[2], '"2","","",""');
+  assert.equal(rows[3], '"3","明日へ","","Toward tomorrow"');
 });
 
 test('buildReviewCsvExport pairs readings with the original source line', () => {
   const furigana = buildReviewCsvExport(SONG, false, 'furigana');
-  assert.match(furigana, /"0","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
+  assert.match(furigana, /"1","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
   const romaji = buildReviewCsvExport(SONG, false, 'romaji');
-  assert.match(romaji, /"0","桜が舞う","sakura ga mau"/);
+  assert.match(romaji, /"1","桜が舞う","sakura ga mau"/);
 });
 
 test('buildReviewCsvExport escapes quotes and neutralises spreadsheet formulas', () => {
@@ -474,5 +475,5 @@ test('buildExport routes CSV with a BOM and text/csv content type', () => {
   assert.ok(csv.body.startsWith('\ufeff'));
   // Even when the UI leaves reading on "none", the review table still carries
   // the aligned furigana column — the whole point of the CSV export.
-  assert.match(csv.body, /"0","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
+  assert.match(csv.body, /"1","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
 });
