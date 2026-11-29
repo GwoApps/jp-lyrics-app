@@ -1,6 +1,7 @@
-// v8: song data is now cached per anonymous identity so offline reading works
-// without ever mixing accounts (issue #467). v7 held no song copies.
-const CACHE_NAME = 'jplrc-v8';
+// v9: page HTML/RSC copies are scoped to the server-issued offline identity
+// (issue #550). v8 stored private lyrics in a shared cache, readable after
+// logout; v8 copies are discarded on activation.
+const CACHE_NAME = 'jplrc-v9';
 const SONG_CACHE = 'jplrc-songs-v1';
 const IMMUTABLE_CACHE = 'jplrc-immutable-v1';
 const KUROMOJI_CACHE = 'jplrc-kuromoji-v1';
@@ -38,6 +39,11 @@ function isCacheable(response) {
 /** Identity-scoped cache key: same URL never collides across accounts. */
 function songCacheKey(request, identity) {
   return new Request(`${request.url}${request.url.includes('?') ? '&' : '?'}__offline=${encodeURIComponent(identity)}`, request);
+}
+
+/** Page HTML / RSC payloads carry ACL-filtered lyrics: scope them by identity too. */
+function pageCacheKey(request, identity) {
+  return songCacheKey(request, identity);
 }
 
 /** Drop every previously cached song payload — used on identity change. */
@@ -125,29 +131,32 @@ async function setCurrentIdentity(identity) {
 /**
  * Reconcile the worker's cached identity with the signed-in account.
  * The app calls this through postMessage after resolving `/api/me`; a mismatch
- * means logout / login / account switch, so every song copy is discarded rather
- * than risk serving the previous account's lyrics while offline.
+ * means logout / login / account switch, so both song and page copies are
+ * discarded rather than risk serving the previous account's lyrics offline.
  */
 async function syncIdentity(identity) {
   const next = identity || 'anon';
   const previous = await currentIdentity();
   if (previous === next) return;
   await clearSongCache();
+  await caches.delete(CACHE_NAME);
   await setCurrentIdentity(next);
+}
+
+function precacheAppShell() {
+  const urls = [
+    ...ICON_URLS,
+    ...ICON_URLS.map((url) => `${url}?v=${APP_ICON_REVISION}`),
+    '/manifest.json',
+  ];
+  return caches.open(CACHE_NAME).then((cache) =>
+    Promise.allSettled(urls.map((url) => cache.add(url)))
+  );
 }
 
 // Install: precache icons only
 self.addEventListener('install', (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      const urls = [
-        ...ICON_URLS,
-        ...ICON_URLS.map((url) => `${url}?v=${APP_ICON_REVISION}`),
-        '/manifest.json',
-      ];
-      return Promise.allSettled(urls.map((url) => cache.add(url)));
-    })
-  );
+  event.waitUntil(precacheAppShell());
   self.skipWaiting();
 });
 
@@ -293,19 +302,30 @@ self.addEventListener('fetch', (event) => {
     return;
   }
 
-  // HTML pages (navigation): network-first
-  // Always fetch fresh HTML so new JS/CSS hashes are picked up
-  if (request.mode === 'navigate' || url.pathname === '/') {
+  // HTML pages (navigation) and RSC payloads: network-first. A page carries
+  // ACL-filtered song HTML/metadata (issue #550), so only cache it under the
+  // identity the page was rendered for — never under the bare URL.
+  if (request.mode === 'navigate' || url.pathname === '/' || url.searchParams.has('_rsc')) {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
-          if (response.ok) {
+      (async () => {
+        const identity = await currentIdentity();
+        try {
+          const response = await fetch(request);
+          // Next marks every dynamic page `private, no-store`, public ones
+          // included. The identity-scoped key is what makes this safe: a page
+          // rendered for alice is never readable as anon or bob.
+          if (identity && response.ok) {
             const clone = response.clone();
-            caches.open(CACHE_NAME).then((c) => c.put(request, clone));
+            caches.open(CACHE_NAME).then((c) => c.put(pageCacheKey(request, identity), clone));
           }
           return response;
-        })
-        .catch(() => caches.match(request))
+        } catch (error) {
+          if (!identity) throw error;
+          const cached = await caches.match(pageCacheKey(request, identity));
+          if (cached) return cached;
+          throw error;
+        }
+      })()
     );
     return;
   }
@@ -315,7 +335,7 @@ self.addEventListener('fetch', (event) => {
     caches.match(request).then((cached) => {
       const fetchPromise = fetch(request)
         .then((response) => {
-          if (response.ok) {
+          if (isCacheable(response)) {
             const clone = response.clone();
             caches.open(CACHE_NAME).then((c) => c.put(request, clone));
           }

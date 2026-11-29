@@ -18,7 +18,7 @@ const manifest = JSON.parse(read('public/manifest.json')) as {
 };
 const versioned = (path: string) => `${path}?v=${APP_ICON_REVISION}`;
 // Derived from the worker so bumping the cache version needs no test edit.
-const cacheName = /const CACHE_NAME = '([^']+)'/.exec(swSource)?.[1];
+const cacheName = /const CACHE_NAME = '([^']+)'/.exec(swSource)?.[1] ?? '';
 assert.ok(cacheName, 'sw.js must declare CACHE_NAME');
 const [cachePrefix, cacheVersion] = [cacheName.replace(/v\d+$/, ''), Number(/(\d+)$/.exec(cacheName)?.[1])];
 const previousCaches = [cacheVersion - 2, cacheVersion - 1].map((version) => `${cachePrefix}v${version}`);
@@ -72,11 +72,22 @@ function worker(options: {
   const written: { cache: string; url: string }[] = [];
   const stores = new Map<string, Map<string, Response>>();
   const responseHeaders = options.response?.headers;
+  // Snapshot identities on write: in a real worker each `cache.match()` returns
+  // a fresh Response, but the test double shares one object.
+  const identityValues = new Map<string, string>();
   let claimed = false;
   let skipped = false;
+  const WorkerRequest = class extends Request {
+    constructor(input: RequestInfo | URL, init?: RequestInit) {
+      const isNavigation = init?.mode === 'navigate'
+        || (input instanceof Request && init === undefined && input.mode === 'navigate');
+      super(input as RequestInfo | URL, isNavigation ? { ...init, mode: undefined } : init);
+      if (isNavigation) Object.defineProperty(this, 'mode', { value: 'navigate' });
+    }
+  };
   runInNewContext(swSource, {
     URL,
-    Request,
+    Request: WorkerRequest,
     Response,
     console,
     self: {
@@ -98,10 +109,16 @@ function worker(options: {
           put: async (request: Request | string, response: Response) => {
             const url = typeof request === 'string' ? request : request.url;
             written.push({ cache: name, url });
-            store!.set(url, response);
+            const saved = response.clone();
+            if (url === '/__identity__') identityValues.set(url, await response.text());
+            store!.set(url, saved);
           },
-          match: async (request: Request | string) =>
-            store!.get(typeof request === 'string' ? request : request.url),
+          match: async (request: Request | string) => {
+            const url = typeof request === 'string' ? request : request.url;
+            const saved = store!.get(url);
+            if (!saved) return undefined;
+            return identityValues.has(url) ? new Response(identityValues.get(url)) : saved.clone();
+          },
         };
       },
       keys: async () => options.cacheKeys ?? [],
@@ -139,10 +156,11 @@ function worker(options: {
       handlers[name]({ waitUntil: (promise) => { pending.push(promise); }, respondWith: () => {} });
       await Promise.all(pending);
     },
-    async fetch(path: string) {
+    async fetch(path: string, init?: RequestInit) {
       let result: Promise<Response | undefined> | undefined;
+      const request = new WorkerRequest(new URL(path, 'https://lyrics.example'), init);
       handlers.fetch({
-        request: new Request(new URL(path, 'https://lyrics.example')),
+        request,
         waitUntil: () => {},
         respondWith: (promise) => { result = promise; },
       });
@@ -158,11 +176,19 @@ function worker(options: {
       await Promise.all(pending);
     },
     seedSong(path: string, identity: string, body: string) {
+      this.seedPage(path, identity, body, 'jplrc-songs-v1');
+    },
+    seedPage(path: string, identity: string, body: string, cache = cacheName) {
       const url = new URL(path, 'https://lyrics.example').href;
       const key = `${url}${url.includes('?') ? '&' : '?'}__offline=${encodeURIComponent(identity)}`;
-      let store = stores.get('jplrc-songs-v1');
-      if (!store) { store = new Map(); stores.set('jplrc-songs-v1', store); }
+      let store = stores.get(cache);
+      if (!store) { store = new Map(); stores.set(cache, store); }
       store.set(key, new Response(body));
+    },
+    readPage(path: string, identity: string, cache = cacheName) {
+      const url = new URL(path, 'https://lyrics.example').href;
+      const key = `${url}${url.includes('?') ? '&' : '?'}__offline=${encodeURIComponent(identity)}`;
+      return stores.get(cache)?.get(key);
     },
   };
 }
@@ -289,8 +315,70 @@ test('SW caches a song under its identity and serves it offline only for that id
 test('SW drops all song snapshots when the account identity changes', async () => {
   const sw = worker({ cacheKeys: ['jplrc-songs-v1'] });
   await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
-  assert.deepEqual(sw.deleted, ['jplrc-songs-v1']);
+  assert.deepEqual(sw.deleted, ['jplrc-songs-v1', cacheName]);
   assert.ok(sw.written.some((entry) => entry.url === '/__identity__'));
+});
+
+test('SW scopes page HTML/RSC copies to the synced identity', async () => {
+  const sw = worker({
+    response: new Response('<html>hello</html>', {
+      headers: { 'Content-Type': 'text/html' },
+    }),
+  });
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  sw.written.length = 0;
+  for (const path of ['/songs/song-1', '/songs/song-1?_rsc=abc']) {
+    await sw.fetch(path, { mode: 'navigate' });
+  }
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sw.written, [
+    { cache: cacheName, url: 'https://lyrics.example/songs/song-1?__offline=u-alice' },
+    { cache: cacheName, url: 'https://lyrics.example/songs/song-1?_rsc=abc&__offline=u-alice' },
+  ]);
+  assert.equal(await (await sw.readPage('/songs/song-1', 'u-alice'))?.text(), '<html>hello</html>');
+  assert.equal(await (await sw.readPage('/songs/song-1', 'u-bob'))?.text(), undefined);
+  assert.equal(sw.readPage('/songs/song-1', 'u-alice', 'jplrc-v8'), undefined);
+});
+
+test('SW caches page HTML even when Next marks it private/no-store', async () => {
+  const sw = worker({
+    response: new Response('<html>hello</html>', {
+      headers: { 'Content-Type': 'text/html', 'Cache-Control': 'private, no-store' },
+    }),
+  });
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  sw.written.length = 0;
+  await sw.fetch('/songs/song-1', { mode: 'navigate' });
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(sw.written, [
+    { cache: cacheName, url: 'https://lyrics.example/songs/song-1?__offline=u-alice' },
+  ]);
+  assert.equal(await (await sw.readPage('/songs/song-1', 'u-alice'))?.text(), '<html>hello</html>');
+  assert.equal(sw.readPage('/songs/song-1', 'anon'), undefined);
+});
+
+test('SW clears page snapshots when the account identity changes', async () => {
+  const sw = worker({ cacheKeys: [cacheName] });
+  sw.seedPage('/songs/song-1', 'u-alice', '<html>alice</html>');
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
+  assert.ok(sw.deleted.includes(cacheName));
+  assert.equal(sw.readPage('/songs/song-1', 'u-alice'), undefined);
+});
+
+test('SW serves an identity-scoped page snapshot offline, and only to that identity', async () => {
+  const alice = worker({ offline: true });
+  await alice.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  alice.seedPage('/songs/song-1', 'u-alice', '<html>alice</html>');
+  assert.equal(
+    await (await alice.fetch('/songs/song-1', { mode: 'navigate' }))?.text(),
+    '<html>alice</html>',
+  );
+
+  const bob = worker({ offline: true });
+  await bob.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
+  bob.seedPage('/songs/song-1', 'u-alice', '<html>alice</html>');
+  await assert.rejects(() => bob.fetch('/songs/song-1', { mode: 'navigate' }));
 });
 
 test('public router adds exact SVG/favicon paths, retains existing assets, and keeps app routes protected', () => {
