@@ -28,6 +28,7 @@ import { requestSongList } from '@/lib/song-list-fetch';
 import { buildAlbumList, type AlbumList } from '@/lib/song-albums';
 import { noResultsMessage } from '@/lib/search-filter-a11y';
 import { matchesSearchTerms, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { buildSearchSnippet } from '@/lib/search-snippet';
 import { clearCollectionFilterLabel } from '@/lib/song-card-a11y';
 
 type ToastState = { type: 'success' | 'error'; msg: string; actionSong?: { id: string; title: string } } | null;
@@ -641,6 +642,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const renderSongCard = (song: SongItem, variant: 'list' | 'grid', hideCover = false) => {
     const isPlaying = nowPlaying?.is_playing && isSongPlaying(song, nowPlaying.track, currentUser?.email);
+    const searchSnippet = buildSearchSnippet(song.search_text, searchTermList);
     return (
       <SongItemCard
         key={song.id}
@@ -657,6 +659,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
         needsReviewLabel={t('admin.lyricsNeedsReview')}
         emptyLyricsNeverFetchedLabel={t('home.emptyLyricsNeverFetched')}
         emptyLyricsNotFoundLabel={t('home.emptyLyricsNotFound')}
+        searchSnippet={searchSnippet}
         shareLabel={t('song.share')}
         openSongLabel={(title) => t('home.openSong', { title })}
         favoriteLabel={(title, fav) => t(fav ? 'home.manageFavoriteCategories' : 'home.addToFavorites', { title })}

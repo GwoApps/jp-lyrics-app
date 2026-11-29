@@ -7,6 +7,7 @@ import CoverImage from '@/components/CoverImage';
 import ArtistLinks from '@/components/ArtistLinks';
 import { useCoverPalette } from '@/hooks/useCoverPalette';
 import { formatDbDate } from '@/lib/db-time';
+import type { SearchSnippet } from '@/lib/search-snippet';
 
 export interface SongItemCardSong {
   id: string;
@@ -39,6 +40,8 @@ interface SongItemCardProps {
   /** Issue #502: badge labels for empty songs; both required when a song can be empty. */
   emptyLyricsNeverFetchedLabel?: string;
   emptyLyricsNotFoundLabel?: string;
+  /** Issue #547: matching lyric/reading excerpt with the query term highlighted. */
+  searchSnippet?: SearchSnippet | null;
   shareLabel: string;
   openSongLabel: (title: string) => string;
   favoriteLabel: (title: string, isFavorite: boolean) => string;
@@ -64,6 +67,7 @@ export default function SongItemCard({
   needsReviewLabel,
   emptyLyricsNeverFetchedLabel,
   emptyLyricsNotFoundLabel,
+  searchSnippet,
   shareLabel,
   openSongLabel,
   favoriteLabel: favoriteAccessibleName,
@@ -183,6 +187,11 @@ export default function SongItemCard({
           </div>
           {song.created_by_name && (
             <div className="text-[10px] text-[var(--muted-foreground)]/60 mt-0.5 truncate">{createdByLabel}: {song.created_by_name}</div>
+          )}
+          {searchSnippet && (
+            <div className="song-item-card__snippet text-[11px] text-[var(--muted-foreground)] mt-0.5 truncate" title={searchSnippet.prefix + searchSnippet.keyword + searchSnippet.suffix}>
+              {searchSnippet.prefix}<mark>{searchSnippet.keyword}</mark>{searchSnippet.suffix}
+            </div>
           )}
         </div>
         <div className="song-item-card__date pointer-events-none relative z-10 text-[10px] sm:text-[11px] text-[var(--muted-foreground)] hidden sm:block shrink-0">

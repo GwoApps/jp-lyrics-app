@@ -20,7 +20,7 @@ function nodes(root: React.ReactNode): Element[] {
   return [node, ...React.Children.toArray(node.props.children as React.ReactNode).flatMap(nodes)];
 }
 
-function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyReason?: 'never-fetched' | 'not-found' }): Element {
+function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyReason?: 'never-fetched' | 'not-found'; searchSnippet?: { prefix: string; keyword: string; suffix: string } }): Element {
   const exports: { default?: (props: Record<string, unknown>) => React.ReactNode } = {};
   const hooks = {
     useRef: () => ({ current: null }),
@@ -58,6 +58,7 @@ function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyRe
     openSongLabel: (title: string) => `Open ${title}`,
     favoriteLabel: (title: string) => `Favorite ${title}`,
     deleteLabel: (title: string) => `Delete ${title}`,
+    searchSnippet: options.searchSnippet,
     onPrefetch: () => {},
     onToggleFavorite: () => {},
     onShare: () => {},
@@ -90,4 +91,24 @@ test('empty songs show the reason badge chosen by the list API', () => {
   assert.deepEqual(nodes(render({ canEdit: false })).filter((node) =>
     String(node.props.className ?? '').includes('bg-[var(--muted)]'),
   ), []);
+});
+
+test('search results show the lyric match with the keyword highlighted (ISSUE #547)', () => {
+  const withMatch = render({
+    canEdit: false,
+    searchSnippet: { prefix: '在这样', keyword: '懒散', suffix: '的生活里' },
+  });
+  const snippet = nodes(withMatch).find((node) =>
+    String(node.props.className ?? '').includes('song-item-card__snippet'),
+  )!;
+  assert.ok(snippet, 'snippet line must render when a match is supplied');
+  const marks = nodes(snippet).filter((node) => node.type === 'mark');
+  assert.equal(marks.length, 1);
+  assert.deepEqual(marks[0].props.children, '懒散');
+  assert.deepEqual(snippet.props.title, '在这样懒散的生活里');
+
+  const withoutMatch = nodes(render({ canEdit: false })).filter((node) =>
+    String(node.props.className ?? '').includes('song-item-card__snippet'),
+  );
+  assert.deepEqual(withoutMatch, [], 'no snippet line without a match');
 });
