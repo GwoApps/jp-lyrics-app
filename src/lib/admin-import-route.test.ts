@@ -11,7 +11,7 @@ import * as libraryExport from './library-export.ts';
 import * as libraryImport from './library-import.ts';
 
 const ROUTE = 'src/app/api/admin/import/route.ts';
-const BACKUP = JSON.stringify(libraryExport.buildLibraryExport([{
+const SONG = {
   id: 'song-1', title: 'Song', artist: 'Artist', lyrics_raw: 'line', lyrics_furigana: '[]',
   reading_scheme: 'ja-kana', lyrics_synced: '', lyrics_translation: '[]',
   lyrics_translation_lang: null, lyrics_glossary: null, lyrics_source: 'manual',
@@ -23,7 +23,16 @@ const BACKUP = JSON.stringify(libraryExport.buildLibraryExport([{
     spotify_track_id: null, spotify_album: null, spotify_duration_ms: null,
     created_at: '2026-01-01T00:00:00.000Z', updated_at: '2026-01-01T00:00:00.000Z',
   },
-}]));
+};
+
+const BACKUP = JSON.stringify(libraryExport.buildLibraryExport([SONG], new Date(SONG.created_at), {
+  favorites: [{ user_email: 'fan@example.com', song_id: SONG.id, in_unclassified: 1, created_at: SONG.created_at }],
+  collections: [{
+    id: 'col-1', user_email: 'fan@example.com', name: 'Favs',
+    created_at: SONG.created_at, song_ids: [SONG.id],
+  }],
+  covers: [{ song_id: SONG.id, mime: 'image/png', data: libraryExport.encodeCoverData(new Uint8Array([1, 2, 3])) }],
+}));
 
 interface FakeState {
   executed: Array<{ sql: string; args?: unknown[] }>;
@@ -54,8 +63,10 @@ function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<
             run: async () => {},
             transaction: async (fn: (tx: unknown) => Promise<void>) => fn({
               run: async (query: unknown) => {
-                state.executed.push(typeof query === 'string' ? { sql: query }
-                  : { sql: (query as { sql: string }).sql, args: (query as { args?: unknown[] }).args });
+                const tagged = query as { sql?: string; strings?: TemplateStringsArray };
+                const sqlText = typeof query === 'string' ? query
+                  : tagged.sql ?? tagged.strings?.join(' ? ') ?? '';
+                state.executed.push({ sql: sqlText, args: (query as { args?: unknown[] }).args });
               },
               insert: () => ({ values: (value: unknown) => ({ run: async () => { state.audits.push(value); } }) }),
             }),
@@ -116,7 +127,7 @@ test('preview validates and diffs without writing', async () => {
   assert.equal(res.status, 200);
   const body = await res.json() as { counts: { songs: number }; changes: unknown[] };
   assert.equal(body.counts.songs, 1);
-  assert.equal(body.changes.length, 1);
+  assert.equal(body.changes.length, 4);
   assert.equal(state.executed.length, 0);
 });
 
@@ -126,7 +137,28 @@ test('restore replays the plan inside a transaction and writes an audit row', as
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
   assert.equal(state.audits.length, 1);
   assert.ok(state.executed.some((entry) => entry.sql.startsWith('INSERT INTO songs')));
-  assert.ok(state.executed.every((entry) => !entry.sql.includes('private@example.com')));
+  assert.ok(state.executed.every((entry) => !entry.sql.includes('fan@example.com')));
+});
+
+test('restore honors include_favorites and include_covers checkboxes', async () => {
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: {
+      action: 'restore', backup: BACKUP, mode: 'merge',
+      include_favorites: false, include_covers: false,
+    },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.deepEqual((await res.json() as { counts: { favorites: number; collections: number; covers: number } }).counts, {
+    songs: 1, songs_new: 1, songs_changed: 0, favorites: 0, collections: 0, covers: 0,
+  });
+  assert.ok(state.executed.some((entry) => entry.sql.startsWith('INSERT INTO songs')));
+  assert.ok(state.executed.every((entry) => !entry.sql.startsWith('INSERT INTO favorites')));
+  assert.ok(state.executed.every((entry) => !entry.sql.startsWith('INSERT INTO collections')));
+  assert.ok(state.executed.every((entry) => !entry.sql.startsWith('INSERT INTO collection_songs')));
+  assert.ok(state.executed.every((entry) => !entry.sql.includes('INSERT INTO song_covers')));
+  assert.equal(state.audits.length, 1);
 });
 
 test('invalid backup and unknown fields are rejected before any write', async () => {

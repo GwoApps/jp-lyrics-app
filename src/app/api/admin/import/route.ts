@@ -188,16 +188,20 @@ export async function POST(request: NextRequest) {
   try {
     await db.transaction(async (tx: unknown) => {
       await saveSongs(tx, plan, mode);
-      await saveFavoritesAndCollections(tx, plan);
-      for (const cover of plan.document.covers) {
-        const bytes = decodeCoverData(cover.data);
-        if (!bytes) continue;
-        await (tx as { run: (q: unknown) => Promise<unknown> }).run(sql`
-          INSERT INTO song_covers (song_id, mime, data, updated_at)
-          VALUES (${cover.song_id}, ${cover.mime}, ${bytes},
-                  ${new Date().toISOString()})
-          ON CONFLICT(song_id) DO UPDATE SET
-            mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`);
+      if (options.includeFavorites) {
+        await saveFavoritesAndCollections(tx, plan);
+      }
+      if (options.includeCovers) {
+        for (const cover of plan.document.covers) {
+          const bytes = decodeCoverData(cover.data);
+          if (!bytes) continue;
+          await (tx as { run: (q: unknown) => Promise<unknown> }).run(sql`
+            INSERT INTO song_covers (song_id, mime, data, updated_at)
+            VALUES (${cover.song_id}, ${cover.mime}, ${bytes},
+                    ${new Date().toISOString()})
+            ON CONFLICT(song_id) DO UPDATE SET
+              mime = excluded.mime, data = excluded.data, updated_at = excluded.updated_at`);
+        }
       }
       await writeAuditLog(tx, {
         actorUserId: user.id,
