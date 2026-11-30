@@ -2,7 +2,7 @@
 
 import { Link } from '@/components/navigation/ViewTransitions';
 import { Search, UsersRound, X } from 'lucide-react';
-import { useMemo, useState, type KeyboardEvent } from 'react';
+import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { artistHref } from '@/lib/artists';
 import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
@@ -69,6 +69,7 @@ export default function ArtistsPage() {
   const directory = useMemo(() => buildArtistDirectory(artists, query, sort), [artists, query, sort]);
   const { currentLabel, navRef, groupsRef, jumpTo } = useArtistIndexScroll(directory.sort === 'name' ? directory.groups : noGroups);
   const [focusedIndex, setFocusedIndex] = useState<string>();
+  const selectionPosition = directory.sort === 'name' ? directory.groups.findIndex(({ label }) => label === currentLabel) : -1;
   const activeIndex = directory.sort === 'name'
     ? directory.groups.find(({ label }) => label === focusedIndex)?.label ?? directory.groups[0]?.label
     : undefined;
@@ -108,16 +109,24 @@ export default function ArtistsPage() {
       ) : (
         <div className="artists-indexed">
           <nav ref={navRef} className="artists-index" aria-label={t('artists.index')}>
-            <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
-              {directory.groups.map(({ label }) => (
-                <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
-                  aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
-                  aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
-                  onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
-                  onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
-                  <span>{label}</span>
-                </button>
-              ))}
+            <div className="artists-index-track">
+              {selectionPosition >= 0 && (
+                <div className="artists-index-selection-layer" aria-hidden="true">
+                  <span className="artists-index-selection"
+                    style={{ '--artists-index-position': selectionPosition } as CSSProperties} />
+                </div>
+              )}
+              <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
+                {directory.groups.map(({ label }) => (
+                  <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
+                    aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
+                    aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
+                    onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
+                    onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
+                    <span>{label}</span>
+                  </button>
+                ))}
+              </div>
             </div>
           </nav>
           <div ref={groupsRef} className="artists-groups">
