@@ -1384,6 +1384,7 @@ export default function SongViewPage() {
           open={correctLine !== null}
           songId={id}
           song={song}
+          displayedLines={furiganaLines}
           lineIndex={correctLine ?? 0}
           onClose={() => setCorrectLine(null)}
           onOpenWholeSong={() => {

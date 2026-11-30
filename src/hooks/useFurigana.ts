@@ -132,6 +132,7 @@ export function useFurigana(deps: UseFuriganaDeps) {
               lyrics_furigana: lines,
               reading_scheme: readingScheme,
               source_lyrics: lyricsRaw,
+              only_if_empty: true,
             }),
           }).catch(() => {}); // fire-and-forget
         }

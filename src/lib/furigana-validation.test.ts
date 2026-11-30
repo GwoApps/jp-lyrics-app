@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { furiganaLinesMatchSource, validateFuriganaPayload } from './furigana-validation.ts';
+import { furiganaLineEditorBase, furiganaLinesMatchSource, validateFuriganaPayload } from './furigana-validation.ts';
 
 const valid = [
   { segments: [{ text: '香', reading: 'hoeng1' }, { text: '港', reading: 'gong2' }] },
@@ -52,6 +52,17 @@ test('preserves the optional tokenizer part of speech and keeps legacy payloads 
     validateFuriganaPayload([{ segments: [{ text: 'は', reading: '', pos: 'a'.repeat(65) }] }], 'は'),
     { ok: false, error: 'invalid_furigana' },
   );
+});
+
+test('single-line editing accepts an uncached rendered draft and preserves whitespace-only rows', () => {
+  const source = '香港\n 　\n好呀';
+  const draft = furiganaLineEditorBase('[]', source, valid);
+  assert.equal(validateFuriganaPayload(draft, source).ok, true);
+  assert.deepEqual(draft?.[0], valid[0]);
+  assert.deepEqual(draft?.[1], { segments: [{ text: ' 　', reading: '' }] });
+  assert.equal(furiganaLineEditorBase('[]', '香港\n\n再見', valid), null);
+  assert.equal(furiganaLineEditorBase(JSON.stringify(valid.slice(0, 2)), '香港\n\n好呀', valid), null);
+  assert.deepEqual(furiganaLineEditorBase(JSON.stringify(valid), '香港\n\n好呀', []), valid);
 });
 
 test('rejects oversized readings', () => {

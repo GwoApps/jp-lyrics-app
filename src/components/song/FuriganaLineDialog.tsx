@@ -8,13 +8,14 @@ import FuriganaEditor from '@/components/FuriganaEditor';
 import { useI18n } from '@/lib/i18n';
 import { normalizeReadingScheme } from '@/lib/lyrics-reading';
 import { normalizeJapaneseFuriganaLines } from '@/lib/japanese-kanji-reading';
-import { furiganaLinesMatchSource } from '@/lib/furigana-validation';
+import { furiganaLineEditorBase } from '@/lib/furigana-validation';
 import type { FuriganaLine, SongData } from '@/lib/types';
 
 interface FuriganaLineDialogProps {
   open: boolean;
   songId: string;
   song: SongData;
+  displayedLines: FuriganaLine[];
   /** Source-line index the user right-clicked on the detail page. */
   lineIndex: number;
   onClose: () => void;
@@ -37,6 +38,7 @@ export default function FuriganaLineDialog({
   open,
   songId,
   song,
+  displayedLines,
   lineIndex,
   onClose,
   onOpenWholeSong,
@@ -49,31 +51,25 @@ export default function FuriganaLineDialog({
   const sourceLyrics = song.lyrics_raw ?? '';
   const rawLines = useMemo(() => (sourceLyrics ? sourceLyrics.split('\n') : []), [sourceLyrics]);
 
-  // The saved annotations are only editable line-by-line when they still match the
-  // current lyrics; a stale payload cannot be safely patched, so that case is handed
-  // to the full page, which rebuilds the annotations first.
-  const baseLines = useMemo<FuriganaLine[] | null>(() => {
-    if (!song.lyrics_furigana) return null;
-    let parsed: unknown;
-    try {
-      parsed = JSON.parse(song.lyrics_furigana);
-    } catch {
-      return null;
-    }
-    if (!Array.isArray(parsed) || parsed.length === 0) return null;
-    if (!furiganaLinesMatchSource(parsed as FuriganaLine[], sourceLyrics)) return null;
-    const lines = parsed as FuriganaLine[];
-    return readingScheme === 'ja-kana' ? normalizeJapaneseFuriganaLines(lines) : lines;
-  }, [readingScheme, song.lyrics_furigana, sourceLyrics]);
+  // Snapshot the draft on open; a background refresh must not replace edits.
+  const [base] = useState(() => {
+    const lines = furiganaLineEditorBase(song.lyrics_furigana, sourceLyrics, displayedLines);
+    return {
+      sourceLyrics,
+      readingScheme,
+      lines: lines && readingScheme === 'ja-kana' ? normalizeJapaneseFuriganaLines(lines) : lines,
+    };
+  });
 
-  const [draft, setDraft] = useState<FuriganaLine[]>(baseLines ?? []);
-  const [original, setOriginal] = useState<FuriganaLine[]>(baseLines ?? []);
+  const [draft, setDraft] = useState<FuriganaLine[]>(base.lines ?? []);
+  const [original, setOriginal] = useState<FuriganaLine[]>(base.lines ?? []);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmDiscard, setConfirmDiscard] = useState(false);
 
   const isDirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(original), [draft, original]);
-  const canEditLine = baseLines !== null && lineIndex >= 0 && lineIndex < (baseLines?.length ?? 0);
+  const canEditLine = base.sourceLyrics === sourceLyrics && base.readingScheme === readingScheme
+    && lineIndex >= 0 && lineIndex < (base.lines?.length ?? 0);
 
   const requestClose = () => {
     if (saving) return;

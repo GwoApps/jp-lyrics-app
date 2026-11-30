@@ -31,6 +31,23 @@ export function furiganaLinesMatchSource(value: unknown, sourceLyrics: string): 
   ));
 }
 
+/** A missing cache is not stale. The detail view already has a draft for it. */
+export function furiganaLineEditorBase(saved: string | null | undefined, source: string, displayed: FuriganaLine[]): FuriganaLine[] | null {
+  let parsed: unknown;
+  try { parsed = saved ? JSON.parse(saved) : []; } catch { return null; }
+  if (!Array.isArray(parsed)) return null;
+  if (parsed.length > 0) return furiganaLinesMatchSource(parsed, source) ? parsed : null;
+
+  const sourceLines = source.split('\n');
+  // Display-only lines omit segments for whitespace-only rows. Restore their
+  // exact source characters without attempting to align any mismatched text.
+  const draft = displayed.map((line, i) => {
+    const raw = sourceLines[i];
+    return raw && !raw.trim() && line.segments.length === 0 ? { segments: [{ text: raw, reading: '' }] } : line;
+  });
+  return furiganaLinesMatchSource(draft, source) ? draft : null;
+}
+
 export function validateFuriganaPayload(value: unknown, sourceLyrics: string): ValidationResult {
   if (!Array.isArray(value) || value.length > MAX_LINES) {
     return { ok: false, error: 'invalid_furigana' };
