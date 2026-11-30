@@ -3,6 +3,9 @@
 import { Link } from '@/components/navigation/ViewTransitions';
 import { Search, UsersRound, X } from 'lucide-react';
 import { useMemo, useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { flushSync } from 'react-dom';
+import ArtistSortMenu from './ArtistSortMenu';
+import { startArtistSortTransition } from './artist-sort-transition';
 import { artistHref } from '@/lib/artists';
 import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
@@ -74,6 +77,13 @@ export default function ArtistsPage() {
     ? directory.groups.find(({ label }) => label === focusedIndex)?.label ?? directory.groups[0]?.label
     : undefined;
 
+  // The sort swap reshapes the whole directory, so it commits inside the view
+  // transition (flushSync keeps React's update inside the captured frame).
+  function changeSort(next: ArtistDirectorySort) {
+    if (next === sort) return;
+    startArtistSortTransition(document, document.querySelector('.artists-page'), () => flushSync(() => setSort(next)));
+  }
+
   return (
     <div className="artists-page" data-artist-directory-state={state.status}>
       <header className="artists-heading">
@@ -86,10 +96,7 @@ export default function ArtistsPage() {
           <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('artists.search')} placeholder={t('artists.search')} />
           {query && <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')}><X size={15} aria-hidden="true" /></button>}
         </div>
-        <select className="artists-sort" value={sort} onChange={(event) => setSort(event.target.value === 'songCount' ? 'songCount' : 'name')} aria-label={t('artists.sort')}>
-          <option value="name">{t('artists.sortByName')}</option>
-          <option value="songCount">{t('artists.sortBySongCount')}</option>
-        </select>
+        <ArtistSortMenu value={sort} onChange={changeSort} />
       </div>
       {state.status === 'loading' && (
         <div role="status" className="artists-state">
@@ -98,50 +105,54 @@ export default function ArtistsPage() {
         </div>
       )}
       {state.status === 'error' && <div className="artists-state" role="alert"><p>{t('artists.loadError')}</p><button className="artists-button" type="button" onClick={retry}>{t('common.reload')}</button></div>}
-      {state.status === 'ready' && (directory.count === 0 ? (
-        <div className="artists-state" role="status">
-          <UsersRound size={28} aria-hidden="true" />
-          <p>{t(hasQuery ? 'artists.noMatches' : 'artists.empty')}</p>
-          <button type="button" className="artists-button" onClick={hasQuery ? () => setQuery('') : retry}>{t(hasQuery ? 'common.clear' : 'common.reload')}</button>
-        </div>
-      ) : directory.sort === 'songCount' ? (
-        <ArtistGrid artists={directory.artists} label={t('artists.title')} />
-      ) : (
-        <div className="artists-indexed">
-          <nav ref={navRef} className="artists-index" aria-label={t('artists.index')}>
-            <div className="artists-index-track">
-              {selectionPosition >= 0 && (
-                <div className="artists-index-selection-layer" aria-hidden="true">
-                  <span className="artists-index-selection"
-                    style={{ '--artists-index-position': selectionPosition } as CSSProperties} />
+      {state.status === 'ready' && (
+        <div className="artists-directory-swap" key={directory.sort}>
+          {directory.count === 0 ? (
+            <div className="artists-state" role="status">
+              <UsersRound size={28} aria-hidden="true" />
+              <p>{t(hasQuery ? 'artists.noMatches' : 'artists.empty')}</p>
+              <button type="button" className="artists-button" onClick={hasQuery ? () => setQuery('') : retry}>{t(hasQuery ? 'common.clear' : 'common.reload')}</button>
+            </div>
+          ) : directory.sort === 'songCount' ? (
+            <ArtistGrid artists={directory.artists} label={t('artists.title')} />
+          ) : (
+            <div className="artists-indexed">
+              <nav ref={navRef} className="artists-index" aria-label={t('artists.index')}>
+                <div className="artists-index-track">
+                  {selectionPosition >= 0 && (
+                    <div className="artists-index-selection-layer" aria-hidden="true">
+                      <span className="artists-index-selection"
+                        style={{ '--artists-index-position': selectionPosition } as CSSProperties} />
+                    </div>
+                  )}
+                  <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
+                    {directory.groups.map(({ label }) => (
+                      <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
+                        aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
+                        aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
+                        onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
+                        onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              )}
-              <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
-                {directory.groups.map(({ label }) => (
-                  <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
-                    aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
-                    aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
-                    onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
-                    onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
-                    <span>{label}</span>
-                  </button>
+              </nav>
+              <div ref={groupsRef} className="artists-groups">
+                {directory.groups.map(({ label, artists }) => (
+                  <section className="artists-group" key={label}>
+                    <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}
+                      onKeyDown={(event) => returnToIndex(event, label)}>
+                      {label === '#' ? `# · ${t('artists.indexOther')}` : label}
+                    </h2>
+                    <ArtistGrid artists={artists} />
+                  </section>
                 ))}
               </div>
             </div>
-          </nav>
-          <div ref={groupsRef} className="artists-groups">
-            {directory.groups.map(({ label, artists }) => (
-              <section className="artists-group" key={label}>
-                <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}
-                  onKeyDown={(event) => returnToIndex(event, label)}>
-                  {label === '#' ? `# · ${t('artists.indexOther')}` : label}
-                </h2>
-                <ArtistGrid artists={artists} />
-              </section>
-            ))}
-          </div>
+          )}
         </div>
-      ))}
+      )}
     </div>
   );
 }

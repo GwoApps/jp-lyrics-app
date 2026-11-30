@@ -54,6 +54,7 @@ function renderPage(file: string, resource: object, props: object = {}) {
         if (specifier === '@/lib/search-normalize') return { matchesSearchTerms, normalizeSearchText, searchTerms, songSearchText };
         if (specifier === './useArtistResource') return { useArtistResource: () => ({ state: resource, retry: () => {} }) };
         if (specifier === './artist-directory-model') return artistDirectory;
+        if (specifier === '@/components/ui/dropdown-menu') return load(resolve(directory, '../ui/dropdown-menu.tsx'));
         if (specifier.endsWith('.css')) return {};
         if (specifier === '@/components/ArtistLinks') return load(resolve(directory, '../ArtistLinks.tsx'));
         if (specifier === '@/components/CoverImage') return load(resolve(directory, '../CoverImage.tsx'));
@@ -86,6 +87,24 @@ function assertNoNestedAnchors(html: string) {
   assert.equal(depth, 0);
 }
 
+test('the artist sort menu keeps both orders on the shared menu primitive', () => {
+  const source = readFileSync(resolve(directory, 'ArtistSortMenu.tsx'), 'utf8');
+  assert.match(source, /from '@\/components\/ui\/dropdown-menu'/, 'sort reuses the shared menu primitive');
+  assert.match(source, /artists\.sortByName/);
+  assert.match(source, /artists\.sortBySongCount/);
+  assert.match(source, /artists-sort-trigger/);
+  assert.doesNotMatch(source, /<select\b/, 'no native select chrome');
+  const css = readFileSync(resolve(directory, 'artists.css'), 'utf8');
+  assert.doesNotMatch(css, /\.artists-sort\s*\{/, 'the native select rule is gone');
+  assert.match(css, /\.artists-sort-trigger\[data-state='open'\] \.artists-sort-chevron \{ transform: rotate\(180deg\); \}/);
+  // The fallback keyframes are gated by the path the switch actually took, not by
+  // @supports: a supporting browser would otherwise replay them on top of the
+  // native transition, and the animation would silently never run when the API
+  // is unavailable at runtime.
+  assert.match(css, /\.artists-page\[data-sort-motion='fallback'\] \.artists-directory-swap \{ animation: artists-directory-enter/);
+  assert.match(css, /@media \(prefers-reduced-motion: no-preference\)/);
+});
+
 test('artist directory is a linked grid without a grid/list switch or album thumbnails', () => {
   const html = renderPage('ArtistsPage.tsx', { status: 'ready', data: { artists: [{ name: 'AC/DC', songCount: 123, albumCount: 9 }] } });
   assert.match(html, /artists-grid/);
@@ -93,9 +112,14 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   assert.match(html, /123 songs/);
   assert.match(html, /9 albums/);
   assert.match(html, /type="search"/);
-  assert.match(html, /<select\b[^>]*aria-label="Sort artists"/);
-  assert.match(html, /<option value="name" selected="">By artist name<\/option>/);
-  assert.match(html, /<option value="songCount">By song count<\/option>/);
+  // The sort control is app-styled around the shared menu primitive; a native
+  // select would bring the OS picker chrome and no room for the switch motion.
+  assert.doesNotMatch(html, /<select\b/);
+  assert.doesNotMatch(html, /<option\b/);
+  assert.match(html, /class="artists-sort-trigger"[^>]*aria-label="Sort artists"/);
+  assert.match(html, /class="artists-sort-label">By artist name</);
+  assert.match(html, /artists-sort-chevron/);
+  assert.match(html, /class="artists-directory-swap"/);
   assert.match(html, /<nav\b[^>]*aria-label="Artist name index"/);
   assert.match(html, /role="toolbar" aria-orientation="vertical"/);
   assert.equal((html.match(/class="artists-index-selection"/g) ?? []).length, 1);
