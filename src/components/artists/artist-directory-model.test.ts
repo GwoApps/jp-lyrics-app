@@ -29,6 +29,39 @@ test('uses real Japanese artist readings, folds both kana scripts and groups voi
   ]);
 });
 
+test('indexes Japanese credits by their verified readings without transliterating Latin names', () => {
+  assert.deepEqual(groupsFor([
+    '初星学園', '存流', '竹内アンナ', '天川はの', '東 雪蓮', '氷渡香名江', '有村麻央', '藍月なくる',
+    '★Hatsune Miku', 'Kanae Hiwatari', 'Seren Azuma', '未知名義',
+  ]), [
+    ['H', ['★Hatsune Miku']], ['K', ['Kanae Hiwatari']], ['S', ['Seren Azuma']],
+    ['あ', ['藍月なくる', '東 雪蓮', '天川はの', '有村麻央', '存流']],
+    ['た', ['竹内アンナ']], ['は', ['初星学園', '氷渡香名江']], ['#', ['未知名義']],
+  ]);
+});
+
+test('keeps the original credit while looking up readings through decorations and spacing variants', () => {
+  const artists = ['【花譜】', '🎙️現実みろ', '東雪蓮', '東　雪蓮', '9棗いつき'].map((name) => artist(name));
+  assert.deepEqual(groupsFor(artists.map(({ name }) => name)), [
+    ['あ', ['東　雪蓮', '東雪蓮']], ['か', ['【花譜】']], ['ら', ['🎙️現実みろ']], ['#', ['9棗いつき']],
+  ]);
+  const result = buildArtistDirectory(artists, 'ｶﾌ', 'name');
+  assert.deepEqual(result, { sort: 'name', count: 1, groups: [{ label: 'か', artists: [artists[0]] }] });
+});
+
+test('ignores complete trailing emoji for reading lookup without changing the display credit', () => {
+  const artists = ['花譜❤️', '花譜🏳️‍🌈'].map((name) => artist(name));
+  const expected = { sort: 'name', count: 2, groups: [{ label: 'か', artists }] };
+  assert.deepEqual(buildArtistDirectory(artists, '', 'name'), expected);
+  assert.deepEqual(buildArtistDirectory(artists, 'ｶﾌ', 'name'), expected);
+});
+
+test('uses the actual kana base for the voiced wa row, not the approximate search fold', () => {
+  assert.deepEqual(groupsFor(['ヷ', 'ヴ', 'ヸ', 'ヹ', 'ヺ']), [
+    ['あ', ['ヴ']], ['わ', ['ヷ', 'ヸ', 'ヹ', 'ヺ']],
+  ]);
+});
+
 test('count mode sorts descending, breaks ties by name, and does not mutate the source', () => {
   const artists = [artist('とも', 3), artist('Zulu', 7), artist('Beta', 3), artist('Alpha', 3)];
   const result = buildArtistDirectory(artists, '', 'songCount');
