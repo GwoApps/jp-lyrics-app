@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { artistIndexAtScrollPosition } from './useArtistIndexScroll.ts';
+import { artistIndexAtScrollPosition, artistIndexJumpTop } from './useArtistIndexScroll.ts';
+
+test('aligns an index jump below sticky chrome, clamped to document bounds', () => {
+  assert.equal(artistIndexJumpTop(100, 340, 56, 800), 384);
+  assert.equal(artistIndexJumpTop(700, 200, 56, 800), 800);
+  assert.equal(artistIndexJumpTop(110, -80, 56, 800), 0);
+});
 
 const position = (tops: number[], scrollTop: number, maxScroll: number) =>
   artistIndexAtScrollPosition(tops, 56, scrollTop, maxScroll);

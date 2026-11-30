@@ -131,7 +131,7 @@ export default function ArtistsPage() {
                         aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
                         aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
                         onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
-                        onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
+                        onClick={(event) => jumpTo(document.getElementById(indexTargetId(label)), label, event.detail > 0)}>
                         <span>{label}</span>
                       </button>
                     ))}
