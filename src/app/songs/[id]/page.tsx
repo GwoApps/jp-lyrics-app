@@ -867,7 +867,7 @@ export default function SongViewPage() {
                   className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-medium bg-[var(--success)]/15 text-[var(--success)]"
                 >
                   <HardDriveDownload className="h-3 w-3" aria-hidden="true" />
-                  {t('song.offlineAvailable')}
+                  {t('song.cached')}
                 </span>
               )}
               {/* Admin moderation from the header: private songs get 设为公开, public ones 设为私密. */}

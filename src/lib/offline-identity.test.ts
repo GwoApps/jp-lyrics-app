@@ -41,4 +41,5 @@ test('offline badge keys match the identity-scoped song copies only', () => {
   const alice = offlineSongIdsFromKeys(keys, 'u-alice');
   assert.deepEqual([...alice].sort(), ['song-1', 'song-2']);
   assert.deepEqual([...offlineSongIdsFromKeys(keys, 'anon')], []);
+  assert.deepEqual([...offlineSongIdsFromKeys(keys, 'u-alice', { defaultRequestOnly: true })], ['song-1']);
 });

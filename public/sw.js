@@ -141,6 +141,9 @@ async function syncIdentity(identity) {
   await clearSongCache();
   await caches.delete(CACHE_NAME);
   await setCurrentIdentity(next);
+  // A tab may already be offline, so its earlier probe can outlive the purge.
+  const pages = await self.clients.matchAll({ type: 'window' });
+  for (const page of pages) page.postMessage({ type: 'OFFLINE_CACHE_CHANGED' });
 }
 
 function precacheAppShell() {

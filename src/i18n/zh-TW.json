@@ -251,8 +251,7 @@
     "deleteCollectionConfirmBody": "此操作不可撤銷。",
     "disconnectConfirmTitle": "確定中斷 Spotify？",
     "disconnectConfirmBody": "中斷等於登出。在重新授權 Spotify 之前，播放同步與歌曲匯入都將無法使用。",
-    "playlistImportRetryRateLimited": "重試 {count} 首",
-    "songOfflineBadge": "可離線閱讀"
+    "playlistImportRetryRateLimited": "重試 {count} 首"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -532,7 +531,7 @@
     "syncDiffSummary": "變更：新增 {added} 行、刪除 {removed} 行、修改 {changed} 行",
     "syncDiffExpand": "查看全部 {count} 處變更",
     "translationAvailableLangs": "已有譯文：{langs}",
-    "offlineAvailable": "已快取，可離線閱讀"
+    "cached": "已快取"
   },
   "timeline": {
     "title": "LRC 時間軸編輯",

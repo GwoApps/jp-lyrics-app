@@ -42,7 +42,7 @@ interface SongItemCardProps {
   emptyLyricsNotFoundLabel?: string;
   /** Issue #547: matching lyric/reading excerpt with the query term highlighted. */
   searchSnippet?: SearchSnippet | null;
-  /** Issue #566: `true` when this song's own payload is cached for offline reading. */
+  /** Show the cache badge when the reader is offline and this song's payload is cached. */
   offlineAvailable?: boolean;
   /** Accessible label / title for the offline badge. */
   offlineBadgeLabel?: string;
