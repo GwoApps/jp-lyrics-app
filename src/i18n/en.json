@@ -84,6 +84,11 @@
   "artists": {
     "title": "Artists",
     "search": "Search artists",
+    "sort": "Sort artists",
+    "sortByName": "By artist name",
+    "sortBySongCount": "By song count",
+    "index": "Artist name index",
+    "indexOther": "Other",
     "artistCount": "{count} artists",
     "artistCount_one": "{count} artist",
     "loadError": "Could not load artists. Please try again.",

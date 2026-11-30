@@ -84,6 +84,11 @@
   "artists": {
     "title": "艺人",
     "search": "搜索艺人",
+    "sort": "艺人排序",
+    "sortByName": "按歌手名排序",
+    "sortBySongCount": "按歌曲数量排序",
+    "index": "歌手名索引",
+    "indexOther": "其他",
     "artistCount": "{count} 位艺人",
     "artistCount_one": "{count} 位艺人",
     "loadError": "无法加载艺人，请重试。",

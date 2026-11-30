@@ -84,6 +84,11 @@
   "artists": {
     "title": "アーティスト",
     "search": "アーティストを検索",
+    "sort": "アーティストの並べ替え",
+    "sortByName": "アーティスト名順",
+    "sortBySongCount": "曲数順",
+    "index": "アーティスト名の索引",
+    "indexOther": "その他",
     "artistCount": "{count} 組のアーティスト",
     "artistCount_one": "{count} 組のアーティスト",
     "loadError": "アーティストを読み込めませんでした。再試行してください。",

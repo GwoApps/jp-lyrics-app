@@ -2,37 +2,68 @@
 
 import { Link } from '@/components/navigation/ViewTransitions';
 import { Search, UsersRound, X } from 'lucide-react';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { artistHref } from '@/lib/artists';
-import { matchesSearchTerms, normalizeSearchText, searchTerms } from '@/lib/search-normalize';
+import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
 import LazyArtistAvatar from './ArtistAvatar';
+import { buildArtistDirectory, type ArtistDirectorySort } from './artist-directory-model';
+import type { LibraryArtist } from './types';
 import { useArtistResource, validArtistList } from './useArtistResource';
 import './artists.css';
+
+const noArtists: readonly LibraryArtist[] = [];
+const indexTargetId = (label: string) => `artist-index-${label === '#' ? 'other' : label}`;
+const indexLang = (label: string) => /^[ぁ-ん]$/.test(label) ? 'ja' : undefined;
+
+function jumpToIndexGroup(label: string) {
+  const heading = document.getElementById(indexTargetId(label));
+  heading?.focus({ preventScroll: true });
+  heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
+function ArtistGrid({ artists, label }: { artists: readonly LibraryArtist[]; label?: string }) {
+  const { t } = useI18n();
+  return (
+    <ul className="artists-grid" aria-label={label}>
+      {artists.map((artist) => (
+        <li key={artist.name}>
+          <Link href={artistHref(artist.name)} className="artist-card" prefetch={false}>
+            <LazyArtistAvatar name={artist.name} />
+            <span className="artist-card-name">{artist.name}</span>
+            <span className="artist-card-counts"><span>{t('home.songCount', { count: artist.songCount })}</span><span>{t('home.albumCount', { count: artist.albumCount })}</span></span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
 
 export default function ArtistsPage() {
   const { t } = useI18n();
   const { state, retry } = useArtistResource('/api/artists', validArtistList);
   const [query, setQuery] = useState('');
-  // Same normalization as the song lists (#426): 「アイミョン」 and 「あいみょん」 are
-  // the same artist, and multi-word queries tighten instead of widening.
-  const terms = searchTerms(query);
-  const hasQuery = terms.length > 0;
-  const artists = state.status === 'ready' ? state.data.artists : [];
-  const filtered = hasQuery
-    ? artists.filter((artist) => matchesSearchTerms(normalizeSearchText(artist.name), terms))
-    : artists;
+  const [sort, setSort] = useState<ArtistDirectorySort>('name');
+  const hasQuery = searchTerms(query).length > 0;
+  const artists = state.status === 'ready' ? state.data.artists : noArtists;
+  const directory = useMemo(() => buildArtistDirectory(artists, query, sort), [artists, query, sort]);
 
   return (
     <div className="artists-page" data-artist-directory-state={state.status}>
       <header className="artists-heading">
         <h1>{t('artists.title')}</h1>
-        {state.status === 'ready' && <span className="artists-meta">{t('artists.artistCount', { count: filtered.length })}</span>}
+        {state.status === 'ready' && <span className="artists-meta">{t('artists.artistCount', { count: directory.count })}</span>}
       </header>
-      <div className="artists-search">
-        <Search size={15} aria-hidden="true" />
-        <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('artists.search')} placeholder={t('artists.search')} />
-        {query && <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')}><X size={15} aria-hidden="true" /></button>}
+      <div className="artists-toolbar">
+        <div className="artists-search">
+          <Search size={15} aria-hidden="true" />
+          <input type="search" value={query} onChange={(event) => setQuery(event.target.value)} aria-label={t('artists.search')} placeholder={t('artists.search')} />
+          {query && <button type="button" onClick={() => setQuery('')} aria-label={t('common.clear')}><X size={15} aria-hidden="true" /></button>}
+        </div>
+        <select className="artists-sort" value={sort} onChange={(event) => setSort(event.target.value === 'songCount' ? 'songCount' : 'name')} aria-label={t('artists.sort')}>
+          <option value="name">{t('artists.sortByName')}</option>
+          <option value="songCount">{t('artists.sortBySongCount')}</option>
+        </select>
       </div>
       {state.status === 'loading' && (
         <div role="status" className="artists-state">
@@ -41,23 +72,35 @@ export default function ArtistsPage() {
         </div>
       )}
       {state.status === 'error' && <div className="artists-state" role="alert"><p>{t('artists.loadError')}</p><button className="artists-button" type="button" onClick={retry}>{t('common.reload')}</button></div>}
-      {state.status === 'ready' && (filtered.length > 0 ? (
-        <ul className="artists-grid" aria-label={t('artists.title')}>
-          {filtered.map((artist) => (
-            <li key={artist.name}>
-              <Link href={artistHref(artist.name)} className="artist-card" prefetch={false}>
-                <LazyArtistAvatar name={artist.name} />
-                <span className="artist-card-name">{artist.name}</span>
-                <span className="artist-card-counts"><span>{t('home.songCount', { count: artist.songCount })}</span><span>{t('home.albumCount', { count: artist.albumCount })}</span></span>
-              </Link>
-            </li>
-          ))}
-        </ul>
-      ) : (
+      {state.status === 'ready' && (directory.count === 0 ? (
         <div className="artists-state" role="status">
           <UsersRound size={28} aria-hidden="true" />
           <p>{t(hasQuery ? 'artists.noMatches' : 'artists.empty')}</p>
           <button type="button" className="artists-button" onClick={hasQuery ? () => setQuery('') : retry}>{t(hasQuery ? 'common.clear' : 'common.reload')}</button>
+        </div>
+      ) : directory.sort === 'songCount' ? (
+        <ArtistGrid artists={directory.artists} label={t('artists.title')} />
+      ) : (
+        <div className="artists-indexed">
+          <nav className="artists-index" aria-label={t('artists.index')}>
+            {directory.groups.map(({ label }) => (
+              <button type="button" key={label} lang={indexLang(label)} aria-controls={indexTargetId(label)}
+                aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
+                onClick={() => jumpToIndexGroup(label)}>
+                {label}
+              </button>
+            ))}
+          </nav>
+          <div className="artists-groups">
+            {directory.groups.map(({ label, artists }) => (
+              <section className="artists-group" key={label}>
+                <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}>
+                  {label === '#' ? `# · ${t('artists.indexOther')}` : label}
+                </h2>
+                <ArtistGrid artists={artists} />
+              </section>
+            ))}
+          </div>
         </div>
       ))}
     </div>

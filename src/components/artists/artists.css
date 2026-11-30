@@ -3,11 +3,27 @@
 .artists-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
 .artists-page h1 { font-size: 20px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
 .artists-meta { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.artists-search { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--muted-foreground); }
-.artists-search:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
-.artists-search input { min-width: 0; flex: 1; height: 36px; background: transparent; outline: none; font-size: 12px; color: var(--foreground); }
+.artists-toolbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 20px; }
+.artists-search { display: flex; flex: 1 1 10rem; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--muted-foreground); }
+.artists-search:focus-within, .artists-sort:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.artists-search input { min-width: 0; flex: 1; min-height: 36px; background: transparent; outline: none; font-size: 0.875rem; color: var(--foreground); }
 .artists-search input::placeholder { color: var(--muted-foreground); }
 .artists-search button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 36px; }
+.artists-sort { max-width: 100%; min-height: 38px; padding-inline: 10px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--foreground); font-size: 0.875rem; }
+@media (pointer: coarse) {
+  .artists-search input, .artists-sort { min-height: 44px; font-size: 1rem; }
+}
+.artists-indexed { --artists-sticky-offset: 3.5rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
+.artists-groups { grid-column: 1; grid-row: 1; min-width: 0; }
+.artists-group + .artists-group { margin-top: 20px; }
+.artists-group-heading { scroll-margin-block-start: var(--artists-sticky-offset); margin: 0 0 6px; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
+.artists-group-heading:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.artists-index { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); display: flex; flex-direction: column; max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.artists-index button { flex: none; min-inline-size: 1.875rem; min-block-size: 1.625rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; touch-action: manipulation; }
+.artists-page .artists-index button:focus-visible { outline-offset: -2px; }
+.artists-index button:active { background: var(--accent); }
+@media (hover: hover) { .artists-index button:hover { background: var(--accent); } }
+@media (pointer: coarse) { .artists-index button { min-inline-size: 2.125rem; min-block-size: 1.75rem; } }
 .artists-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; margin: 0; padding: 0; list-style: none; }
 .artist-card { display: flex; height: 100%; min-width: 0; flex-direction: column; align-items: center; padding: 10px 4px; border-radius: 8px; text-align: center; transition: background-color 140ms; }
 .artist-card:hover { background: var(--accent); }

@@ -12,6 +12,7 @@ import { artistHref, artistKey, groupArtistAlbums, splitArtists } from '@/lib/ar
 import { formatDbDate, formatDbDateTime, parseDbTimestamp } from '@/lib/db-time';
 import { matchesSearchTerms, normalizeSearchText, searchTerms, songSearchText } from '@/lib/search-normalize';
 import type { ArtistLibrary } from './types';
+import * as artistDirectory from './artist-directory-model.ts';
 
 const require = createRequire(import.meta.url);
 const directory = dirname(fileURLToPath(import.meta.url));
@@ -52,6 +53,7 @@ function renderPage(file: string, resource: object, props: object = {}) {
         if (specifier === '@/lib/artists') return { artistHref, artistKey, groupArtistAlbums, splitArtists };
         if (specifier === '@/lib/search-normalize') return { matchesSearchTerms, normalizeSearchText, searchTerms, songSearchText };
         if (specifier === './useArtistResource') return { useArtistResource: () => ({ state: resource, retry: () => {} }) };
+        if (specifier === './artist-directory-model') return artistDirectory;
         if (specifier.endsWith('.css')) return {};
         if (specifier === '@/components/ArtistLinks') return load(resolve(directory, '../ArtistLinks.tsx'));
         if (specifier === '@/components/CoverImage') return load(resolve(directory, '../CoverImage.tsx'));
@@ -91,6 +93,12 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   assert.match(html, /123 songs/);
   assert.match(html, /9 albums/);
   assert.match(html, /type="search"/);
+  assert.match(html, /<select\b[^>]*aria-label="Sort artists"/);
+  assert.match(html, /<option value="name" selected="">By artist name<\/option>/);
+  assert.match(html, /<option value="songCount">By song count<\/option>/);
+  assert.match(html, /<nav\b[^>]*aria-label="Artist name index"/);
+  assert.match(html, /<button\b[^>]*aria-controls="artist-index-A"[^>]*>A<\/button>/);
+  assert.match(html, /<h2\b[^>]*id="artist-index-A"[^>]*>A<\/h2>/);
   assert.match(html, /artist-avatar/);
   assert.doesNotMatch(html, /aria-pressed|List view|Grid view|<img/);
   assertNoNestedAnchors(html);

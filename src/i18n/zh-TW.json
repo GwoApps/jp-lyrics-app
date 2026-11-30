@@ -84,6 +84,11 @@
   "artists": {
     "title": "藝人",
     "search": "搜尋藝人",
+    "sort": "藝人排序",
+    "sortByName": "按歌手名排序",
+    "sortBySongCount": "按歌曲數量排序",
+    "index": "歌手名索引",
+    "indexOther": "其他",
     "artistCount": "{count} 位藝人",
     "artistCount_one": "{count} 位藝人",
     "loadError": "無法載入藝人，請重試。",
