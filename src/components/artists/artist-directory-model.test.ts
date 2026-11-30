@@ -79,3 +79,40 @@ test('search keeps the selected order and limits groups to matches by name or ka
   });
   assert.deepEqual(buildArtistDirectory(artists, 'absent', 'name'), { sort: 'name', count: 0, groups: [] });
 });
+
+test('searches verified readings and visible kana by romaji without changing names or index groups', () => {
+  const artists = [artist('【棗いつき】', 2), artist('なつめ会', 6), artist('ｼﾕ', 3), artist('Hatsune Miku', 4), artist('櫻ミク', 5)];
+  const search = (query: string) => buildArtistDirectory(artists, query, 'name');
+  const itsuki = { sort: 'name', count: 1, groups: [{ label: 'な', artists: [artists[0]] }] };
+  for (const query of ['NATSUMEITSUKI', 'Ｎａｔｓｕｍｅ　Ｉｔｓｕｋｉ', 'なつめ itsuki', 'itsuki']) {
+    assert.deepEqual(search(query), itsuki, query);
+  }
+  assert.deepEqual(search('shiyu'), { sort: 'name', count: 1, groups: [{ label: 'さ', artists: [artists[2]] }] });
+  assert.deepEqual(search('hatsune'), { sort: 'name', count: 1, groups: [{ label: 'H', artists: [artists[3]] }] });
+  assert.deepEqual(search('sakuramiku'), { sort: 'name', count: 0, groups: [] });
+  assert.deepEqual(search('miku'), { sort: 'name', count: 2, groups: [{ label: 'H', artists: [artists[3]] }, { label: '#', artists: [artists[4]] }] });
+  assert.deepEqual(buildArtistDirectory(artists, 'natsume', 'songCount'), { sort: 'songCount', count: 2, artists: [artists[1], artists[0]] });
+});
+
+test('accepts common long-vowel spellings and optional romaji separators without fuzzing Latin credits', () => {
+  const artists = ['きょうこ', 'スーパー・ジョー', 'しんいち', 'Aaroo', 'Aaroo ミク'].map((name) => artist(name));
+  const matches = (query: string) => {
+    const results = buildArtistDirectory(artists, query, 'songCount');
+    assert.equal(results.sort, 'songCount');
+    return results.artists.map(({ name }) => name);
+  };
+  for (const query of ['kyouko', 'kyōko', 'kyoko', 'kyooko']) assert.deepEqual(matches(query), ['きょうこ'], query);
+  for (const query of ['suupaajoo', 'sūpā jō', 'supa-jo', 'sūpā - jō']) assert.deepEqual(matches(query), ['スーパー・ジョー'], query);
+  for (const query of ["shin’ichi", 'shinichi']) assert.deepEqual(matches(query), ['しんいち'], query);
+  assert.deepEqual(matches('aaro'), ['Aaroo', 'Aaroo ミク']);
+  assert.deepEqual(matches('aroa'), []);
+  assert.deepEqual(matches('aaroō'), []);
+  assert.deepEqual(matches('---'), []);
+});
+
+test('keeps visible Latin text literal when the same credit also contains Japanese kana', () => {
+  const names = [artist('Aaroo ミク'), artist('Aaroo')];
+  const match = (query: string) => buildArtistDirectory(names, query, 'songCount');
+  assert.deepEqual(match('aaroō'), { sort: 'songCount', count: 0, artists: [] });
+  assert.deepEqual(match('aaroo miku'), { sort: 'songCount', count: 1, artists: [names[0]] });
+});

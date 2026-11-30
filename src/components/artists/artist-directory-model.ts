@@ -1,5 +1,6 @@
 import { compareArtistNames } from '@/lib/artists';
 import { foldKatakanaToHiragana } from '@/lib/japanese-fold';
+import { romanizeJapanese } from '@/lib/romaji';
 import { matchesSearchTerms, normalizeSearchText, searchTerms } from '@/lib/search-normalize';
 import type { LibraryArtist } from './types';
 
@@ -49,6 +50,37 @@ function artistReading(bareName: string): string | undefined {
   return knownReadings.get(bareName.replace(/(?:[^\p{L}\p{M}\p{N}]\p{M}*)+$/u, '').replace(/\s+/g, ''));
 }
 
+function compactRomaji(value: string): string {
+  return value.normalize('NFD').replace(/([aeiou])[\u0302\u0304]/g, '$1').replace(/[\s.'’・-]+/gu, '');
+}
+
+// Treat long vowels as optional for the alias only, not for literal artist names.
+function shortenRomajiVowels(value: string): string {
+  return value.replace(/aa|ii|uu|ee|oo|ou/g, (pair) => pair[0]);
+}
+
+function matchesArtistSearch(displayKey: string, reading: string | undefined, terms: readonly string[]): boolean {
+  if (terms.length === 0) return true;
+  const name = normalizeSearchText(displayKey);
+  const literal = reading ? `${name} ${reading}` : name;
+  if (matchesSearchTerms(literal, terms)) return true;
+
+  const missing = terms.filter((term) => !literal.includes(term)).map(compactRomaji).filter(Boolean);
+  if (!missing.length || missing.some((term) => !/^[a-z0-9]+$/.test(term) || !/[a-z]/.test(term))) return false;
+
+  // Only verified readings or visible kana become aliases. Latin and unread
+  // kanji are boundaries, so neither has its spelling relaxed or guessed.
+  const phrases = (reading ?? displayKey).match(/[ぁ-ゖァ-ヺ][ぁ-ゖァ-ヺーゝゞヽヾ\s.'’・-]*/gu) ?? [];
+  const aliases = phrases.map((phrase) => {
+    const exact = compactRomaji(phrase.replace(/[ぁ-ゖァ-ヺーゝゞヽヾ]+/gu, (kana) => romanizeJapanese(kana)));
+    return { exact, shortened: shortenRomajiVowels(exact) };
+  });
+  return missing.every((term) => {
+    const shortened = shortenRomajiVowels(term);
+    return aliases.some((alias) => alias.exact.includes(term) || alias.shortened.includes(shortened));
+  });
+}
+
 export interface ArtistDirectoryGroup {
   label: string;
   artists: LibraryArtist[];
@@ -66,8 +98,7 @@ export function buildArtistDirectory(artists: readonly LibraryArtist[], query: s
     // leading numbers in #. Work on the text before the search-specific fold.
     const bareName = displayKey.replace(/^[^\p{L}\p{N}]+/u, '');
     const reading = artistReading(bareName);
-    const name = normalizeSearchText(artist.name);
-    if (!matchesSearchTerms(reading ? `${name} ${reading}` : name, terms)) return [];
+    if (!matchesArtistSearch(displayKey, reading, terms)) return [];
     const rawKey = reading ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
     // Decompose before folding so ヷ becomes voiced わ, not the search approximation ゔ.
     const sortKey = foldKatakanaToHiragana(rawKey.normalize('NFD')).normalize('NFC');
