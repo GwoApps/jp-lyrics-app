@@ -284,7 +284,7 @@ export function useSongData(id: string): UseSongDataReturn {
       // legacy fields the client already reads.
       const lang = translationLang ?? targetLangRef.current;
       const url = `/api/songs/${id}${lang ? `?translation_lang=${encodeURIComponent(lang)}` : ''}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store' });
       if (res.ok) {
         const data = await res.json();
         setSong(data);
@@ -339,16 +339,16 @@ export function useSongData(id: string): UseSongDataReturn {
   // every other failure (HTTP 5xx/429, network or timeout). Pure fetch — no
   // setState — so callers can apply the result inside a promise `.then`
   // callback (avoids synchronous setState in an effect).
-  const fetchSong = useCallback(async (translationLang?: string): Promise<{ data?: SongData; notFound?: boolean }> => {
+  const fetchSong = useCallback(async (translationLang?: string, signal?: AbortSignal): Promise<{ data?: SongData; notFound?: boolean; offlineCopy?: boolean }> => {
     if (!id) return {};
     try {
       const lang = translationLang ?? targetLangRef.current;
       const url = `/api/songs/${id}${lang ? `?translation_lang=${encodeURIComponent(lang)}` : ''}`;
-      const res = await fetch(url);
+      const res = await fetch(url, { cache: 'no-store', signal });
       if (res.status === 404) return { notFound: true };
       if (!res.ok) return {};
       const data = await res.json() as SongData;
-      return { data };
+      return { data, offlineCopy: res.headers.get('X-Offline-Copy') === '1' };
     } catch {
       // Network failure / timeout / invalid body — retryable.
       return {};
@@ -386,19 +386,76 @@ export function useSongData(id: string): UseSongDataReturn {
     id, song, setSong, setImportAlert, fetchSong, applySongResult, showToast, t,
   });
 
-  // Retry entry for the error state: re-runs the exact same fetch as mount.
+  const [loadAttempt, setLoadAttempt] = useState(0);
   const retryLoad = useCallback(() => {
     setLoading(true);
-    void fetchSong().then((result) => { applySongResult(result); setLoading(false); });
-  }, [fetchSong, applySongResult]);
+    setLoadAttempt((attempt) => attempt + 1);
+  }, []);
 
   // Fetch the single song on mount. The previous full public-song list fetch
   // was removed — the detail page no longer needs the entire catalogue for a
   // single "now playing" match; callers use `matchSong` on demand instead.
   useEffect(() => {
     if (!id) return;
-    void fetchSong().then((result) => { applySongResult(result); setLoading(false); });
-  }, [id, fetchSong, applySongResult]);
+    let active: AbortController | undefined;
+    let initialLoadFinished = false;
+    let foregroundPending = false;
+    let reconnectRetry: number | undefined;
+    const load = (background = false, reconnect = false) => {
+      if (active && !reconnect) {
+        foregroundPending = true;
+        return;
+      }
+      foregroundPending = false;
+      window.clearTimeout(reconnectRetry);
+      active?.abort();
+      const request = new AbortController();
+      active = request;
+      const lang = targetLangRef.current;
+      // Translation variants have separate cache keys; refresh the default
+      // copy too so the next offline entry from the library is up to date.
+      const defaultCopy = background && lang ? fetchSong('', request.signal) : undefined;
+      void fetchSong(lang ?? '', request.signal).then(async (result) => {
+        if (request.signal.aborted) return;
+        if (!background || !initialLoadFinished || result.notFound || (result.data && !result.offlineCopy && targetLangRef.current === lang)) {
+          applySongResult(result);
+        }
+        initialLoadFinished = true;
+        setLoading(false);
+        const defaultResult = await defaultCopy;
+        if (active !== request) return;
+        active = undefined;
+        if (foregroundPending && navigator.onLine) {
+          load(true);
+          return;
+        }
+        // The online event can arrive before the route is reachable again.
+        const needsRetry = (copy: typeof result) => !copy.notFound && (!copy.data || copy.offlineCopy);
+        if (reconnect && (needsRetry(result) || (defaultResult && needsRetry(defaultResult)))) {
+          reconnectRetry = window.setTimeout(() => { if (navigator.onLine) load(true); }, 750);
+        }
+      });
+    };
+    const revalidate = () => {
+      if (document.visibilityState === 'visible' && navigator.onLine) load(true);
+    };
+    const onOnline = () => load(true, true);
+    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) revalidate(); };
+
+    load();
+    window.addEventListener('online', onOnline);
+    window.addEventListener('focus', revalidate);
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', revalidate);
+    return () => {
+      active?.abort();
+      window.clearTimeout(reconnectRetry);
+      window.removeEventListener('online', onOnline);
+      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', revalidate);
+    };
+  }, [id, fetchSong, applySongResult, loadAttempt]);
 
   const handleDelete = useCallback(() => {
     if (!song) return;

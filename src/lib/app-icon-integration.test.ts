@@ -90,6 +90,7 @@ function worker(options: {
     URL,
     Request: WorkerRequest,
     Response,
+    Headers,
     console,
     self: {
       location: { origin: 'https://lyrics.example' },
@@ -310,7 +311,9 @@ test('SW caches a song under its identity and serves it offline only for that id
   const alice = worker({ offline: true });
   await alice.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
   alice.seedSong('/api/songs/song-1', 'u-alice', 'my lyrics');
-  assert.equal(await (await alice.fetch('/api/songs/song-1'))?.text(), 'my lyrics');
+  const fallback = await alice.fetch('/api/songs/song-1');
+  assert.equal(await fallback?.text(), 'my lyrics');
+  assert.equal(fallback?.headers.get('X-Offline-Copy'), '1');
 
   const bob = worker({ offline: true });
   await bob.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
