@@ -47,7 +47,10 @@ export function buildArtistDirectory(artists: readonly LibraryArtist[], query: s
     const name = normalizeSearchText(artist.name);
     const reading = knownReadings.get(artist.name.normalize('NFKC').trim());
     if (!matchesSearchTerms(reading ? `${name} ${reading}` : name, terms)) return [];
-    const sortKey = (reading ?? name).replace(/^[\p{P}\p{S}\s]+(?=.)/u, '');
+    const rawKey = reading ?? name;
+    // Skip decorations as well as the variation selectors and joiners that
+    // can be part of an emoji prefix. An actual leading digit stays in #.
+    const sortKey = rawKey.replace(/^[^\p{L}\p{N}]+/u, '') || rawKey;
     const label = indexLabel(sortKey);
     return [{ artist, sortKey, label, rank: indexOrder.indexOf(label) }];
   });

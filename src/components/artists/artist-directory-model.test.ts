@@ -16,6 +16,12 @@ test('orders Latin initials, kana rows, and unclassified names without losing en
   ]);
 });
 
+test('treats complete emoji prefixes like other decorations without discarding numeric starts', () => {
+  assert.deepEqual(groupsFor(['⭐Aimer', '⭐️Aimer', '👩‍🎤Aimer', '🎙️ギタリスト', '9mm', '⭐️']), [
+    ['A', ['⭐Aimer', '⭐️Aimer', '👩‍🎤Aimer']], ['か', ['🎙️ギタリスト']], ['#', ['⭐️', '9mm']],
+  ]);
+});
+
 test('uses real Japanese artist readings, folds both kana scripts and groups voiced and small kana', () => {
   assert.deepEqual(groupsFor(['花譜', '現実みろ', '鹿あるく', '棗いつき', '稀羽すう', '明透', 'ｳﾞｧﾝ', 'ギタリスト', 'シユ', 'っち', 'ょる', 'わかな']), [
     ['あ', ['明透', 'ｳﾞｧﾝ', '稀羽すう']], ['か', ['花譜', 'ギタリスト']], ['さ', ['鹿あるく', 'シユ']],

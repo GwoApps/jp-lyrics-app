@@ -18,7 +18,8 @@
 .artists-group + .artists-group { margin-top: 20px; }
 .artists-group-heading { scroll-margin-block-start: var(--artists-sticky-offset); margin: 0 0 6px; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
 .artists-group-heading:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.artists-index { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); display: flex; flex-direction: column; max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.artists-index { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.artists-index [role='toolbar'] { display: flex; flex-direction: column; }
 .artists-index button { flex: none; min-inline-size: 1.875rem; min-block-size: 1.625rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; touch-action: manipulation; }
 .artists-page .artists-index button:focus-visible { outline-offset: -2px; }
 .artists-index button:active { background: var(--accent); }

@@ -2,7 +2,7 @@
 
 import { Link } from '@/components/navigation/ViewTransitions';
 import { Search, UsersRound, X } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type KeyboardEvent } from 'react';
 import { artistHref } from '@/lib/artists';
 import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
@@ -14,7 +14,31 @@ import './artists.css';
 
 const noArtists: readonly LibraryArtist[] = [];
 const indexTargetId = (label: string) => `artist-index-${label === '#' ? 'other' : label}`;
+const indexButtonId = (label: string) => `${indexTargetId(label)}-button`;
 const indexLang = (label: string) => /^[ぁ-ん]$/.test(label) ? 'ja' : undefined;
+
+function moveIndexFocus(event: KeyboardEvent<HTMLButtonElement>) {
+  const button = event.currentTarget;
+  const toolbar = button.parentElement;
+  let next: Element | null | undefined;
+  switch (event.key) {
+    case 'ArrowDown': next = button.nextElementSibling ?? toolbar?.firstElementChild; break;
+    case 'ArrowUp': next = button.previousElementSibling ?? toolbar?.lastElementChild; break;
+    case 'Home': next = toolbar?.firstElementChild; break;
+    case 'End': next = toolbar?.lastElementChild; break;
+    default: return;
+  }
+  event.preventDefault();
+  if (next instanceof HTMLButtonElement) next.focus();
+}
+
+function returnToIndex(event: KeyboardEvent<HTMLHeadingElement>, label: string) {
+  if (event.key !== 'Tab' || !event.shiftKey) return;
+  const button = document.getElementById(indexButtonId(label));
+  if (!button) return;
+  event.preventDefault();
+  button.focus();
+}
 
 function jumpToIndexGroup(label: string) {
   const heading = document.getElementById(indexTargetId(label));
@@ -47,6 +71,10 @@ export default function ArtistsPage() {
   const hasQuery = searchTerms(query).length > 0;
   const artists = state.status === 'ready' ? state.data.artists : noArtists;
   const directory = useMemo(() => buildArtistDirectory(artists, query, sort), [artists, query, sort]);
+  const [focusedIndex, setFocusedIndex] = useState<string>();
+  const activeIndex = directory.sort === 'name'
+    ? directory.groups.find(({ label }) => label === focusedIndex)?.label ?? directory.groups[0]?.label
+    : undefined;
 
   return (
     <div className="artists-page" data-artist-directory-state={state.status}>
@@ -83,18 +111,22 @@ export default function ArtistsPage() {
       ) : (
         <div className="artists-indexed">
           <nav className="artists-index" aria-label={t('artists.index')}>
-            {directory.groups.map(({ label }) => (
-              <button type="button" key={label} lang={indexLang(label)} aria-controls={indexTargetId(label)}
-                aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
-                onClick={() => jumpToIndexGroup(label)}>
-                {label}
-              </button>
-            ))}
+            <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
+              {directory.groups.map(({ label }) => (
+                <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
+                  aria-controls={indexTargetId(label)} aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
+                  onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
+                  onClick={() => jumpToIndexGroup(label)}>
+                  {label}
+                </button>
+              ))}
+            </div>
           </nav>
           <div className="artists-groups">
             {directory.groups.map(({ label, artists }) => (
               <section className="artists-group" key={label}>
-                <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}>
+                <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}
+                  onKeyDown={(event) => returnToIndex(event, label)}>
                   {label === '#' ? `# · ${t('artists.indexOther')}` : label}
                 </h2>
                 <ArtistGrid artists={artists} />
