@@ -26,6 +26,21 @@ interface OfflineCopyEntry {
   bytes: number;
 }
 
+/** Merge worker entries by song id so one row represents one song. */
+function groupBySong(copies: OfflineCopyEntry[]): OfflineCopyEntry[] {
+  const grouped = new Map<string, OfflineCopyEntry>();
+  for (const copy of copies) {
+    if (!copy.id) continue;
+    const current = grouped.get(copy.id);
+    if (current) {
+      current.bytes += copy.bytes;
+    } else {
+      grouped.set(copy.id, { ...copy });
+    }
+  }
+  return [...grouped.values()].sort((a, b) => a.id.localeCompare(b.id));
+}
+
 type Reply =
   | { type: 'OFFLINE_COPIES'; entries: OfflineCopyEntry[] }
   | { type: 'OFFLINE_COPIES_CLEARED'; removed: number };
@@ -82,10 +97,10 @@ export async function listOfflineCopies(): Promise<OfflineCopiesResult> {
   if (!(await currentIdentity())) return { copies: [], unsupported: true };
   const reply = await requestWorker('LIST_OFFLINE_COPIES', 'OFFLINE_COPIES');
   if (!reply) return { copies: [], unsupported: true };
-  return { copies: withTitles(reply.entries), unsupported: false };
+  return { copies: withTitles(groupBySong(reply.entries)), unsupported: false };
 }
 
-/** Remove one copy by its original URL, or all copies when url is omitted. */
+/** Remove one song's copies (all query variants), or all copies when url is omitted. */
 export async function clearOfflineCopies(url?: string): Promise<number> {
   const reply = await requestWorker('CLEAR_OFFLINE_COPIES', 'OFFLINE_COPIES_CLEARED', url ? { url } : {});
   const removed = reply?.removed ?? 0;

@@ -58,6 +58,17 @@ function songUrlFromKey(key) {
   return url.toString();
 }
 
+/** Song id encoded in a `/api/songs/<id>` copy path, or null for other paths. */
+function songIdFromKey(key) {
+  try {
+    const { pathname } = new URL(key, 'https://offline.invalid');
+    const match = /^\/api\/songs\/([^/]+)$/.exec(pathname);
+    return match ? decodeURIComponent(match[1]) : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Only song responses the worker itself persisted may be listed or removed.
  * A foreign cache entry (e.g. the `/__identity__` marker) is never shown and
@@ -68,9 +79,14 @@ async function withSongCacheStore(handler) {
   return handler(cache);
 }
 
-/** Only identity-scoped song copies may be listed or removed. */
+/** Only identity-scoped copies of a single song may be listed or removed. */
 function isOfflineCopyKey(key) {
-  return key !== '/__identity__' && new URL(key).searchParams.has('__offline');
+  try {
+    return new URL(key, 'https://offline.invalid').searchParams.has('__offline')
+      && songIdFromKey(key) !== null;
+  } catch {
+    return false;
+  }
 }
 
 /** Summaries of the current account's offline copies, sorted by URL. */
@@ -88,7 +104,7 @@ async function listOfflineCopies() {
       if (!Number.isFinite(bytes) || bytes < 0) bytes = 0;
       entries.push({
         url: songUrlFromKey(url),
-        id: new URL(url).pathname.replace(/^\/api\/songs\//, ''),
+        id: songIdFromKey(key),
         bytes,
       });
     }
@@ -97,14 +113,22 @@ async function listOfflineCopies() {
   });
 }
 
-/** Delete one identity-scoped copy, or all of them when no url is supplied. */
+/**
+ * Delete one song's identity-scoped copies (every query variant), or all of
+ * them when no url is supplied.
+ */
 async function clearOfflineCopies(url) {
   return withSongCacheStore(async (cache) => {
     const requests = await cache.keys();
+    let targetId = null;
+    if (url) {
+      targetId = songIdFromKey(url);
+      if (!targetId) return 0;
+    }
     const doomed = requests.filter((request) => {
       const key = typeof request === 'string' ? request : request.url;
       if (!isOfflineCopyKey(key)) return false;
-      return !url || songUrlFromKey(key) === url;
+      return !targetId || songIdFromKey(key) === targetId;
     });
     await Promise.all(doomed.map((request) => cache.delete(request)));
     return doomed.length;
