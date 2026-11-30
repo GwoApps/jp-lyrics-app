@@ -7,12 +7,14 @@ import { artistHref } from '@/lib/artists';
 import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
 import LazyArtistAvatar from './ArtistAvatar';
-import { buildArtistDirectory, type ArtistDirectorySort } from './artist-directory-model';
+import { buildArtistDirectory, type ArtistDirectoryGroup, type ArtistDirectorySort } from './artist-directory-model';
 import type { LibraryArtist } from './types';
+import { useArtistIndexScroll } from './useArtistIndexScroll';
 import { useArtistResource, validArtistList } from './useArtistResource';
 import './artists.css';
 
 const noArtists: readonly LibraryArtist[] = [];
+const noGroups: readonly ArtistDirectoryGroup[] = [];
 const indexTargetId = (label: string) => `artist-index-${label === '#' ? 'other' : label}`;
 const indexButtonId = (label: string) => `${indexTargetId(label)}-button`;
 const indexLang = (label: string) => /^[ぁ-ん]$/.test(label) ? 'ja' : undefined;
@@ -40,12 +42,6 @@ function returnToIndex(event: KeyboardEvent<HTMLHeadingElement>, label: string) 
   button.focus();
 }
 
-function jumpToIndexGroup(label: string) {
-  const heading = document.getElementById(indexTargetId(label));
-  heading?.focus({ preventScroll: true });
-  heading?.scrollIntoView({ block: 'start', behavior: 'instant' });
-}
-
 function ArtistGrid({ artists, label }: { artists: readonly LibraryArtist[]; label?: string }) {
   const { t } = useI18n();
   return (
@@ -71,6 +67,7 @@ export default function ArtistsPage() {
   const hasQuery = searchTerms(query).length > 0;
   const artists = state.status === 'ready' ? state.data.artists : noArtists;
   const directory = useMemo(() => buildArtistDirectory(artists, query, sort), [artists, query, sort]);
+  const { currentLabel, navRef, groupsRef, jumpTo } = useArtistIndexScroll(directory.sort === 'name' ? directory.groups : noGroups);
   const [focusedIndex, setFocusedIndex] = useState<string>();
   const activeIndex = directory.sort === 'name'
     ? directory.groups.find(({ label }) => label === focusedIndex)?.label ?? directory.groups[0]?.label
@@ -110,19 +107,20 @@ export default function ArtistsPage() {
         <ArtistGrid artists={directory.artists} label={t('artists.title')} />
       ) : (
         <div className="artists-indexed">
-          <nav className="artists-index" aria-label={t('artists.index')}>
+          <nav ref={navRef} className="artists-index" aria-label={t('artists.index')}>
             <div role="toolbar" aria-orientation="vertical" aria-label={t('artists.index')}>
               {directory.groups.map(({ label }) => (
                 <button type="button" key={label} id={indexButtonId(label)} lang={indexLang(label)} tabIndex={label === activeIndex ? 0 : -1}
-                  aria-controls={indexTargetId(label)} aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
+                  aria-controls={indexTargetId(label)} aria-current={label === currentLabel ? 'location' : undefined}
+                  aria-label={label === '#' ? `# · ${t('artists.indexOther')}` : undefined}
                   onFocus={() => setFocusedIndex(label)} onKeyDown={moveIndexFocus}
-                  onClick={() => jumpToIndexGroup(label)}>
-                  {label}
+                  onClick={() => jumpTo(document.getElementById(indexTargetId(label)), label)}>
+                  <span>{label}</span>
                 </button>
               ))}
             </div>
           </nav>
-          <div className="artists-groups">
+          <div ref={groupsRef} className="artists-groups">
             {directory.groups.map(({ label, artists }) => (
               <section className="artists-group" key={label}>
                 <h2 className="artists-group-heading" id={indexTargetId(label)} lang={indexLang(label)} tabIndex={-1}

@@ -18,12 +18,14 @@
 .artists-group + .artists-group { margin-top: 20px; }
 .artists-group-heading { scroll-margin-block-start: var(--artists-sticky-offset); margin: 0 0 6px; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
 .artists-group-heading:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-.artists-index { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; padding: 3px; border: 1px solid var(--border); border-radius: 6px; background: var(--card); }
+.artists-index { grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; }
 .artists-index [role='toolbar'] { display: flex; flex-direction: column; }
-.artists-index button { flex: none; min-inline-size: 1.875rem; min-block-size: 1.625rem; border-radius: 4px; font-size: 0.75rem; font-weight: 600; touch-action: manipulation; }
+.artists-index button { flex: none; min-inline-size: 1.875rem; min-block-size: 1.625rem; color: var(--foreground); font-size: 0.75rem; font-weight: 600; touch-action: manipulation; }
+.artists-index button span { opacity: 0.62; }
 .artists-page .artists-index button:focus-visible { outline-offset: -2px; }
-.artists-index button:active { background: var(--accent); }
-@media (hover: hover) { .artists-index button:hover { background: var(--accent); } }
+@media (hover: hover) { .artists-index button:hover span { opacity: 0.84; } }
+.artists-index button:is([aria-current='location'], :active) span { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .artists-index button span { transition: opacity 100ms ease-out; } }
 @media (pointer: coarse) { .artists-index button { min-inline-size: 2.125rem; min-block-size: 1.75rem; } }
 .artists-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; margin: 0; padding: 0; list-style: none; }
 .artist-card { display: flex; height: 100%; min-width: 0; flex-direction: column; align-items: center; padding: 10px 4px; border-radius: 8px; text-align: center; transition: background-color 140ms; }

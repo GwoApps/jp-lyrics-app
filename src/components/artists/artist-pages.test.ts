@@ -99,7 +99,7 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   assert.match(html, /<nav\b[^>]*aria-label="Artist name index"/);
   assert.match(html, /role="toolbar" aria-orientation="vertical"/);
   assert.match(html, /<button\b[^>]*tabindex="0"[^>]*aria-controls="artist-index-A"/);
-  assert.match(html, /<button\b[^>]*aria-controls="artist-index-A"[^>]*>A<\/button>/);
+  assert.match(html, /<button\b[^>]*aria-controls="artist-index-A"[^>]*aria-current="location"[^>]*><span>A<\/span><\/button>/);
   assert.match(html, /<h2\b[^>]*id="artist-index-A"[^>]*>A<\/h2>/);
   assert.match(html, /artist-avatar/);
   assert.doesNotMatch(html, /aria-pressed|List view|Grid view|<img/);
