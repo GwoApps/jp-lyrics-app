@@ -16,6 +16,7 @@ import { useArtistLibraryView } from './useArtistLibraryView';
 import { useArtistDetailMotion } from './useArtistDetailMotion';
 import type { LibraryTab } from './detail-motion';
 import { useArtistResource, validArtistLibrary } from './useArtistResource';
+import InitialArtistLibrary, { useInitialArtist } from './InitialArtistLibrary';
 import './artists.css';
 import './artists-detail-motion.css';
 import './artist-library.css';
@@ -35,6 +36,7 @@ function ArtistDetailLoading() {
 
 function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boolean }) {
   const { t, locale } = useI18n();
+  const initial = useInitialArtist();
   const { state, retry } = useArtistResource(`/api/artists/${encodeURIComponent(name)}`, validArtistLibrary);
   const tabId = useId();
   const data = state.status === 'ready' ? state.data : null;
@@ -87,8 +89,10 @@ function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boole
   return (
     <div className="artists-page artist-detail" onClickCapture={(event) => { if ((event.target as Element).closest('a[href], .artist-back-navigation button')) saveBeforeNavigation(); }}>
       <ArtistBackButton />
-      <ArtistProfileHeader key={name} name={data?.artist.name ?? name} />
-      {state.status === 'loading' && <ArtistDetailLoading />}
+      <ArtistProfileHeader key={name} name={data?.artist.name ?? initial?.name ?? name} />
+      {state.status === 'loading' && (initial
+        ? <InitialArtistLibrary payload={initial} />
+        : <ArtistDetailLoading />)}
       {state.status === 'error' && <div className="artists-state" role="alert"><p>{t(state.notFound ? 'artists.notFound' : 'artists.detailLoadError')}</p><button type="button" className="artists-button" onClick={retry}>{t('common.reload')}</button></div>}
       {data && <>
         <p className="artist-library-scope">{t('artists.localLibrary')}<span>{t('home.songCount', { count: data.songs.length })}</span><span>{t('home.albumCount', { count: data.albums.length })}</span></p>
