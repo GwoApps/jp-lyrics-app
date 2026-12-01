@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildManualCreateUrl, buildNewSongUrl, readSongPrefill } from './song-prefill.ts';
+import { buildManualCreateUrl, buildNewSongUrl, parseSpotifyTrackId, readSongPrefill } from './song-prefill.ts';
 
 test('buildNewSongUrl preserves Spotify metadata for manual creation', () => {
   const url = buildNewSongUrl({
@@ -57,4 +57,56 @@ test('buildManualCreateUrl only accepts server-provided lyrics-not-found metadat
   assert.equal(params.get('title'), 'Server Canonical Title');
   assert.equal(params.get('artist'), 'Server Artist');
   assert.equal(params.get('spotify_track_id'), '4uLU6hMCjMI75M1A2tKUQC');
+});
+
+
+test('parseSpotifyTrackId accepts only Spotify track links/URIs', () => {
+  const id = '4uLU6hMCjMI75M1A2tKUQC';
+  assert.equal(parseSpotifyTrackId(`https://open.spotify.com/track/${id}?si=abc#x`), id);
+  assert.equal(parseSpotifyTrackId(`https://open.spotify.com/intl-ja/track/${id}/`), id);
+  assert.equal(parseSpotifyTrackId(`spotify:track:${id}`), id);
+  for (const bad of [
+    '', 'not a url', 'https://evil.test/track/' + id, 'https://open.spotify.com/album/' + id,
+    'https://open.spotify.com/track/short', 'spotify:track:short', 'https://open.spotify.com/track/' + id + '/extra',
+  ]) assert.equal(parseSpotifyTrackId(bad), undefined, bad);
+});
+
+test('readSongPrefill accepts a Web Share Target Spotify link', () => {
+  const id = '4uLU6hMCjMI75M1A2tKUQC';
+  const prefill = readSongPrefill(new URLSearchParams({
+    title: 'アイドル - YOASOBI',
+    text: `Listen to アイドル on Spotify: https://open.spotify.com/track/${id}?si=abc`,
+    url: '',
+  }));
+  assert.equal(prefill.title, 'アイドル');
+  assert.equal(prefill.artist, 'YOASOBI');
+  assert.equal(prefill.spotifyTrackId, id);
+  assert.equal(prefill.spotifyUri, `spotify:track:${id}`);
+});
+
+test('readSongPrefill ignores non-Spotify share targets and keeps their title', () => {
+  const prefill = readSongPrefill(new URLSearchParams({
+    title: 'Some Song',
+    text: 'A note shared from another app',
+    url: 'https://example.com/songs/123',
+  }));
+  assert.deepEqual(prefill, {
+    title: 'Some Song', artist: '', spotifyTrackId: undefined, spotifyUri: undefined,
+    spotifyAlbum: undefined, spotifyDurationMs: undefined, coverUrl: undefined,
+  });
+});
+
+test('readSongPrefill never splits titles from internal prefill links', () => {
+  const prefill = readSongPrefill(new URLSearchParams({ title: 'Song - Live', artist: 'Artist' }));
+  assert.equal(prefill.title, 'Song - Live');
+  assert.equal(prefill.artist, 'Artist');
+});
+
+
+test('readSongPrefill falls back to the text field when the shared title is the URL', () => {
+  const id = '4uLU6hMCjMI75M1A2tKUQC';
+  const shareUrl = `https://open.spotify.com/track/${id}`;
+  const prefill = readSongPrefill(new URLSearchParams({ title: shareUrl, text: shareUrl, url: shareUrl }));
+  assert.equal(prefill.title, id);
+  assert.equal(prefill.spotifyTrackId, id);
 });

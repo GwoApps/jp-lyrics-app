@@ -703,7 +703,8 @@
     "lyrics_not_found": "此 Linkcore 頁面沒有可匯入的歌詞",
     "linkcoreImportFailed": "匯入 Linkcore 歌詞失敗",
     "readingSchemeHint": "切換注音方案後，現有注音會被清除並按新方案重新產生。",
-    "timestampsNotOrdered": "LRC 時間戳必須嚴格遞增。請檢查時間相同或非遞增的行。"
+    "timestampsNotOrdered": "LRC 時間戳必須嚴格遞增。請檢查時間相同或非遞增的行。",
+    "shareTargetUnsupported": "這裡只能識別 Spotify 曲目連結，請手動填寫歌曲資訊。"
   },
   "furigana": {
     "title": "糾正注音",

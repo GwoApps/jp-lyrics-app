@@ -169,6 +169,7 @@ export async function POST(request: NextRequest) {
     lyrics_synced,
     reading_scheme,
     spotify_track_id,
+    spotify_uri,
   } = body;
 
   if (!title) {
@@ -185,11 +186,21 @@ export async function POST(request: NextRequest) {
 
   const id = uuidv4();
   const requestedSpotifyTrackId = typeof spotify_track_id === 'string'
+    && /^[A-Za-z0-9]{22}$/.test(spotify_track_id.trim())
     ? spotify_track_id.trim()
     : '';
+  const requestedSpotifyUri = typeof spotify_uri === 'string' && /^spotify:track:[A-Za-z0-9]{22}$/.test(spotify_uri.trim())
+    ? spotify_uri.trim()
+    : '';
+  // A share target can hand us only a Spotify URL. If the API lookup is not
+  // authenticated, still keep the track id/URI so the song links back to
+  // Spotify instead of silently dropping the shared track.
   const spotifyTrack = requestedSpotifyTrackId
     ? await getSpotifyTrack(user.email, requestedSpotifyTrackId)
     : null;
+  const fallbackSpotifyUri = requestedSpotifyUri || (requestedSpotifyTrackId
+    ? `spotify:track:${requestedSpotifyTrackId}`
+    : '');
 
   // Every lyric write folds its line terminators to LF, so a hand-pasted CRLF
   // document cannot create another row that no reader can line-index (issue
@@ -215,8 +226,8 @@ export async function POST(request: NextRequest) {
     readingSchemeConfirmed: reading_scheme ? 1 : 0,
     lyricsSynced: syncedLyrics,
     coverUrl: spotifyTrack?.coverUrl ?? null,
-    spotifyTrackId: spotifyTrack?.id ?? null,
-    spotifyUri: spotifyTrack?.uri ?? null,
+    spotifyTrackId: spotifyTrack?.id ?? (requestedSpotifyTrackId || null),
+    spotifyUri: spotifyTrack?.uri ?? (fallbackSpotifyUri || null),
     spotifyAlbum: spotifyTrack?.album ?? null,
     spotifyDurationMs: spotifyTrack?.durationMs ?? null,
     spotifyCanonicalTitle: spotifyTrack?.title ?? null,
