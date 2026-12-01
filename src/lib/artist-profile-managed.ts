@@ -1,12 +1,13 @@
-import type { ArtistProfile } from './artists.ts';
+import { artistKey, type ArtistPortrait, type ArtistProfile } from './artists.ts';
 import type { ArtistProfileOverride, ArtistProfileSource } from './artist-profile-types.ts';
+import type { ArtistProfileResolver } from './artist-metadata.ts';
 import { getArtistProfile } from './artist-metadata.ts';
 import { artistProfileFields, emptyManagedArtistProfile, lookupArtistProfile, type ArtistProfileLookup } from './artist-profile-lookup.ts';
 
 interface ManagedProfileOptions {
   getOverride: (name: string) => Promise<ArtistProfileOverride | null>;
   lookup?: ArtistProfileLookup;
-  automatic?: typeof getArtistProfile;
+  automatic?: ArtistProfileResolver;
 }
 
 /** Merge only public metadata; there is deliberately no merged profile cache. */
@@ -113,3 +114,24 @@ export function createManagedArtistProfileResolver(options: ManagedProfileOption
 
 // Kept exported for tests/tools needing the set of actual populated field paths.
 export { artistProfileFields };
+
+/**
+ * Public portrait hints only from already-cached automatic results and stored
+ * overrides. No provider request, no description/genre and no viewer identity.
+ */
+export async function readCachedArtistProfiles(
+  names: readonly string[],
+  readOverrides: (names: readonly string[]) => Promise<Map<string, ArtistPortrait>>,
+  resolver: ArtistProfileResolver = getArtistProfile,
+): Promise<Map<string, ArtistPortrait>> {
+  const portraits = await readOverrides(names);
+  const getCachedPortrait = resolver.getCachedPortrait;
+  if (!getCachedPortrait) return portraits;
+  for (const name of names) {
+    const key = artistKey(name);
+    if (portraits.has(key) || !key) continue;
+    const cached = getCachedPortrait(name);
+    if (cached && typeof cached.imageUrl === 'string' && cached.imageUrl !== '') portraits.set(key, cached);
+  }
+  return portraits;
+}

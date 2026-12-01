@@ -10,7 +10,7 @@ import { startArtistSortTransition } from './artist-sort-transition';
 import { artistHref } from '@/lib/artists';
 import { searchTerms } from '@/lib/search-normalize';
 import { useI18n } from '@/lib/i18n';
-import LazyArtistAvatar from './ArtistAvatar';
+import DirectoryArtistAvatar from './ArtistAvatar';
 import { createArtistDirectoryHistory, readArtistDirectoryFilters, writeArtistDirectoryUrl, type ArtistDirectoryFilters, type DirectoryHistoryPort } from './artist-directory-history';
 import { buildArtistDirectory, type ArtistDirectoryGroup, type ArtistDirectorySort } from './artist-directory-model';
 import type { LibraryArtist } from './types';
@@ -65,7 +65,7 @@ function ArtistGrid({ artists, label }: { artists: readonly LibraryArtist[]; lab
       {artists.map((artist) => (
         <li key={artist.name}>
           <Link href={artistHref(artist.name)} className="artist-card" prefetch={false}>
-            <LazyArtistAvatar name={artist.name} />
+            <DirectoryArtistAvatar name={artist.name} hint={artist.portrait?.imageUrl} />
             <span className="artist-card-name">{artist.name}</span>
             <span className="artist-card-counts"><span>{t('home.songCount', { count: artist.songCount })}</span><span>{t('home.albumCount', { count: artist.albumCount })}</span></span>
           </Link>

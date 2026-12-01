@@ -19,9 +19,9 @@ function component() {
   }).outputText, {
     exports,
     require: (specifier: string) => {
-      if (specifier === 'react') return { ...React, useState: () => [state, (value: string) => { state = value; }] };
       if (specifier === 'next/image') return { __esModule: true, default: 'next-image' };
       if (specifier === './profile-queue') return {};
+      if (specifier === 'react') return { ...React, useState: () => [state, (value: string) => { state = value; }] };
       if (specifier === './artist-profile-cache') return {
         isArtistPortraitLoaded: () => false, markArtistPortraitLoaded: () => {}, getCachedArtistProfile: () => null,
         artistTransitionName: () => 'artist-avatar-test',
@@ -79,4 +79,31 @@ test('portrait and fallback crossfade with opacity only and support reduced moti
   assert.match(css, /\.artist-avatar\[data-state=['"]loaded['"]\]\s+\.artist-avatar-portrait\s*\{\s*opacity:\s*1/);
   assert.match(css, /\.artist-avatar\[data-state=['"]loaded['"]\]\s+\.artist-avatar-fallback\s*\{\s*opacity:\s*0/);
   assert.match(css, /prefers-reduced-motion:\s*reduce[^]*artist-avatar-portrait[^}]*transition:\s*none/);
+});
+
+test('directory cards render server-provided portrait hints without any profile request', () => {
+  let requests = 0;
+  const exports: { default?: (props: { name: string; hint?: string | null }) => Element } = {};
+  runInNewContext(ts.transpileModule(source, {
+    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
+  }).outputText, {
+    exports,
+    require: (specifier: string) => {
+      if (specifier === 'react') return { ...React, useState: () => [false, () => {}] };
+      if (specifier === 'next/image') return { __esModule: true, default: 'next-image' };
+      if (specifier === './profile-queue') return { requestArtistProfile: () => { requests++; return Promise.resolve(null); } };
+      if (specifier === './artist-profile-cache') return {
+        isArtistPortraitLoaded: () => false, markArtistPortraitLoaded: () => {}, getCachedArtistProfile: () => null,
+        artistTransitionName: () => 'artist-avatar-test',
+      };
+      return require(specifier);
+    },
+  });
+  const tree = exports.default!({ name: 'Artist', hint: 'https://i.scdn.co/image/hinted' });
+  const target = tree.props.children as Element;
+  let avatar = target;
+  while (typeof avatar.type === 'function') avatar = (avatar.type as (props: object) => Element)(avatar.props);
+  const portrait = image(avatar);
+  assert.equal(portrait?.props.src, 'https://i.scdn.co/image/hinted');
+  assert.equal(requests, 0);
 });

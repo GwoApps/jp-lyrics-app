@@ -2,7 +2,7 @@ import { and, desc, asc, sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from './schema.ts';
 import { songVisibilityWhere, type SongViewer } from './song-visibility.ts';
-import { artistKey, groupArtistAlbums, groupSongsByArtist, splitArtists, type ArtistLibrary, type ArtistProfile } from './artists.ts';
+import { artistKey, groupArtistAlbums, groupSongsByArtist, splitArtists, type ArtistDirectoryArtist, type ArtistLibrary, type ArtistProfile, type ArtistPortrait } from './artists.ts';
 import type { SongItem } from './types';
 import { summarizeSongLibraryContent } from './song-library-summary.ts';
 import { buildLyricSearchLines, buildLyricSearchText } from './search-normalize.ts';
@@ -141,4 +141,15 @@ export function createArtistApiHandlers<TRequest extends Request>(deps: ArtistAp
       } catch { return failed(); }
     },
   };
+}
+
+/** Attach only already-cached public portraits to directory summaries. */
+export function withArtistPortraits(
+  artists: readonly ArtistDirectoryArtist[],
+  portraits: ReadonlyMap<string, ArtistPortrait>,
+): ArtistDirectoryArtist[] {
+  return artists.map((artist) => {
+    const imageUrl = portraits.get(artistKey(artist.name))?.imageUrl;
+    return imageUrl === undefined ? artist : { ...artist, portrait: { imageUrl } };
+  });
 }

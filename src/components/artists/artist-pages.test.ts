@@ -135,6 +135,7 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   assert.match(html, /<h2\b[^>]*id="artist-index-A"[^>]*>A<\/h2>/);
   assert.match(html, /artist-avatar/);
   assert.doesNotMatch(html, /aria-pressed|List view|Grid view|<img/);
+  assert.doesNotMatch(html, /<img[^>]+i\.scdn\.co/, 'directory cards use hints, not per-card profile images');
   assertNoNestedAnchors(html);
 });
 
@@ -184,6 +185,11 @@ test('directory loading, failed and empty resources have localized accessible st
   const empty = renderPage('ArtistsPage.tsx', { status: 'ready', data: { artists: [] } });
   assert.match(empty, /No artists in your lyric library yet/);
   assert.match(empty, /Try again/);
+});
+
+test('directory paints cached portrait hints onto cards', () => {
+  const html = renderPage('ArtistsPage.tsx', { status: 'ready', data: { artists: [{ name: 'Aimer', songCount: 6, albumCount: 2, portrait: { imageUrl: 'https://i.scdn.co/image/hint' } }] } });
+  assert.match(html, /<img[^>]+src="https:\/\/i\.scdn\.co\/image\/hint"/);
 });
 
 test('artist names absent from the library show a localized 404 and directory link', () => {
