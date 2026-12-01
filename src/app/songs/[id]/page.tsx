@@ -59,7 +59,7 @@ import { useAuthSession } from '@/lib/auth-session';
 import type { SyncRefs } from '@/hooks/useSpotifySync';
 import { LYRICS_SOURCE_KEYS } from '@/lib/lyrics-source';
 import { copyToClipboard } from '@/lib/clipboard';
-import { parseLyricsGlossary } from '@/lib/lyrics-glossary';
+import { glossaryLangOf, parseLyricsGlossary } from '@/lib/lyrics-glossary';
 import { getPiPCapabilities } from '@/lib/pip-support';
 import { formatDbDateTime } from '@/lib/db-time';
 import { resolveSharedLyricLine, sourceLineVisibleNumber } from '@/lib/shared-line';
@@ -706,7 +706,7 @@ export default function SongViewPage() {
   // Derived state
   const { song, furiganaLines, syncLines, lineTimestamps } = data;
   const canEdit = song?.permissions?.can_edit === true;
-  const glossary = parseLyricsGlossary(song?.lyrics_glossary);
+  const glossary = parseLyricsGlossary(song?.lyrics_glossary, glossaryLangOf(data.targetLang) ?? undefined);
   // Issue #420: branch on the lyric text, never on `furiganaLines.length` —
   // `createdPlainFuriganaLines('')` yields one empty line, so an empty song used
   // to render a blank panel and skip the "no lyrics" state entirely.

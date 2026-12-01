@@ -6,7 +6,7 @@ import { extractLyricsGlossary, getTranslationConfig } from '@/lib/translation';
 import { getStoredTranslationConfig, resolveTranslationConfig } from '@/lib/translation-settings';
 import { writeSongField } from '@/lib/translation-cache';
 import {
-  GLOSSARY_LANG,
+  glossaryLangOf,
   manualGlossaryEntries,
   mergeGlossaryEntries,
   serializeLyricsGlossary,
@@ -22,9 +22,11 @@ import {
  * retry. This is the "my terms are wrong, try again" action.
  *
  * Responses:
- *   200 { ok: true, glossary, failed } — extraction ran. `glossary` is the new
- *        table; `failed: true` means the model call itself failed, in which
- *        case the column holds the 'null' retry marker rather than '[]'.
+ *   200 { ok: true, glossary, lyrics_glossary, failed } — extraction ran.
+ *        `glossary` is the new table; `lyrics_glossary` is the whole updated
+ *        column so clients can keep the other languages; `failed: true` means
+ *        the model call itself failed, in which case this language holds the
+ *        'null' retry marker rather than '[]'.
  *
  * Hand-pinned terms are never replaced by the model's output: the extracted
  * entries are merged around them (same rule the translate path applies), so
@@ -39,6 +41,11 @@ export async function POST(
 ) {
   const db = getDB();
   const { id } = await params;
+
+  let body: { glossary_lang?: unknown } = {};
+  try {
+    body = await request.json();
+  } catch { /* empty body → fall back to the effective config language */ }
 
   const user = await getAuthUser(request);
   if (!user) {
@@ -70,10 +77,21 @@ export async function POST(
     return NextResponse.json({ error: 'empty_lyrics' }, { status: 400 });
   }
 
+  // The edit panel shows the user's effective target language, which can
+  // differ from the admin/global config. Honour the explicit language so a
+  // re-extraction updates the table the user is actually looking at (#605).
+  const lang = glossaryLangOf(typeof body.glossary_lang === 'string' ? body.glossary_lang : null) ?? glossaryLangOf(config.targetLang);
+  if (!lang) {
+    return NextResponse.json({ error: 'glossary_language_unsupported' }, { status: 400 });
+  }
+  // Extraction writes terms in the target language, so point the prompt at the
+  // language this table belongs to (not necessarily the global default).
+  config.targetLang = lang;
+
   const storedRow = await db.select({ lyricsGlossary: schema.songs.lyricsGlossary })
     .from(schema.songs).where(eq(schema.songs.id, id)).get();
   const raw = storedRow?.lyricsGlossary ?? null;
-  const manual = manualGlossaryEntries(raw, GLOSSARY_LANG);
+  const manual = manualGlossaryEntries(raw, lang);
 
   const extracted = await extractLyricsGlossary(
     existing.title, existing.artist, lines, config, { signal: request.signal },
@@ -83,8 +101,8 @@ export async function POST(
   // With hand-pinned terms a failure needs no marker: their presence alone
   // keeps the state retryable, and the model must not be able to erase them.
   const value = extracted === null && merged.length === 0
-    ? writeGlossaryFailure(raw, GLOSSARY_LANG)
-    : serializeLyricsGlossary(merged, raw, GLOSSARY_LANG);
+    ? writeGlossaryFailure(raw, lang)
+    : serializeLyricsGlossary(merged, raw, lang);
 
   const write = await writeSongField(db, {
     id,
@@ -97,5 +115,5 @@ export async function POST(
     return NextResponse.json({ error: 'stale_annotation_source' }, { status: 409 });
   }
 
-  return NextResponse.json({ ok: true, glossary: merged, failed: extracted === null });
+  return NextResponse.json({ ok: true, glossary: merged, lyrics_glossary: value, failed: extracted === null });
 }

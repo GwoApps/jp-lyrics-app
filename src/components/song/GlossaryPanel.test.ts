@@ -32,6 +32,7 @@ interface Harness {
   rerender: () => void;
   requests: { url: string; body: unknown }[];
   saved: () => unknown;
+  rawSaved: () => string | null | undefined;
   notice: () => { type: string; message: string } | null;
 }
 
@@ -40,7 +41,7 @@ interface Harness {
  * a test drives the component the way a real click would.
  */
 function render(
-  props: { value: string | null; editable?: boolean },
+  props: { value: string | null; editable?: boolean; lang?: string | null; onRawSaved?: (raw: string | null) => void },
   responses: { ok: boolean; body?: unknown }[] = [{ ok: true }],
 ): Harness {
   const exports: Record<string, unknown> = {};
@@ -49,6 +50,7 @@ function render(
   let stateIndex = 0;
   let tree: React.ReactNode = null;
   let saved: unknown = null;
+  let rawSaved: string | null | undefined = undefined;
   let notice: { type: string; message: string } | null = null;
 
   const code = ts.transpileModule(readFileSync('src/components/song/GlossaryPanel.tsx', 'utf8'), {
@@ -84,7 +86,10 @@ function render(
       }
       if (name === '@/lib/i18n') return { useI18n: () => ({ t: (key: string) => key }) };
       if (name === '@/lib/lyrics-glossary') return glossary;
-      if (name === '@/components/ConfirmDialog') return { default: () => null };
+      if (name === '@/components/ConfirmDialog') {
+        return { default: (props: { open?: boolean; onConfirm?: () => void; confirmLabel?: string }) =>
+          props.open ? React.createElement('button', { onClick: props.onConfirm, 'data-confirm': 'true' }, props.confirmLabel) : null };
+      }
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -97,6 +102,11 @@ function render(
       value: props.value,
       editable: props.editable ?? true,
       onSaved: (entries: unknown) => { saved = entries; },
+      onRawSaved: (raw: string | null) => {
+        rawSaved = raw;
+        props.onRawSaved?.(raw);
+      },
+      lang: props.lang ?? null,
       onNotify: (type: string, message: string) => { notice = { type, message }; },
     });
   };
@@ -122,6 +132,7 @@ function render(
     inputs: () => nodes(tree).filter((node) => node.type === 'input'),
     click: (target) => { (target.props.onClick as () => void)(); },
     saved: () => saved,
+    rawSaved: () => rawSaved,
     notice: () => notice,
   };
 }
@@ -166,7 +177,7 @@ test('removing one entry writes the remaining table back', async () => {
   await flush();
   assert.equal(h.requests.length, 1);
   assert.equal(h.requests[0].url, '/api/songs/s1');
-  assert.deepEqual(h.requests[0].body, { lyrics_glossary: [{ original: '君', translation: '你' }] });
+  assert.deepEqual(h.requests[0].body, { lyrics_glossary: [{ original: '君', translation: '你' }], glossary_lang: 'zh-CN' });
   assert.deepEqual(h.saved(), [{ original: '君', translation: '你' }]);
   assert.deepEqual(h.notice(), { type: 'success', message: 'song.glossarySaved' });
 });
@@ -182,6 +193,7 @@ test('a hand-written entry is appended to the existing table', async () => {
   await flush();
   assert.deepEqual(h.requests[0].body, {
     lyrics_glossary: [{ original: '君', translation: '你' }, { original: '花火', translation: '烟花' }],
+    glossary_lang: 'zh-CN',
   });
 });
 
@@ -205,4 +217,47 @@ test('a rejected save surfaces the server error instead of pretending success', 
   await flush();
   assert.deepEqual(h.notice(), { type: 'error', message: 'song.glossaryDuplicate' });
   assert.equal(h.saved(), null);
+});
+
+
+test('the panel edits only the selected language and keeps the other tables', async () => {
+  const both = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花', manual: true }],
+    'zh-TW': [{ original: '花火', translation: '煙火', manual: true }],
+  });
+  const h = render({ value: both, lang: 'zh-TW' });
+  assert.match(h.texts(), /煙火/);
+  assert.doesNotMatch(h.texts(), /烟花/);
+  const removeButton = h.buttons().find((node) => node.props['aria-label'] === 'song.glossaryRemove');
+  assert.ok(removeButton);
+  h.click(removeButton);
+  await flush();
+  // The request pins the edited language; the server returns the whole column.
+  assert.deepEqual(h.requests[0].body, { lyrics_glossary: [], glossary_lang: 'zh-TW' });
+  h.click(h.buttons().find((node) => String(node.props.children).includes('song.glossaryReExtract'))!);
+  await flush();
+  assert.equal(h.requests.length, 2);
+});
+
+test('a re-extraction sends the selected language and refreshes the whole column', async () => {
+  const both = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }],
+    'zh-TW': [{ original: '花火', translation: '煙火', manual: true }],
+  });
+  const updated = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }],
+    'zh-TW': [{ original: '東京', translation: '東京' }],
+  });
+  const h = render(
+    { value: both, lang: 'zh-TW' },
+    [{ ok: true, body: { glossary: [{ original: '東京', translation: '東京' }], lyrics_glossary: updated } }],
+  );
+  const reExtract = h.buttons().find((node) => String(node.props.children).includes('song.glossaryReExtract'));
+  assert.ok(reExtract, 're-extract button');
+  h.click(reExtract);
+  await flush();
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].url, '/api/songs/s1/glossary');
+  assert.deepEqual(h.requests[0].body, { glossary_lang: 'zh-TW' });
+  assert.equal(h.rawSaved(), updated);
 });

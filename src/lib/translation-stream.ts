@@ -47,6 +47,8 @@ export interface TranslationStreamResult {
   glossary: GlossaryEntry[] | null;
   /** Where `glossary` came from — 'stored' | 'extracted' | 'reused' | 'none'. */
   glossarySource: GlossarySource;
+  /** Language the reported glossary belongs to, or null when none was used. */
+  glossaryLang: string | null;
   /**
    * Progress snapshot reported alongside the error. The server persists the
    * complete lines that streamed in before the failure and reports how many
@@ -93,6 +95,7 @@ export async function readTranslationStream(
   let glossaryFailed = false;
   let glossary: GlossaryEntry[] | null = null;
   let glossarySource: GlossarySource = 'none';
+  let glossaryLang: string | null = null;
   let finished = false;
 
   for await (const { event: eventName, data: dataStr } of readSseFrames(body)) {
@@ -105,6 +108,7 @@ export async function readTranslationStream(
       glossary_failed?: boolean;
       glossary?: unknown;
       glossary_source?: string;
+      glossary_lang?: string | null;
       requestDone?: number;
       requestTotal?: number;
       covered?: number;
@@ -143,6 +147,7 @@ export async function readTranslationStream(
       glossaryFailed = payload.glossary_failed === true;
       glossary = toGlossary(payload.glossary);
       glossarySource = toGlossarySource(payload.glossary_source);
+      glossaryLang = typeof payload.glossary_lang === 'string' ? payload.glossary_lang : null;
       finished = true;
     } else if (eventName === 'error' && payload.error) {
       streamError = payload.error;
@@ -150,6 +155,7 @@ export async function readTranslationStream(
       glossaryFailed = payload.glossary_failed === true;
       glossary = toGlossary(payload.glossary);
       glossarySource = toGlossarySource(payload.glossary_source);
+      glossaryLang = typeof payload.glossary_lang === 'string' ? payload.glossary_lang : null;
       finished = true;
     }
     if (finished) break;
@@ -163,5 +169,6 @@ export async function readTranslationStream(
     glossaryFailed,
     glossary,
     glossarySource,
+    glossaryLang,
   };
 }

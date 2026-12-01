@@ -6,7 +6,7 @@ import { getSpotifyTrack, searchSpotifyTrack } from '@/lib/spotify';
 import { signCandidate, type CandidateTokenPayload } from '@/lib/candidate-token';
 import { applySyncWrite } from '@/lib/sync-write';
 import { hasDerivedLyricsCaches, hasLyricsContentChanged, normalizeSyncContent } from '@/lib/lyrics-content';
-import { GLOSSARY_LANG, manualGlossaryEntries, serializeLyricsGlossary } from '@/lib/lyrics-glossary';
+import { manualStoredGlossaries, serializeStoredGlossaries } from '@/lib/lyrics-glossary';
 import { diffLyrics, type LyricsDiff } from '@/lib/lyrics-diff';
 import { clearSongTranslations } from '@/lib/song-translations';
 
@@ -22,8 +22,7 @@ import { clearSongTranslations } from '@/lib/song-translations';
 
 /** The glossary value to keep across a content-changing lyrics write. */
 function keepManualGlossary(stored: string | null | undefined): string | null {
-  const manual = manualGlossaryEntries(stored ?? null);
-  return serializeLyricsGlossary(manual.length > 0 ? manual : null, stored ?? null, GLOSSARY_LANG);
+  return serializeStoredGlossaries(manualStoredGlossaries(stored ?? null));
 }
 
 /**

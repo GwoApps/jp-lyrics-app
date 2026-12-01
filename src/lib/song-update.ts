@@ -1,6 +1,6 @@
 import { or, sql } from 'drizzle-orm';
 import type { CoverPaletteJson } from '@/lib/types';
-import { GLOSSARY_LANG, manualGlossaryEntries, serializeLyricsGlossary, type GlossaryEntry } from '@/lib/lyrics-glossary';
+import { GLOSSARY_LANG, glossaryLangOf, manualStoredGlossaries, serializeLyricsGlossary, serializeStoredGlossaries, type GlossaryEntry } from '@/lib/lyrics-glossary';
 import { resolveLrcTextUpdate } from '@/lib/lrc';
 import { normalizeLyricsEol } from '@/lib/lyrics-content';
 import { nowUtcSql } from './db-time-sql.ts';
@@ -27,6 +27,8 @@ export function buildSongUpdateSet(
     clear_translation?: boolean;
     clear_reasoning?: boolean;
     clear_glossary?: boolean;
+    /** Target language the glossary edit applies to (issue #605). */
+    glossary_lang?: string;
     /**
      * Hand-edited terminology table (issue #341). Validated by the route;
      * `null` clears it. When present it wins over the lyrics-change
@@ -36,6 +38,7 @@ export function buildSongUpdateSet(
   },
 ): Record<string, unknown> {
   const { title, artist, cover_palette, reading_scheme, reading_scheme_confirmed, clear_furigana, clear_translation, clear_reasoning, clear_glossary, lyrics_glossary } = body;
+  const glossaryTarget = glossaryLangOf(body.glossary_lang) ?? GLOSSARY_LANG;
   const set: Record<string, unknown> = {};
 
   // This is the ONE place that decides what lands in the lyrics columns, so the
@@ -123,10 +126,10 @@ export function buildSongUpdateSet(
   if (clear_glossary === true) {
     set.lyricsGlossary = null;
   } else if (effectiveNewRaw !== undefined) {
-    const manual = manualGlossaryEntries(existing.lyrics_glossary ?? null);
-    // Replace only the effective language's table: other languages (if any)
-    // survive in the keyed column instead of being flattened away.
-    const kept = serializeLyricsGlossary(manual.length > 0 ? manual : null, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
+    // Every language's auto entries were derived from the old lyrics; keep
+    // each language's hand-pinned terms (issue #605) and never flatten the
+    // other languages into the edited one.
+    const kept = serializeStoredGlossaries(manualStoredGlossaries(existing.lyrics_glossary ?? null));
     set.lyricsGlossary = sql`CASE WHEN ${effectiveNewRaw} != lyrics_raw THEN ${kept} ELSE lyrics_glossary END`;
   }
 
@@ -134,9 +137,7 @@ export function buildSongUpdateSet(
   // submitted these terms, so they must survive even a lyrics change in the
   // same request (issue #341).
   if (lyrics_glossary !== undefined) {
-    set.lyricsGlossary = lyrics_glossary === null
-      ? null
-      : serializeLyricsGlossary(lyrics_glossary, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
+    set.lyricsGlossary = serializeLyricsGlossary(lyrics_glossary, existing.lyrics_glossary ?? null, glossaryTarget);
   }
 
   // reading_scheme_confirmed auto-reset: when lyrics content changes and the

@@ -5,9 +5,12 @@ import { BookMarked, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useI18n } from '@/lib/i18n';
 import {
+  GLOSSARY_LANG,
   GLOSSARY_MAX_ENTRIES,
   GLOSSARY_MAX_LENGTH,
+  glossaryLangOf,
   parseLyricsGlossary,
+  serializeLyricsGlossary,
   type GlossaryEntry,
 } from '@/lib/lyrics-glossary';
 
@@ -19,6 +22,10 @@ interface GlossaryPanelProps {
   editable: boolean;
   /** Called with the term list after a successful save. */
   onSaved: (entries: GlossaryEntry[]) => void;
+  /** Target language this panel edits (defaults to `zh-CN`, issue #605). */
+  lang?: string | null;
+  /** Called with the raw column after a save/re-extraction so the host keeps all languages. */
+  onRawSaved?: (raw: string | null) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
@@ -36,9 +43,10 @@ interface GlossaryPanelProps {
  * is a fact about the song, "extraction failed" means the last translation ran
  * WITHOUT any terminology constraint.
  */
-export default function GlossaryPanel({ songId, value, editable, onSaved, onNotify }: GlossaryPanelProps) {
+export default function GlossaryPanel({ songId, value, editable, onSaved, onNotify, lang, onRawSaved }: GlossaryPanelProps) {
   const { t } = useI18n();
-  const parsed = parseLyricsGlossary(value);
+  const glossaryLang = glossaryLangOf(lang) ?? GLOSSARY_LANG;
+  const parsed = parseLyricsGlossary(value, glossaryLang);
   const [draft, setDraft] = useState<{ original: string; translation: string }>({ original: '', translation: '' });
   const [saving, setSaving] = useState(false);
   const [extracting, setExtracting] = useState(false);
@@ -54,14 +62,22 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
     setConfirmReExtract(false);
     setExtracting(true);
     try {
-      const res = await fetch(`/api/songs/${songId}/glossary`, { method: 'POST' });
-      const data = await res.json().catch(() => null) as { glossary?: GlossaryEntry[]; failed?: boolean; error?: string } | null;
+      const res = await fetch(`/api/songs/${songId}/glossary`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ glossary_lang: glossaryLang }),
+      });
+      const data = await res.json().catch(() => null) as { glossary?: GlossaryEntry[]; lyrics_glossary?: string | null; failed?: boolean; error?: string } | null;
       if (!res.ok) {
         onNotify('error', t(data?.error === 'translation_not_configured' ? 'song.translationUnavailable' : 'song.glossaryExtractFailed'));
         return;
       }
       const entries = data?.glossary ?? [];
       onSaved(entries);
+      // Prefer the server's whole column (it preserves every language). An
+      // older server that only returns the table is handled locally so a
+      // re-extract never wipes the other languages' tables.
+      onRawSaved?.(data?.lyrics_glossary ?? serializeLyricsGlossary(entries, value, glossaryLang));
       onNotify(data?.failed ? 'error' : 'success', t(data?.failed ? 'song.glossaryExtractFailed' : 'song.glossaryExtracted'));
     } catch {
       onNotify('error', t('song.glossaryExtractFailed'));
@@ -76,7 +92,7 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
       const res = await fetch(`/api/songs/${songId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lyrics_glossary: entries }),
+        body: JSON.stringify({ lyrics_glossary: entries, glossary_lang: glossaryLang }),
       });
       const data = await res.json().catch(() => null) as { error?: string; lyrics_glossary?: string | null } | null;
       if (!res.ok) {
@@ -90,7 +106,9 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
       }
       // The server decides which entries are pinned (`applyManualPins`), so the
       // refreshed column — not the submitted draft — is what gets displayed.
-      onSaved(parseLyricsGlossary(data?.lyrics_glossary ?? JSON.stringify(entries)).entries);
+      const refreshed = data?.lyrics_glossary ?? serializeLyricsGlossary(entries, value, glossaryLang);
+      onSaved(parseLyricsGlossary(refreshed, glossaryLang).entries);
+      onRawSaved?.(refreshed);
       onNotify('success', t('song.glossarySaved'));
       return true;
     } catch {

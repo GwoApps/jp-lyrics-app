@@ -70,9 +70,14 @@ and [DEPLOYMENT.md](DEPLOYMENT.md).
   correct one by hand, or re-run the extraction. "No terms" and "extraction
   failed" are reported differently, so a translation that ran without the
   terminology constraint is never mistaken for a checked one. The table is
-  stored per target language, but extraction/injection is deliberately limited
-  to Simplified Chinese (`zh-CN`): other target languages do not receive the
-  Chinese terminology.
+  stored per target language. Simplified/Traditional Chinese (`zh-CN`,
+  `zh-TW`, `zh-HK`) and English (`en-US`) each have an independent table: the
+  same source term can carry a different translation per language, and a
+  translation only sees its own language's terms. Extraction is enabled for
+  those languages only — an unlisted target language triggers no extraction,
+  no extra billing and no injected terminology. Hand-pinned terms survive a
+  lyrics edit in every language; legacy simplified-Chinese tables are read as
+  `zh-CN` and upgraded on the next write.
 - **Pluggable providers** — OpenAI-compatible APIs, Anthropic Messages API,
   and Cloudflare Workers AI (`TRANSLATION_PROVIDER`). Admin-stored non-empty
   translation settings override environment defaults; blank values fall back.

@@ -7,7 +7,7 @@ import {
   TranslationError,
   type TranslationConfig,
 } from './translation/index.ts';
-import { DEFAULT_SYSTEM_PROMPT, renderSystemPrompt, SYSTEM_PROMPT } from './translation/prompts.ts';
+import { DEFAULT_SYSTEM_PROMPT, renderGlossaryPrompt, renderSystemPrompt, SYSTEM_PROMPT } from './translation/prompts.ts';
 
 interface CapturedCall {
   input: string | URL | Request;
@@ -755,4 +755,32 @@ test('workers-ai model discovery returns the curated static catalog', async () =
     assert.ok(id.startsWith('@cf/'), `unexpected non-binding id: ${id}`);
   }
   assert.ok(!models!.some((id) => id.includes('lora') || id.includes('whisper') || id.includes('flux')), 'no LoRA/ASR/image models leaked in');
+});
+
+
+test('glossary extraction prompt names the target language so terms stay in it', () => {
+  assert.match(renderGlossaryPrompt('zh-CN'), /into zh-CN/);
+  assert.match(renderGlossaryPrompt('zh-TW'), /into zh-TW/);
+  assert.match(renderGlossaryPrompt('en-US'), /into en-US/);
+  assert.match(renderGlossaryPrompt('zh-TW'), /简体中文 vs 繁體中文 vs English/);
+});
+
+test('glossary extraction sends the render prompt with the request target language', async () => {
+  const { extractLyricsGlossary } = await import('./translation/index.ts');
+  const captured: { current?: CapturedCall } = {};
+  await extractLyricsGlossary(
+    '花火', 'AAA', ['花火'],
+    { ...CFG, targetLang: 'zh-TW' },
+    {
+      fetchImpl: captureFetch(mockFetch(200, {
+        choices: [{ message: { content: '[{"original":"花火","translation":"煙火"}]' } }],
+      }), captured),
+    },
+  );
+  assert.ok(captured.current);
+  assert.deepEqual(openAIBody(captured.current).messages[0], {
+    role: 'system',
+    content: renderGlossaryPrompt('zh-TW'),
+  });
+  assert.match(renderGlossaryPrompt('zh-TW'), /繁體中文/);
 });

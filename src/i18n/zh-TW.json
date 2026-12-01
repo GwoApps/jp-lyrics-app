@@ -485,7 +485,7 @@
     "clearGlossary": "清除術語表",
     "glossaryCleared": "術語表已清除",
     "glossaryTitle": "術語表",
-    "glossaryHint": "術語表僅用於翻譯到簡體中文，不會注入其它目標語言的翻譯。這些條目會以「必須使用以下譯法」的形式進入此後每一次中文翻譯。模型把某個專有名詞譯錯時，可以刪掉或改掉對應條目。",
+    "glossaryHint": "術語表依目標語言分別保存，僅用於翻譯到同一語言（簡體／繁體中文、英文）。",
     "glossaryCount": "{count} 條",
     "glossaryEmpty": "無術語",
     "glossaryNotExtracted": "尚未擷取",

@@ -11,7 +11,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
-import { applyManualPins, validateGlossaryInput } from './lyrics-glossary.ts';
+import { applyManualPins, glossaryLangOf, validateGlossaryInput } from './lyrics-glossary.ts';
 
 const ROUTE = 'src/app/api/songs/[id]/route.ts';
 const EXISTING_ROW = {
@@ -100,7 +100,7 @@ function loadPut() {
       if (name === '@/lib/song-visibility') return { isSongVisibleToUser: () => true };
       if (name === '@/lib/lrc') return { findLrcConflicts: () => [], resolveTimelineSave: () => ({ ok: true }) };
       if (name === '@/lib/song-update') return { buildSongUpdateSet: (existing: unknown, body: Record<string, unknown>) => ({ __body: body, existing }) };
-      if (name === '@/lib/lyrics-glossary') return { validateGlossaryInput, applyManualPins };
+      if (name === '@/lib/lyrics-glossary') return { validateGlossaryInput, applyManualPins, glossaryLangOf };
       if (name === '@/lib/song-cover-cleanup') return { cleanupSongCover: async () => {} };
       if (name === '@/lib/song-translations') return { clearSongTranslations: async () => {}, listSongTranslationLangs: async () => [], readSongTranslation: async () => null };
       throw new Error(`Unexpected dependency ${name}`);
@@ -150,4 +150,28 @@ test('explicit null clears the table', async () => {
   assert.equal(res.status, 200);
   const set = route.writes[0] as { __body?: { lyrics_glossary?: unknown } };
   assert.equal(set.__body?.lyrics_glossary, null);
+});
+
+
+test('a glossary edit targets the submitted language without touching siblings', async () => {
+  const route = loadPut();
+  const res = await route.put({
+    lyrics_glossary: [{ original: '花火', translation: '煙火' }],
+    glossary_lang: 'zh-TW',
+  });
+  assert.equal(res.status, 200);
+  const set = route.writes[0] as { __body?: { glossary_lang?: string; lyrics_glossary?: unknown } };
+  assert.equal(set.__body?.glossary_lang, 'zh-TW');
+  assert.deepEqual(set.__body?.lyrics_glossary, [{ original: '花火', translation: '煙火', manual: true }]);
+});
+
+test('an unsupported glossary language is rejected with no write', async () => {
+  const route = loadPut();
+  const res = await route.put({
+    lyrics_glossary: [{ original: '花火', translation: '煙火' }],
+    glossary_lang: 'ja',
+  });
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'glossary_language_unsupported' });
+  assert.equal(route.writes.length, 0);
 });
