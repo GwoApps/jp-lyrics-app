@@ -34,19 +34,27 @@ export function searchTerms(query: string): string[] {
   return normalizeSearchText(query).split(' ').filter(Boolean);
 }
 
+/** One displayable line indexed for search, paired with its comparison form. */
+export interface LyricSearchLine {
+  /** Original spelling (case, kana script, punctuation) for the card snippet. */
+  text: string;
+  /** Folded form of `text` used only for matching the query. */
+  folded: string;
+}
+
 /**
- * Readable lyric text appended to the search haystack (ISSUE #475).
+ * Readable lyric lines derived from the searchable caches (ISSUES #475/#610).
  *
- * The list endpoints deliberately don't publish lyric bodies, so they send a
- * small derived string instead: translations (already stored as plain text)
- * plus the furigana readings romanized by the existing shared helper. On the
- * client only this derived string is normalized, never a cached raw body.
+ * The list endpoints deliberately don't publish lyric bodies, so they send small
+ * derived lines instead: translations (stored as plain text) plus the furigana
+ * readings romanized by the shared helper. Only string translations are used;
+ * a damaged slot stays empty and can never shift the other lines. Stored text
+ * is searchable regardless of the reader's locale.
  *
- * Only string translations are used; a damaged/malformed slot stays empty and
- * can never shift the other lines. The stored translation (whatever its
- * language) is searchable regardless of the reader's locale.
+ * Each line keeps its original spelling for display; a separate folded copy is
+ * what the search compares against. The two arrays are index-aligned.
  */
-export function buildLyricSearchText({
+export function buildLyricSearchLines({
   lyrics_furigana,
   lyrics_translation,
   all_translations,
@@ -55,7 +63,7 @@ export function buildLyricSearchText({
   lyrics_translation?: string | null;
   /** Other stored language caches; each `lines` value is a JSON string array. */
   all_translations?: string | ReadonlyArray<string | null | undefined> | null;
-}): string {
+}): LyricSearchLine[] {
   let extraCaches: unknown = all_translations;
   if (typeof extraCaches === 'string') {
     try { extraCaches = JSON.parse(extraCaches); } catch { extraCaches = []; }
@@ -86,7 +94,24 @@ export function buildLyricSearchText({
     const resolved = reading || text;
     return resolved ? [romanizeLyricsReading(resolved)] : [];
   }));
-  return normalizeSearchText([...translations, ...readings].filter(Boolean).join(' '));
+  return [...translations, ...readings]
+    .filter((line) => typeof line === 'string' && normalizeSearchText(line) !== '')
+    .map((line) => ({ text: line, folded: normalizeSearchText(line) }));
+}
+
+/**
+ * Readable lyric text appended to the search haystack (ISSUE #475).
+ *
+ * Kept as the normalized join of `buildLyricSearchLines` so the indexed form
+ * (and every existing caller/test) stays exactly the same; ISSUE #610 adds the
+ * per-line original spelling for display without changing this contract.
+ */
+export function buildLyricSearchText(input: {
+  lyrics_furigana?: string | null;
+  lyrics_translation?: string | null;
+  all_translations?: string | ReadonlyArray<string | null | undefined> | null;
+}): string {
+  return buildLyricSearchLines(input).map((line) => line.folded).join(' ');
 }
 
 /**

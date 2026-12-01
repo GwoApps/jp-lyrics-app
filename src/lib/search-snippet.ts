@@ -1,23 +1,20 @@
 /**
- * Match excerpt for song cards (ISSUE #547).
+ * Match excerpt for song cards (ISSUES #547/#610).
  *
- * The list API publishes `search_text`: translations and romanized readings,
- * normalized and joined into one space-separated string. Line boundaries are
- * lost, but each source line becomes one token, so the card can pick the token
- * that matched the query and show it as context instead of leaving the user
- * wondering why the song appeared.
+ * The list API publishes `search_lines`: original translations and romanized
+ * readings paired with their folded comparison form, so the card can pick the
+ * line that matched and highlight inside the ORIGINAL spelling — case, kana
+ * script and punctuation survive, and neighbouring lines never merge. Titles
+ * don't contribute a lyric line, so a title-only hit shows no snippet.
  *
- * The `search_text` a song carries is already normalized by
- * `buildLyricSearchText`, so the excerpt shows exactly those indexed tokens
- * (Chinese/English translations survive; kana is folded to hiragana and latin
- * to lowercase). Comparison applies the same fold again so a romaji query
- * still finds its token. No HTML is produced here — callers render `keyword`
- * as a <mark>.
+ * Comparison already happened on the server through the same fold; this module
+ * only maps the matched index from the folded form back onto the original line.
+ * No HTML is produced here — callers render `keyword` as a <mark>.
  */
 
-import { normalizeSearchText } from './search-normalize.ts';
+import type { LyricSearchLine } from './search-normalize.ts';
 
-/** Maximum characters of the matched token kept on the card. */
+/** Maximum characters of the matched line kept on the card. */
 const SNIPPET_MAX_CHARS = 40;
 /** Per-side context budget around the keyword when a line must be trimmed. */
 const CONTEXT_CHARS = 16;
@@ -36,22 +33,55 @@ const LEADING_ELLIPSIS = '…';
 const TRAILING_ELLIPSIS = '…';
 
 /**
- * Pick the first `search_text` token containing any query term and build a
- * short excerpt around that term. Returns `null` when there is no lyric match
- * (e.g. the song matched only by title/artist/album) or nothing to highlight.
+ * Pick the first indexed line whose folded form contains any query term and
+ * build a short excerpt around that term. Returns `null` when there is no lyric
+ * match (e.g. the song matched only by title/artist/album) or nothing to
+ * highlight. `terms` are already normalized by `searchTerms`.
  */
-export function buildSearchSnippet(searchText: string | null | undefined, terms: readonly string[]): SearchSnippet | null {
-  if (!searchText || terms.length === 0) return null;
-  const lines = searchText.split(' ').filter(Boolean);
-  for (const line of lines) {
-    const foldedLine = normalizeSearchText(line);
+export function buildSearchSnippet(lines: ReadonlyArray<LyricSearchLine> | null | undefined, terms: readonly string[]): SearchSnippet | null {
+  if (!lines || terms.length === 0) return null;
+  for (const { text, folded } of lines) {
     for (const term of terms) {
-      const at = foldedLine.indexOf(term);
+      const at = folded.indexOf(term);
       if (at < 0) continue;
-      return sliceAroundMatch(line, at, term.length);
+      const keywordLength = mapOriginalLength(folded, text, at, term.length);
+      return sliceAroundMatch(text, at, keywordLength);
     }
   }
   return null;
+}
+
+/**
+ * `folded` is `text` after NFKC (width changes), kana folding and lowercasing —
+ * all per-code-unit length-preserving. The only shrink is `\s+` → ' ' in
+ * `normalizeSearchText`, so expand a match that lands inside a collapsed
+ * whitespace run back onto every original whitespace code unit it covers.
+ */
+function mapOriginalLength(folded: string, original: string, at: number, foldedLength: number): number {
+  const collapsedStart = countOriginalChars(folded, original, at);
+  const collapsedEnd = countOriginalChars(folded, original, at + foldedLength);
+  return collapsedEnd - collapsedStart;
+}
+
+/** How many original code units produce the first `foldedUnits` folded units. */
+function countOriginalChars(folded: string, original: string, foldedUnits: number): number {
+  if (foldedUnits <= 0) return 0;
+  let foldedCount = 0;
+  let originalUnits = 0;
+  let inWhitespace = false;
+  while (originalUnits < original.length && foldedCount < foldedUnits) {
+    const char = original[originalUnits];
+    const isWhitespace = /\s/.test(char);
+    if (!isWhitespace) {
+      foldedCount += 1;
+      inWhitespace = false;
+    } else if (!inWhitespace) {
+      foldedCount += 1;
+      inWhitespace = true;
+    }
+    originalUnits += 1;
+  }
+  return originalUnits;
 }
 
 /**

@@ -7,7 +7,7 @@ import { getSpotifyTrack } from '@/lib/spotify';
 import { parseJsonBody } from '@/lib/admin';
 import { normalizeLyricsEol } from '@/lib/lyrics-content';
 import { emptyLyricsReason, hasLyricsContent } from '@/lib/empty-lyrics';
-import { buildLyricSearchText } from '@/lib/search-normalize';
+import { buildLyricSearchLines, buildLyricSearchText } from '@/lib/search-normalize';
 import { ensureSongTranslations } from '@/lib/song-translations';
 import { songVisibilityWhere, SONGS_S_COLUMNS } from '@/lib/song-visibility';
 import { withOfflineIdentity } from '@/lib/offline-identity';
@@ -91,6 +91,7 @@ export async function GET(request: NextRequest) {
         ...song,
         can_edit: song.can_edit === 1,
         search_text: buildLyricSearchText({ lyrics_furigana, lyrics_translation, all_translations }),
+        search_lines: buildLyricSearchLines({ lyrics_furigana, lyrics_translation, all_translations }),
         ...(hasLyricsContent(lyrics_raw) ? {} : { empty_lyrics_reason: emptyLyricsReason(song) }),
       };
     });

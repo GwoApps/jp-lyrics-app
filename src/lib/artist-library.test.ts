@@ -223,6 +223,10 @@ test('ISSUE #475: artist detail songs carry derived romanized/translated search 
   assert.ok(song);
   assert.match(song.search_text ?? '', /rakuka/);
   assert.match(song.search_text ?? '', /falling blossoms/);
+  assert.deepEqual(song.search_lines, [
+    { text: 'Falling blossoms', folded: 'falling blossoms' },
+    { text: 'rakuka', folded: 'rakuka' },
+  ]);
   for (const column of ['lyrics_raw', 'lyrics_synced', 'lyrics_furigana', 'lyrics_translation']) {
     assert.equal(Object.hasOwn(song, column), false, `${column} must not leak`);
   }

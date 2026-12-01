@@ -128,6 +128,10 @@ test('ISSUE #475: GET /api/songs exposes a derived lyric search text, never raw 
   assert.equal(body.length, 1);
   assert.match(body[0].search_text as string, /rakuka/);
   assert.match(body[0].search_text as string, /falling blossoms/);
+  assert.deepEqual(body[0].search_lines, [
+    { text: 'Falling blossoms', folded: 'falling blossoms' },
+    { text: 'rakuka', folded: 'rakuka' },
+  ]);
   for (const column of ['lyrics_raw', 'lyrics_synced', 'lyrics_furigana', 'lyrics_translation']) {
     assert.equal(Object.hasOwn(body[0], column), false, `${column} must not leak`);
   }

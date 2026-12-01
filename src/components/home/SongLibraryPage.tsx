@@ -646,7 +646,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const renderSongCard = (song: SongItem, variant: 'list' | 'grid', hideCover = false) => {
     const isPlaying = nowPlaying?.is_playing && isSongPlaying(song, nowPlaying.track, currentUser?.email);
-    const searchSnippet = buildSearchSnippet(song.search_text, searchTermList);
+    const searchSnippet = buildSearchSnippet(song.search_lines, searchTermList);
     return (
       <SongItemCard
         key={song.id}

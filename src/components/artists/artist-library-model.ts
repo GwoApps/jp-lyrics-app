@@ -15,6 +15,8 @@ export type ArtistLibrarySong = SongItem & {
   favorited?: boolean | null;
   /** ISSUE #475: derived romanized/translated lyric text for search only. */
   search_text?: string | null;
+  /** ISSUE #610: original lyric lines for display snippets. */
+  search_lines?: Array<{ text: string; folded: string }> | null;
 };
 export type QualityFilter = 'all' | 'available' | 'missing' | 'unknown';
 export type LibraryView = {
