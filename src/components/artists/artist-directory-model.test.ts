@@ -116,3 +116,14 @@ test('keeps visible Latin text literal when the same credit also contains Japane
   assert.deepEqual(match('aaroō'), { sort: 'songCount', count: 0, artists: [] });
   assert.deepEqual(match('aaroo miku'), { sort: 'songCount', count: 1, artists: [names[0]] });
 });
+
+test('finds a verified kana reading of a Latin credit under either script without moving it out of the Latin rows', () => {
+  const artists = [artist('HACHI', 6), artist('Hatsune Miku', 4), artist('八', 1)];
+  const hachi = { sort: 'name', count: 1, groups: [{ label: 'H', artists: [artists[0]] }] };
+  const search = (query: string) => buildArtistDirectory(artists, query, 'name');
+  for (const query of ['hachi', 'ﾊﾁ', 'ハチ', 'HACHI']) assert.deepEqual(search(query), hachi, query);
+  assert.equal(search('ハチ').groups[0].artists[0].name, 'HACHI');
+  // The reading is a search alias only: it never relabels the row or invents matches.
+  assert.deepEqual(groupsFor(['HACHI']), [['H', ['HACHI']]]);
+  assert.deepEqual(search('absent'), { sort: 'name', count: 0, groups: [] });
+});

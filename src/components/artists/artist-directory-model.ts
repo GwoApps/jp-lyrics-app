@@ -22,6 +22,7 @@ const knownReadings = new Map([
   ['初星学園', 'はつぼしがくえん'], // https://gakuen-label.idolmaster-official.jp/news/duetsongcollection
   ['氷渡香名江', 'ひわたりかなえ'], // https://www.vip-times.co.jp/advanceinfo/tomorrow-x-together%e3%80%817%e4%bd%8d%e3%81%ab%e5%88%9d%e7%99%bb%e5%a0%b4/
   ['現実みろ', 'りあるみろ'], // https://shiritaikun.jp/9571/
+  ['HACHI', 'はち'], // https://hachi-official.jp/about/ (HACHI（ハチ）)
 ]);
 
 const kanaRows = [
@@ -43,9 +44,11 @@ function indexLabel(sortKey: string): string {
 
 function artistReading(bareName: string): string | undefined {
   // Latin and kana initials already tell us where to index. Use a verified
-  // reading only for Han initials. Accept spaced credits and decorative wrappers
-  // without normalizing the artist's identity, link, or visible spelling.
-  if (!/^\p{Script=Han}/u.test(bareName)) return undefined;
+  // reading only for Han initials, or as a search alias for a Latin credit that
+  // the official source also publishes in kana (HACHI（ハチ）, #608). Accept
+  // spaced credits and decorative wrappers without normalizing the artist's
+  // identity, link, or visible spelling.
+  if (!/^[\p{Script=Han}\p{Script=Latin}]/u.test(bareName)) return undefined;
   // Strip marks attached to decorations (e.g. ❤️), not marks attached to letters.
   return knownReadings.get(bareName.replace(/(?:[^\p{L}\p{M}\p{N}]\p{M}*)+$/u, '').replace(/\s+/g, ''));
 }
@@ -99,7 +102,10 @@ export function buildArtistDirectory(artists: readonly LibraryArtist[], query: s
     const bareName = displayKey.replace(/^[^\p{L}\p{N}]+/u, '');
     const reading = artistReading(bareName);
     if (!matchesArtistSearch(displayKey, reading, terms)) return [];
-    const rawKey = reading ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
+    // A verified reading only orders Han credits; a Latin credit keeps its own
+    // initial so its kana alias never moves it into the kana rows.
+    const readingKey = reading && /^\p{Script=Han}/u.test(bareName) ? reading : undefined;
+    const rawKey = readingKey ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
     // Decompose before folding so ヷ becomes voiced わ, not the search approximation ゔ.
     const sortKey = foldKatakanaToHiragana(rawKey.normalize('NFD')).normalize('NFC');
     const label = indexLabel(sortKey);
