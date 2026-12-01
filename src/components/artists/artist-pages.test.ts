@@ -25,8 +25,9 @@ function t(key: string, values?: Record<string, string | number>) {
 }
 
 /** Render real TSX and shared links; only navigation and the HTTP hook are replaced. */
-function renderPage(file: string, resource: object, props: object = {}) {
+function renderPage(file: string, resource: object, props: object = {}, search = '') {
   const cache = new Map<string, Record<string, unknown>>();
+  const routeSearchParams = new URLSearchParams(search);
   function load(path: string): Record<string, unknown> {
     if (cache.has(path)) return cache.get(path)!;
     const compiled = ts.transpileModule(readFileSync(path, 'utf8'), {
@@ -41,8 +42,13 @@ function renderPage(file: string, resource: object, props: object = {}) {
     };
     runInNewContext(compiled, {
       exports,
+      URLSearchParams,
       require: (specifier: string) => {
         if (specifier === 'next/link') return { __esModule: true, default: Link };
+        if (specifier === 'next/navigation') return {
+          useRouter: () => ({ replace: () => {} }),
+          useSearchParams: () => routeSearchParams,
+        };
         if (specifier === '@/components/navigation/ViewTransitions') return { Link, useTransitionRouter: () => ({ replace: () => {} }) };
         if (specifier === '@/lib/i18n') return { useI18n: () => ({ t, locale: 'en' }) };
         if (specifier === '@/lib/auth-session') return { useAuthSession: () => ({ session: { user: null } }), refreshAuthSession: () => Promise.resolve() };
@@ -130,6 +136,20 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   assert.match(html, /artist-avatar/);
   assert.doesNotMatch(html, /aria-pressed|List view|Grid view|<img/);
   assertNoNestedAnchors(html);
+});
+
+test('the artist directory seeds its query and sort from the URL', () => {
+  const resource = { status: 'ready', data: { artists: [
+    { name: 'Aimer', songCount: 40, albumCount: 4 },
+    { name: 'Hikaru Utada', songCount: 10, albumCount: 2 },
+  ] } };
+  const queried = renderPage('ArtistsPage.tsx', resource, {}, 'q=aimer');
+  assert.match(queried, /value="aimer"/);
+  assert.match(queried, /class="artist-card-name">Aimer</);
+  assert.doesNotMatch(queried, /class="artist-card-name">Hikaru Utada</);
+  const sorted = renderPage('ArtistsPage.tsx', resource, {}, 'sort=songCount');
+  assert.match(sorted, /class="artists-sort-label">By song count</);
+  assert.doesNotMatch(sorted, /<nav\b[^>]*aria-label="Artist name index"/);
 });
 
 test('all local songs and album groups render, including title-equals-song singles', () => {
