@@ -197,6 +197,11 @@ export function useSongData(id: string): UseSongDataReturn {
 
   const [song, setSong] = useState<SongData | null>(null);
   const [loading, setLoading] = useState(true);
+  // The language the first load actually used (null = unprojected), and the
+  // loader exposed to the one-shot language reproject below (issue #551).
+  const mountLangRef = useRef<string | null | undefined>(undefined);
+  const loadSongRef = useRef<((background?: boolean, reconnect?: boolean) => void) | null>(null);
+  const initialLangSyncRef = useRef<string | null>(null);
   // Kept in a ref so refreshSong/fetchSong stay stable (useTranslation calls
   // them from its own callbacks; changing identity would restart effects).
   const targetLangRef = useRef<string | null>(null);
@@ -395,6 +400,9 @@ export function useSongData(id: string): UseSongDataReturn {
   // Fetch the single song on mount. The previous full public-song list fetch
   // was removed — the detail page no longer needs the entire catalogue for a
   // single "now playing" match; callers use `matchSong` on demand instead.
+  // Revalidation shares this loader, so an online/visibility refresh uses the
+  // latest target language without stacking a separate reproject request.
+  // The loader is also published to the first-language reproject effect below.
   useEffect(() => {
     if (!id) return;
     let active: AbortController | undefined;
@@ -442,12 +450,15 @@ export function useSongData(id: string): UseSongDataReturn {
     const onOnline = () => load(true, true);
     const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) revalidate(); };
 
+    mountLangRef.current = targetLangRef.current;
+    loadSongRef.current = load;
     load();
     window.addEventListener('online', onOnline);
     window.addEventListener('focus', revalidate);
     window.addEventListener('pageshow', onPageShow);
     document.addEventListener('visibilitychange', revalidate);
     return () => {
+      if (loadSongRef.current === load) loadSongRef.current = null;
       active?.abort();
       window.clearTimeout(reconnectRetry);
       window.removeEventListener('online', onOnline);
@@ -456,6 +467,19 @@ export function useSongData(id: string): UseSongDataReturn {
       document.removeEventListener('visibilitychange', revalidate);
     };
   }, [id, fetchSong, applySongResult, loadAttempt]);
+
+  // ISSUE #551: on first load `targetLangRef` is null while useTranslation is
+  // awaiting the shared /api/me/settings request, so the mount fetch falls back
+  // to the legacy columns (last writer's language). Re-project once when that
+  // first language resolves, through the same loader (no extra settings GET).
+  // `setTargetLang` already refetches on an explicit switch, so this runs only
+  // once per song id.
+  useEffect(() => {
+    if (!id || !targetLang || initialLangSyncRef.current === id) return;
+    initialLangSyncRef.current = id;
+    if (mountLangRef.current === targetLang) return; // mount fetch already projected
+    loadSongRef.current?.();
+  }, [id, targetLang]);
 
   const handleDelete = useCallback(() => {
     if (!song) return;
