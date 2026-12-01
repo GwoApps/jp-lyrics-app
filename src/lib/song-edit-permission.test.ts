@@ -61,6 +61,7 @@ async function getSongs(
       if (name === '@/lib/lyrics-content') return { normalizeLyricsEol: (value: string) => value };
       if (name === '@/lib/empty-lyrics') return require('./empty-lyrics.ts');
       if (name === '@/lib/search-normalize') return require('./search-normalize.ts');
+      if (name === '@/lib/song-translations') return { ensureSongTranslations: async () => {} };
       return require(name);
     },
   });

@@ -60,7 +60,7 @@ function render(options: { canEdit: boolean; spotifyConnected?: boolean; emptyRe
     deleteLabel: (title: string) => `Delete ${title}`,
     searchSnippet: options.searchSnippet,
     offlineAvailable: options.offlineAvailable,
-    offlineBadgeLabel: 'Available offline',
+    offlineBadgeLabel: 'Cached',
     onPrefetch: () => {},
     onToggleFavorite: () => {},
     onShare: () => {},
@@ -119,8 +119,8 @@ test('offline badge reflects the identity-scoped cache probe, not the list cache
   const cached = render({ canEdit: false, offlineAvailable: true });
   const badges = nodes(cached).filter((node) => String(node.props.className ?? '').includes('rounded-full') && node.props['data-offline-badge'] === '');
   assert.equal(badges.length, 1);
-  assert.equal(badges[0].props['aria-label'], 'Available offline');
-  assert.equal(badges[0].props.title, 'Available offline');
+  assert.equal(badges[0].props['aria-label'], 'Cached');
+  assert.equal(badges[0].props.title, 'Cached');
 
   const uncached = render({ canEdit: false });
   assert.deepEqual(nodes(uncached).filter((node) => node.props['data-offline-badge'] === ''), []);

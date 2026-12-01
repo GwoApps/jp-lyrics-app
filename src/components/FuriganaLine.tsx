@@ -171,11 +171,15 @@ export default function FuriganaLineView({
           <Share2 className="h-3.5 w-3.5" />
           {t('song.share')}
         </ContextMenuItem>
-        <ContextMenuSeparator />
-        <ContextMenuItem onSelect={onCorrectFurigana} disabled={!canCorrectFurigana}>
-          <Languages className="h-3.5 w-3.5" />
-          {t('furigana.title')}
-        </ContextMenuItem>
+        {canCorrectFurigana && (
+          <>
+            <ContextMenuSeparator />
+            <ContextMenuItem onSelect={onCorrectFurigana}>
+              <Languages className="h-3.5 w-3.5" />
+              {t('furigana.title')}
+            </ContextMenuItem>
+          </>
+        )}
       </ContextMenuContent>
     </ContextMenu>
   );

@@ -84,6 +84,11 @@
   "artists": {
     "title": "アーティスト",
     "search": "アーティストを検索",
+    "sort": "アーティストの並べ替え",
+    "sortByName": "アーティスト名順",
+    "sortBySongCount": "曲数順",
+    "index": "アーティスト名の索引",
+    "indexOther": "その他",
     "artistCount": "{count} 組のアーティスト",
     "artistCount_one": "{count} 組のアーティスト",
     "loadError": "アーティストを読み込めませんでした。再試行してください。",
@@ -246,8 +251,7 @@
     "deleteCollectionConfirmBody": "この操作は取り消せません。",
     "disconnectConfirmTitle": "Spotify を切断しますか？",
     "disconnectConfirmBody": "切断するとログアウトされます。再度 Spotify を認証するまで、再生中の曲の同期と取り込みが利用できなくなります。",
-    "playlistImportRetryRateLimited": "{count} 曲を再試行",
-    "songOfflineBadge": "オフラインで読める"
+    "playlistImportRetryRateLimited": "{count} 曲を再試行"
   },
   "song": {
     "notFound": "曲が見つかりません",
@@ -527,7 +531,7 @@
     "syncDiffSummary": "変更: 追加 {added} 行、削除 {removed} 行、変更 {changed} 行",
     "syncDiffExpand": "すべての {count} 件の変更を表示",
     "translationAvailableLangs": "利用可能な翻訳: {langs}",
-    "offlineAvailable": "オフラインで読めます"
+    "cached": "キャッシュ済み"
   },
   "timeline": {
     "title": "LRC タイムライン編集",

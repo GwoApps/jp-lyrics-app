@@ -141,6 +141,9 @@ async function syncIdentity(identity) {
   await clearSongCache();
   await caches.delete(CACHE_NAME);
   await setCurrentIdentity(next);
+  // A tab may already be offline, so its earlier probe can outlive the purge.
+  const pages = await self.clients.matchAll({ type: 'window' });
+  for (const page of pages) page.postMessage({ type: 'OFFLINE_CACHE_CHANGED' });
 }
 
 function precacheAppShell() {
@@ -275,7 +278,12 @@ self.addEventListener('fetch', (event) => {
           } catch (error) {
             if (!identity) throw error;
             const cached = await caches.match(songCacheKey(request, identity));
-            if (cached) return cached;
+            if (cached) {
+              // A 200 from the offline copy is not a successful revalidation.
+              const headers = new Headers(cached.headers);
+              headers.set('X-Offline-Copy', '1');
+              return new Response(cached.body, { status: cached.status, statusText: cached.statusText, headers });
+            }
             throw error;
           }
         })()

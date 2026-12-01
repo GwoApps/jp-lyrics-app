@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 
 import { OFFLINE_IDENTITY_HEADER, SONG_CACHE_NAME } from './offline-identity';
 import { getCachedSongs, type CachedSongListItem } from './song-list-cache';
@@ -109,6 +109,23 @@ const SONG_CACHE_CHANGED_EVENT = 'jplrc:song-cache-changed';
 
 const REQUEST_IDLE_MS = 5000;
 
+function browserIsOffline() {
+  return navigator.onLine === false;
+}
+
+function subscribeNetworkStatus(listener: () => void) {
+  window.addEventListener('online', listener);
+  window.addEventListener('offline', listener);
+  return () => {
+    window.removeEventListener('online', listener);
+    window.removeEventListener('offline', listener);
+  };
+}
+
+export function useIsOffline() {
+  return useSyncExternalStore(subscribeNetworkStatus, browserIsOffline, () => false);
+}
+
 /** Decode the identity header once for multiple readers without extra /api/me requests. */
 let identityPromise: Promise<string | null> | null = null;
 function currentIdentityCached(): Promise<string | null> {
@@ -121,18 +138,14 @@ export function invalidateOfflineReads() {
   identityPromise = null;
 }
 
-/**
- * Song ids with an identity-scoped copy among Cache Storage keys (issue #566).
- * Matching the path + `__offline` value instead of rebuilding one exact URL
- * keeps both query variants (e.g. `translation_lang`) and foreign accounts
- * from producing wrong answers.
- */
-export function offlineSongIdsFromKeys(keys: string[], identity: string): Set<string> {
+/** Identity-scoped song copies; the list needs the initial, unparameterized request. */
+export function offlineSongIdsFromKeys(keys: string[], identity: string, { defaultRequestOnly = false } = {}): Set<string> {
   const ids = new Set<string>();
   for (const key of keys) {
     let url: URL;
     try { url = new URL(key, 'https://offline.invalid'); } catch { continue; }
     if (url.searchParams.get('__offline') !== identity) continue;
+    if (defaultRequestOnly && url.search !== `?__offline=${encodeURIComponent(identity)}`) continue;
     const match = /^\/api\/songs\/([^/]+)$/.exec(url.pathname);
     if (match) ids.add(decodeURIComponent(match[1]));
   }
@@ -141,13 +154,10 @@ export function offlineSongIdsFromKeys(keys: string[], identity: string): Set<st
 
 /**
  * Know whether a song's own payload is cached for offline reading, independently
- * of the list's first-paint cache (issue #566). Reports `null` until hydration
- * or when Cache Storage is unavailable; a false positive is impossible because
- * the key is the same identity-scoped URL the worker writes.
+ * of the list's first-paint cache (issue #566). Missing entries mean unknown.
  */
-export function useSongOfflineStatus(ids: string[]): Record<string, boolean | null> {
-  const sortedIds = ids.slice().sort();
-  const key = JSON.stringify(sortedIds);
+export function useSongOfflineStatus(ids: string[], { defaultRequestOnly = false } = {}): Record<string, boolean | null> {
+  const key = ids.length ? JSON.stringify(ids.slice().sort()) : '';
   const [status, setStatus] = useState<Record<string, boolean | null>>({});
 
   useEffect(() => {
@@ -156,19 +166,29 @@ export function useSongOfflineStatus(ids: string[]): Record<string, boolean | nu
     let timer: number | undefined;
     const probe = (event?: Event) => {
       // An auth change may swap the account, so the memoized identity is stale.
-      if (event?.type === 'jplrc:auth-session-updated') invalidateOfflineReads();
+      if (event?.type === 'jplrc:auth-session-updated' || event?.type === 'online') invalidateOfflineReads();
       const current = ++generation;
       if (timer !== undefined) window.clearTimeout(timer);
       timer = window.setTimeout(() => { generation += 1; }, REQUEST_IDLE_MS);
       void (async () => {
         try {
-          const identity = await currentIdentityCached();
-          if (!identity || current !== generation || typeof caches === 'undefined') return;
+          if (typeof caches === 'undefined') return;
           const cache = await caches.open(SONG_CACHE_NAME);
+          // `/api/me` is network-only. Offline, use the same persisted identity
+          // marker the worker uses to select the song payload it can serve.
+          const identity = browserIsOffline()
+            ? await (await cache.match('/__identity__'))?.text()
+            : await currentIdentityCached();
+          if (current !== generation) return;
+          if (!identity) {
+            setStatus({});
+            return;
+          }
           const requests = await cache.keys();
           const cached = offlineSongIdsFromKeys(
             requests.map((request) => typeof request === 'string' ? request : request.url),
             identity,
+            { defaultRequestOnly },
           );
           const found: Record<string, boolean> = {};
           for (const id of (JSON.parse(key) as string[])) found[id] = cached.has(id);
@@ -176,22 +196,34 @@ export function useSongOfflineStatus(ids: string[]): Record<string, boolean | nu
         } catch {
           // Cache Storage may be blocked or unavailable: keep the unknown state.
         } finally {
-          if (timer !== undefined) window.clearTimeout(timer);
+          if (current === generation && timer !== undefined) window.clearTimeout(timer);
         }
       })();
     };
+    const onWorkerMessage = (event: MessageEvent) => {
+      if (event.data?.type !== 'OFFLINE_CACHE_CHANGED') return;
+      setStatus({});
+      probe();
+    };
+    const serviceWorker = navigator.serviceWorker;
+    serviceWorker?.addEventListener('message', onWorkerMessage);
     probe();
     // A song is first written on its detail page; the list needs to notice
     // when navigating back. Clearing copies must also revoke a stale badge.
     window.addEventListener('jplrc:auth-session-updated', probe);
     window.addEventListener(SONG_CACHE_CHANGED_EVENT, probe);
+    window.addEventListener('offline', probe);
+    window.addEventListener('online', probe);
     return () => {
       generation += 1;
       if (timer !== undefined) window.clearTimeout(timer);
+      serviceWorker?.removeEventListener('message', onWorkerMessage);
       window.removeEventListener('jplrc:auth-session-updated', probe);
       window.removeEventListener(SONG_CACHE_CHANGED_EVENT, probe);
+      window.removeEventListener('offline', probe);
+      window.removeEventListener('online', probe);
     };
-  }, [key]);
+  }, [key, defaultRequestOnly]);
 
   return status;
 }

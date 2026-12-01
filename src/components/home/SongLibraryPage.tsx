@@ -23,7 +23,7 @@ import { useAuthSession } from '@/lib/auth-session';
 import { cacheSongCovers } from '@/lib/song-cover-cache';
 import { buildManualCreateUrl } from '@/lib/song-prefill';
 import { setCachedSongs, useCachedSongs } from '@/lib/song-list-cache';
-import { useSongOfflineStatus } from '@/lib/offline-copies';
+import { useIsOffline, useSongOfflineStatus } from '@/lib/offline-copies';
 import { useStoredPreference } from '@/lib/browser-storage';
 import { requestSongList } from '@/lib/song-list-fetch';
 import { buildAlbumList, type AlbumList } from '@/lib/song-albums';
@@ -597,7 +597,8 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const allAlbumsExpanded = albumGroups.every((group) => !collapsedAlbums.has(group.key));
   const visibleSongIds = filteredSongs.map((song) => song.id).join(',');
   // The first-paint list cache is not proof a song's lyrics are offline (#566).
-  const offlineStatus = useSongOfflineStatus(filteredSongs.map((song) => song.id));
+  const isOffline = useIsOffline();
+  const offlineStatus = useSongOfflineStatus(filteredSongs.map((song) => song.id), { defaultRequestOnly: true });
   const songListRef = useRef<HTMLDivElement>(null);
   const previousSongRectsRef = useRef<Map<string, DOMRect>>(new Map());
 
@@ -663,8 +664,8 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
         emptyLyricsNeverFetchedLabel={t('home.emptyLyricsNeverFetched')}
         emptyLyricsNotFoundLabel={t('home.emptyLyricsNotFound')}
         searchSnippet={searchSnippet}
-        offlineAvailable={offlineStatus[song.id] === true}
-        offlineBadgeLabel={t('home.songOfflineBadge')}
+        offlineAvailable={isOffline && offlineStatus[song.id] === true}
+        offlineBadgeLabel={t('song.cached')}
         shareLabel={t('song.share')}
         openSongLabel={(title) => t('home.openSong', { title })}
         favoriteLabel={(title, fav) => t(fav ? 'home.manageFavoriteCategories' : 'home.addToFavorites', { title })}

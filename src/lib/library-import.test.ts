@@ -90,7 +90,7 @@ test('invalid, unsupported and oversized backups are rejected', () => {
     (e: unknown) => e instanceof LibraryImportError && e.code === 'invalid_backup_json');
   assert.throws(() => planLibraryImport(JSON.stringify({ format: 'other', version: 2 }), opts, []),
     (e: unknown) => e instanceof LibraryImportError && e.code === 'unsupported_backup_format');
-  for (const version of [1, 3]) {
+  for (const version of [1, 4]) {
     assert.throws(() => planLibraryImport(JSON.stringify({ format: 'jp-lyrics-library', version }), opts, []),
       (e: unknown) => e instanceof LibraryImportError && e.code === 'unsupported_backup_version');
   }
@@ -106,4 +106,27 @@ test('malformed favorites and covers are dropped instead of crashing the restore
     { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
   assert.equal(plan.counts.favorites, 1);
   assert.equal(plan.counts.covers, 1);
+});
+
+test('ISSUE #538: v2 backups are still accepted and restore their legacy language', () => {
+  const payload = JSON.parse(backup()) as LibraryExportPayload;
+  payload.version = 2;
+  payload.songs[0]!.translation = ['旧译文'];
+  payload.songs[0]!.translation_lang = 'zh-CN';
+  payload.songs[0]!.translations_by_lang = undefined as never;
+  const plan = planLibraryImport(JSON.stringify(payload),
+    { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
+  assert.equal(plan.counts.songs_new, 1);
+  assert.deepEqual(plan.document.songs[0]!.translations.map((t) => t.lang), ['zh-CN']);
+});
+
+test('ISSUE #538: restore writes every language in a v3 backup', () => {
+  const payload = JSON.parse(backup()) as LibraryExportPayload;
+  payload.songs[0]!.translations_by_lang = {
+    'zh-CN': { lines: ['中文'] },
+    'en-US': { lines: ['English'], reasoning: 'note', updated_at: NOW },
+  };
+  const plan = planLibraryImport(JSON.stringify(payload),
+    { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
+  assert.deepEqual(plan.document.songs[0]!.translations.map((t) => t.lang).sort(), ['en-US', 'zh-CN']);
 });

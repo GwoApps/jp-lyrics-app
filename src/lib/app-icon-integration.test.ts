@@ -70,6 +70,7 @@ function worker(options: {
   const deleted: string[] = [];
   const opened: string[] = [];
   const written: { cache: string; url: string }[] = [];
+  const notifications: { type: string; songCacheSize: number }[] = [];
   const stores = new Map<string, Map<string, Response>>();
   const responseHeaders = options.response?.headers;
   // Snapshot identities on write: in a real worker each `cache.match()` returns
@@ -89,12 +90,18 @@ function worker(options: {
     URL,
     Request: WorkerRequest,
     Response,
+    Headers,
     console,
     self: {
       location: { origin: 'https://lyrics.example' },
       addEventListener: (name: string, handler: (event: WorkerEvent) => void) => { handlers[name] = handler; },
       skipWaiting: () => { skipped = true; },
-      clients: { claim: async () => { claimed = true; } },
+      clients: {
+        claim: async () => { claimed = true; },
+        matchAll: async () => [{ postMessage: (data: { type: string }) => {
+          notifications.push({ type: data.type, songCacheSize: stores.get('jplrc-songs-v1')?.size ?? 0 });
+        } }],
+      },
     },
     caches: {
       open: async (name: string) => {
@@ -148,7 +155,7 @@ function worker(options: {
     },
   });
   return {
-    added, deleted, opened, written,
+    added, deleted, opened, written, notifications,
     get claimed() { return claimed; },
     get skipped() { return skipped; },
     async lifecycle(name: 'install' | 'activate') {
@@ -304,7 +311,9 @@ test('SW caches a song under its identity and serves it offline only for that id
   const alice = worker({ offline: true });
   await alice.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
   alice.seedSong('/api/songs/song-1', 'u-alice', 'my lyrics');
-  assert.equal(await (await alice.fetch('/api/songs/song-1'))?.text(), 'my lyrics');
+  const fallback = await alice.fetch('/api/songs/song-1');
+  assert.equal(await fallback?.text(), 'my lyrics');
+  assert.equal(fallback?.headers.get('X-Offline-Copy'), '1');
 
   const bob = worker({ offline: true });
   await bob.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
@@ -317,6 +326,18 @@ test('SW drops all song snapshots when the account identity changes', async () =
   await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-bob' });
   assert.deepEqual(sw.deleted, ['jplrc-songs-v1', cacheName]);
   assert.ok(sw.written.some((entry) => entry.url === '/__identity__'));
+});
+
+test('SW tells open tabs to recheck badges after purging another account’s copies', async () => {
+  const sw = worker();
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  sw.seedSong('/api/songs/song-1', 'u-alice', 'cached lyrics');
+  sw.notifications.length = 0;
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'u-alice' });
+  assert.deepEqual(sw.notifications, []);
+  await sw.message({ type: 'OFFLINE_IDENTITY', identity: 'anon' });
+  assert.deepEqual(sw.notifications, [{ type: 'OFFLINE_CACHE_CHANGED', songCacheSize: 1 }]);
+  assert.equal(sw.readPage('/api/songs/song-1', 'u-alice', 'jplrc-songs-v1'), undefined);
 });
 
 test('SW scopes page HTML/RSC copies to the synced identity', async () => {

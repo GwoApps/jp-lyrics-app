@@ -381,6 +381,9 @@ export function useTranslation(deps: UseTranslationDeps): UseTranslationReturn {
   useEffect(() => {
     if (
       showTranslation &&
+      // Editor-only: a reader cannot translate, so prompting them would only
+      // offer a button that 403s (the detail toolbar hides the same action).
+      song?.permissions?.can_edit === true &&
       song?.lyrics_raw?.trim() &&
       !hasTranslation &&
       !translating &&
@@ -395,7 +398,7 @@ export function useTranslation(deps: UseTranslationDeps): UseTranslationReturn {
         void handleTranslate();
       });
     }
-  }, [showTranslation, song?.lyrics_raw, hasTranslation, translating, t, showToast, handleTranslate, targetLang, dismissToast]);
+  }, [showTranslation, song?.permissions?.can_edit, song?.lyrics_raw, hasTranslation, translating, t, showToast, handleTranslate, targetLang, dismissToast]);
 
   // ── Auto-open reasoning panel ───────────────────────────
   useEffect(() => {

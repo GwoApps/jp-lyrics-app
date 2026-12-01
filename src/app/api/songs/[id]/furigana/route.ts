@@ -19,7 +19,7 @@ export async function PUT(
   }
 
   const body = await request.json();
-  const { lyrics_furigana, reading_scheme, source_lyrics } = body;
+  const { lyrics_furigana, reading_scheme, source_lyrics, only_if_empty } = body;
 
   if (!Array.isArray(lyrics_furigana)) {
     return NextResponse.json({ error: 'missing_furigana' }, { status: 400 });
@@ -61,6 +61,8 @@ export async function PUT(
     eq(schema.songs.id, id),
     eq(schema.songs.readingScheme, reading_scheme),
     eq(schema.songs.lyricsRaw, source_lyrics),
+    // A delayed background conversion must not overwrite a manual correction.
+    only_if_empty === true ? eq(schema.songs.lyricsFurigana, '[]') : undefined,
   )).returning({ id: schema.songs.id }).get();
 
   if (!updated) {

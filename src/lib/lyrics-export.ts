@@ -12,7 +12,7 @@ import { normalizeFuriganaSegments, resolveFuriganaReading } from './romaji.ts';
 import { parseTranslationCache } from './translation/parse.ts';
 import { LRC_LEADING_TIMESTAMPS_REGEX, extractLrcMetadata, isLrcMetadataLine, stripLrcTimestampsFromLine } from './lrc.ts';
 import { sourceLyricsLang } from './lyrics-reading.ts';
-import { resolveTranslationLang } from './target-lang.ts';
+import { DEFAULT_TRANSLATION_LANG, resolveTranslationLang } from './target-lang.ts';
 
 export type ExportFormat = 'text' | 'lrc' | 'html' | 'csv';
 
@@ -28,6 +28,15 @@ export interface ExportSongData {
   lyrics_translation: string;
   /** BCP-47 tag of the translation text (`songs.lyrics_translation_lang`). */
   lyrics_translation_lang?: string | null;
+  /**
+   * Every other stored language, keyed by BCP-47 tag. Optional so existing
+   * callers keep rendering exactly one language (issue #538).
+   */
+  allTranslations?: {
+    lang: string;
+    lines: string;
+    reasoning?: string | null;
+  }[];
   reading_scheme: ReadingScheme;
 }
 
@@ -87,6 +96,30 @@ export function parseFuriganaLines(value: string): FuriganaLine[] {
  */
 export function parseTranslations(value: string): string[] {
   return parseTranslationCache(value);
+}
+
+/**
+ * All languages to embed in an export. The current-language mirror comes first
+ * (so single-language files are byte-for-byte unchanged); extra languages
+ * follow in DB order. Rows with no non-empty lines are skipped.
+ */
+function collectTranslations(song: ExportSongData): Array<{ lang: string; lines: string[]; reasoning?: string | null }> {
+  const entries: Array<{ lang: string; lines: string[]; reasoning?: string | null }> = [];
+  const current = parseTranslations(song.lyrics_translation);
+  if (current.some((line) => line.trim())) {
+    entries.push({ lang: song.lyrics_translation_lang ?? '', lines: current, reasoning: null });
+  }
+  for (const extra of song.allTranslations ?? []) {
+    if (!extra?.lang || extra.lang === song.lyrics_translation_lang) continue;
+    const lines = parseTranslations(extra.lines);
+    if (lines.some((line) => line.trim())) entries.push({ lang: extra.lang, lines, reasoning: extra.reasoning });
+  }
+  return entries;
+}
+
+/** Stable, human-readable label for a translation language in an exported file. */
+function translationLabel(lang: string): string {
+  return lang ? resolveTranslationLang(lang) : DEFAULT_TRANSLATION_LANG;
 }
 
 /** Render one furigana line to HTML, honouring the reading mode. */
@@ -210,7 +243,7 @@ export function buildReviewCsvExport(
   readingMode: ExportReadingMode,
 ): string {
   const furiganaLines = parseFuriganaLines(song.lyrics_furigana);
-  const translations = parseTranslations(song.lyrics_translation);
+  const translationEntries = includeTranslation ? collectTranslations(song) : [];
   const rawLines = song.lyrics_raw.split('\n');
   const rows: string[][] = [];
 
@@ -235,15 +268,19 @@ export function buildReviewCsvExport(
         readingMode,
       );
     rows.push([
-      String(index + 1),
+      String(index),
       rawLine,
       reading,
-      ...(includeTranslation ? [translations[index]?.trim() ?? ''] : []),
+      ...(includeTranslation
+        ? translationEntries.map((entry) => entry.lines[index]?.trim() ?? '')
+        : []),
     ]);
   });
 
   const header = ['Line', 'Original', readingMode === 'none' ? 'Furigana' : readingMode === 'romaji' ? 'Romaji' : 'Reading',
-    ...(includeTranslation ? ['Translation'] : [])];
+    ...(includeTranslation
+      ? translationEntries.map((entry, i) => (i === 0 ? 'Translation' : `Translation (${translationLabel(entry.lang)})`))
+      : [])];
   return `\ufeff${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
 
@@ -276,7 +313,8 @@ export function buildTextExport(
   readingMode: ExportReadingMode,
 ): string {
   const furiganaLines = parseFuriganaLines(song.lyrics_furigana);
-  const translations = parseTranslations(song.lyrics_translation);
+  const translationEntries = includeTranslation ? collectTranslations(song) : [];
+  const translations = translationEntries[0]?.lines ?? [];
   const lines: string[] = [];
   const rawLines = song.lyrics_raw.split('\n');
 
@@ -315,7 +353,17 @@ export function buildTextExport(
     }
   });
 
-  return lines.join('\n');
+  if (translationEntries.length > 1) {
+    lines.push('', '# Translations by language', '');
+    for (const entry of translationEntries) {
+      lines.push(`## ${translationLabel(entry.lang)}`, '');
+      entry.lines.forEach((line, index) => {
+        if (line.trim() && rawLines[index]?.trim()) lines.push(line.trim());
+      });
+      lines.push('');
+    }
+  }
+  return lines.join('\n').trimEnd();
 }
 
 /**
@@ -332,9 +380,25 @@ export function buildHtmlExport(
   readingMode: ExportReadingMode,
 ): string {
   const furiganaLines = parseFuriganaLines(song.lyrics_furigana);
-  const translations = parseTranslations(song.lyrics_translation);
+  const translationEntries = includeTranslation ? collectTranslations(song) : [];
+  const translations = translationEntries[0]?.lines ?? [];
   const rawLines = song.lyrics_raw.split('\n');
   const translationLanguage = resolveTranslationLang(song.lyrics_translation_lang);
+
+  // Extra languages get their own section so every stored translation stays
+  // visible without changing the primary paired-lyrics layout (issue #538).
+  const extraSections = translationEntries.length > 1
+    ? translationEntries.map((entry) => {
+      const rows = entry.lines.flatMap((line, index) =>
+        line.trim() && rawLines[index]?.trim()
+          ? [`<p class="translation" lang="${resolveTranslationLang(entry.lang)}">${escapeHtml(line.trim())}</p>`]
+          : []);
+      return `<section class="extra-translation" lang="${resolveTranslationLang(entry.lang)}">
+<h2>${escapeHtml(translationLabel(entry.lang))}</h2>
+${rows.join('\n')}
+</section>`;
+    }).join('\n')
+    : '';
 
   const bodyLines = rawLines.map((rawLine, index) => {
     const main = furiganaLines[index]
@@ -366,6 +430,8 @@ export function buildHtmlExport(
      avoid drawing Chinese translations with Japanese glyph shapes. */
   .translation[lang^="zh"] { font-family: 'Noto Sans SC', 'Source Han Sans SC', 'PingFang SC', 'Microsoft YaHei', sans-serif; }
   .translation[lang^="zh-TW"], .translation[lang^="zh-HK"], .translation[lang^="zh-Hant"] { font-family: 'Noto Sans TC', 'Source Han Sans TC', 'PingFang TC', 'Microsoft JhengHei', sans-serif; }
+  .extra-translation { margin-top: 2rem; }
+  .extra-translation h2 { font-size: 1rem; color: #666; margin-bottom: 0.5rem; }
   rt { font-size: 0.5em; color: #888; }
   ruby:has(rt[lang="yue-Latn"]) { ruby-overhang: none; white-space: nowrap; }
   rt[lang="yue-Latn"] { padding-inline: 0.08em; }
@@ -374,7 +440,7 @@ export function buildHtmlExport(
 <body>
 <h1>${escapeHtml(song.title)}</h1>
 ${song.artist ? `<p class="artist">${escapeHtml(song.artist)}</p>` : ''}
-${bodyLines}
+${bodyLines}${extraSections ? `\n${extraSections}` : ''}
 </body>
 </html>`;
 }
@@ -412,7 +478,9 @@ export function buildExport(song: ExportSongData, options: ExportOptions): Expor
     if (song.artist && !existingTags.ar) missingTags.push(`[ar:${song.artist}]`);
     if (missingTags.length > 0) body = `${missingTags.join('\n')}\n${body}`;
     if (includeTranslation) {
-      body = appendLrcTranslations(body, parseTranslations(song.lyrics_translation), song.lyrics_raw);
+      for (const entry of collectTranslations(song)) {
+        body = appendLrcTranslations(body, entry.lines, song.lyrics_raw);
+      }
     }
     return {
       body,

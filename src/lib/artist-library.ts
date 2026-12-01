@@ -56,6 +56,7 @@ export async function getArtistLibrary(db: ArtistDB, viewer: SongViewer | null |
       lyrics_furigana: schema.songs.lyricsFurigana,
       lyrics_translation: schema.songs.lyricsTranslation,
       lyrics_translation_lang: schema.songs.lyricsTranslationLang,
+      all_translations: sql`COALESCE((SELECT json_group_array(t.lines) FROM ${schema.songTranslations} t WHERE t.song_id = songs.id), '[]')`,
     },
     // Match GET /songs/[id]/favorite: existence, not in_unclassified, and email
     // rather than a separate auth ID. The composite PK makes this an indexed
@@ -81,6 +82,7 @@ export async function getArtistLibrary(db: ArtistDB, viewer: SongViewer | null |
       search_text: buildLyricSearchText({
         lyrics_furigana: content.lyrics_furigana,
         lyrics_translation: content.lyrics_translation,
+        all_translations: content.all_translations as string[] | null | undefined,
       }),
       ...(summary.has_lyrics === false ? { empty_lyrics_reason: emptyLyricsReason(song) } : {}),
       favorited: email ? favorite === 1 : null,

@@ -1,10 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB, schema } from '@/lib/db';
-import { eq } from 'drizzle-orm';
+import { and, eq, ne } from 'drizzle-orm';
 import { getAuthUser } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { normalizeReadingScheme } from '@/lib/lyrics-reading';
 import { buildExport, ExportError, type ExportFormat, type ExportReadingMode, type ExportResult } from '@/lib/lyrics-export';
+import { ensureSongTranslations } from '@/lib/song-translations';
 
 export async function GET(
   request: NextRequest,
@@ -20,6 +21,9 @@ export async function GET(
   const reading: ExportReadingMode = readingParam === 'furigana' || readingParam === 'romaji' ? readingParam : 'none';
   const includeTranslation = request.nextUrl.searchParams.get('include_translation') === '1';
 
+  // #538: the per-language table is authoritative; the legacy mirror only
+  // holds the last written language. Read both so no cached language is lost.
+  await ensureSongTranslations(db);
   const song = await db.select({
     title: schema.songs.title,
     artist: schema.songs.artist,
@@ -37,6 +41,17 @@ export async function GET(
     return NextResponse.json({ error: 'song_not_found' }, { status: 404 });
   }
 
+  const allTranslations = (await db.select({
+    lang: schema.songTranslations.lang,
+    lines: schema.songTranslations.lines,
+    reasoning: schema.songTranslations.reasoning,
+  }).from(schema.songTranslations).where(and(
+    eq(schema.songTranslations.songId, id),
+    ne(schema.songTranslations.lang, song.lyrics_translation_lang ?? ''),
+  )).all()).map((row: { lang: string; lines: string; reasoning: string | null }) => ({
+    lang: row.lang, lines: row.lines, reasoning: row.reasoning,
+  }));
+
   const filename = `${song.title}${song.artist ? ` - ${song.artist}` : ''}`;
   let result: ExportResult;
   try {
@@ -49,6 +64,7 @@ export async function GET(
         lyrics_furigana: song.lyrics_furigana,
         lyrics_translation: song.lyrics_translation,
         lyrics_translation_lang: song.lyrics_translation_lang,
+        allTranslations,
         reading_scheme: normalizeReadingScheme(song.reading_scheme),
       },
       { format, includeTranslation, reading },

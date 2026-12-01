@@ -3,11 +3,68 @@
 .artists-heading { display: flex; align-items: baseline; gap: 12px; margin-bottom: 16px; }
 .artists-page h1 { font-size: 20px; line-height: 1.4; font-weight: 700; overflow-wrap: anywhere; }
 .artists-meta { color: var(--muted-foreground); font-size: 12px; font-variant-numeric: tabular-nums; }
-.artists-search { display: flex; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; margin-bottom: 20px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--muted-foreground); }
-.artists-search:focus-within { outline: 2px solid var(--primary); outline-offset: 2px; }
-.artists-search input { min-width: 0; flex: 1; height: 36px; background: transparent; outline: none; font-size: 12px; color: var(--foreground); }
+.artists-toolbar { display: flex; flex-wrap: wrap; align-items: stretch; gap: 8px; margin-bottom: 20px; }
+.artists-search { display: flex; flex: 1 1 10rem; align-items: center; gap: 10px; min-width: 0; padding: 0 12px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--muted-foreground); }
+.artists-search:focus-within, .artists-sort-trigger:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.artists-search input { min-width: 0; flex: 1; min-height: 36px; background: transparent; outline: none; font-size: 0.875rem; color: var(--foreground); }
 .artists-search input::placeholder { color: var(--muted-foreground); }
 .artists-search button { display: inline-flex; align-items: center; justify-content: center; min-width: 28px; min-height: 36px; }
+/* Sort control: menu trigger styled from app tokens around the shared
+   dropdown primitive, so no native select chrome or OS picker appears. */
+.artists-sort-trigger { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; min-height: 38px; padding-inline: 10px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input); color: var(--foreground); font-size: 0.875rem; transition: border-color 160ms ease, color 160ms ease, background-color 160ms ease; }
+.artists-sort-trigger:hover { border-color: color-mix(in srgb, var(--border) 60%, var(--foreground)); }
+.artists-sort-trigger[data-state='open'] { border-color: var(--primary); }
+.artists-sort-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artists-sort-chevron { flex: none; color: var(--muted-foreground); transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1); }
+.artists-sort-trigger[data-state='open'] .artists-sort-chevron { transform: rotate(180deg); }
+.artists-sort-menu { min-width: var(--radix-dropdown-menu-trigger-width); }
+.artists-sort-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 9px; border-radius: 5px; font-size: 0.8125rem; color: var(--muted-foreground); }
+.artists-sort-option.is-active { color: var(--primary); background: var(--accent); }
+.artists-sort-option[data-highlighted] { color: var(--foreground); background: var(--muted); outline: none; }
+@media (pointer: coarse) {
+  .artists-search input, .artists-sort-trigger { min-height: 44px; font-size: 1rem; }
+}
+/* The sort swap replaces the index rail with a flat grid; browsers with view
+   transitions cross-fade it natively, engines without them get the same movement
+   from this keyed mount animation. The switch publishes which path it took, so a
+   native transition never replays these keyframes, and neither is required for
+   the rows to be visible. */
+.artists-directory-swap { min-width: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .artists-page[data-sort-motion='fallback'] .artists-directory-swap { animation: artists-directory-enter 220ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+}
+@keyframes artists-directory-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.artists-indexed { --artists-sticky-offset: 3.5rem; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; column-gap: 8px; }
+.artists-groups { grid-column: 1; grid-row: 1; min-width: 0; }
+.artists-group + .artists-group { margin-top: 20px; }
+.artists-group-heading { scroll-margin-block-start: var(--artists-sticky-offset); margin: 0 0 6px; padding: 4px 6px; border-bottom: 1px solid var(--border); font-size: 0.875rem; font-weight: 600; }
+.artists-group-heading:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.artists-index { --artists-index-row: 1.625rem; --artists-index-width: 1.875rem; --artists-index-disc: 1.375rem; grid-column: 2; grid-row: 1; position: sticky; inset-block-start: var(--artists-sticky-offset); max-block-size: calc(100dvh - var(--artists-sticky-offset) - 12px); overflow-y: auto; overscroll-behavior-y: contain; }
+.artists-index-track { position: relative; }
+/* Keep the moving disc from extending the rail when filtering removes rows. */
+.artists-index-selection-layer { position: absolute; inset: 0; overflow: clip; pointer-events: none; }
+.artists-index [role='toolbar'] { display: flex; flex-direction: column; }
+.artists-index button { position: relative; display: grid; place-items: center; flex: none; min-inline-size: var(--artists-index-width); block-size: var(--artists-index-row); color: var(--foreground); font-size: 0.75rem; font-weight: 600; touch-action: manipulation; }
+.artists-index button span { position: relative; opacity: 0.62; }
+.artists-page .artists-index button:focus-visible { outline-offset: -2px; }
+.artists-index-selection,
+.artists-index button::before { position: absolute; inline-size: var(--artists-index-disc); block-size: var(--artists-index-disc); border-radius: 50%; pointer-events: none; }
+.artists-index-selection { inset-block-start: 0; inset-inline: 0; margin-inline: auto; background: color-mix(in srgb, var(--foreground) 13%, transparent); transform: translateY(calc(var(--artists-index-row) * var(--artists-index-position) + (var(--artists-index-row) - var(--artists-index-disc)) / 2)); }
+.artists-index button:not([aria-current]):active::before { content: ''; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+@media (hover: hover) and (pointer: fine) {
+  .artists-index button:not([aria-current]):hover::before { content: ''; background: color-mix(in srgb, var(--foreground) 8%, transparent); }
+  .artists-index button:hover span { opacity: 0.84; }
+}
+.artists-index button:is([aria-current='location'], :active) span { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) { .artists-index-selection { transition: transform 150ms cubic-bezier(0.23, 1, 0.32, 1); } }
+@media (pointer: coarse) { .artists-index { --artists-index-row: 1.75rem; --artists-index-width: 2.125rem; --artists-index-disc: 1.5rem; } }
+@media (forced-colors: active) {
+  .artists-index-selection { border: 1px solid ButtonText; }
+  .artists-index button span { opacity: 1; }
+}
 .artists-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px 10px; margin: 0; padding: 0; list-style: none; }
 .artist-card { display: flex; height: 100%; min-width: 0; flex-direction: column; align-items: center; padding: 10px 4px; border-radius: 8px; text-align: center; transition: background-color 140ms; }
 .artist-card:hover { background: var(--accent); }

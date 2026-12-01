@@ -81,4 +81,12 @@ export async function createSongsTable(client: ReturnType<typeof createClient>) 
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   )
   `);
+  await client.execute(`CREATE TABLE IF NOT EXISTS song_translations (
+    song_id TEXT NOT NULL REFERENCES songs(id) ON DELETE cascade,
+    lang TEXT NOT NULL,
+    lines TEXT NOT NULL DEFAULT '[]',
+    reasoning TEXT,
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now')),
+    PRIMARY KEY (song_id, lang)
+  )`);
 }

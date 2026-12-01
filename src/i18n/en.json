@@ -84,6 +84,11 @@
   "artists": {
     "title": "Artists",
     "search": "Search artists",
+    "sort": "Sort artists",
+    "sortByName": "By artist name",
+    "sortBySongCount": "By song count",
+    "index": "Artist name index",
+    "indexOther": "Other",
     "artistCount": "{count} artists",
     "artistCount_one": "{count} artist",
     "loadError": "Could not load artists. Please try again.",
@@ -246,8 +251,7 @@
     "deleteCollectionConfirmBody": "This action cannot be undone.",
     "disconnectConfirmTitle": "Disconnect Spotify?",
     "disconnectConfirmBody": "Disconnecting signs you out: playback sync and imports stop working until you authorize Spotify again.",
-    "playlistImportRetryRateLimited": "Retry {count} track(s)",
-    "songOfflineBadge": "Available offline"
+    "playlistImportRetryRateLimited": "Retry {count} track(s)"
   },
   "song": {
     "notFound": "Song not found",
@@ -527,7 +531,7 @@
     "syncDiffSummary": "Changes: +{added} added, -{removed} removed, ~{changed} modified",
     "syncDiffExpand": "Show all {count} changes",
     "translationAvailableLangs": "Available translations: {langs}",
-    "offlineAvailable": "Available offline"
+    "cached": "Cached"
   },
   "timeline": {
     "title": "LRC Timeline Editor",
