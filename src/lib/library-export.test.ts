@@ -55,7 +55,7 @@ test('every song keeps furigana, translation, timeline and glossary', () => {
   assert.deepEqual(song.translation, ['残忍的天使', '']);
   assert.equal(song.synced_lyrics, ROW.lyrics_synced);
   assert.equal(song.translation_lang, 'zh-CN');
-  assert.deepEqual(song.glossary, [{ original: 'テーゼ', translation: '命题', manual: true }]);
+  assert.deepEqual(song.glossary, { 'zh-CN': [{ original: 'テーゼ', translation: '命题', manual: true }] });
   assert.equal(song.metadata.lyrics_source, 'manual');
   assert.equal(song.metadata.spotify_duration_ms, 300000);
 });
@@ -80,7 +80,7 @@ test('every song translation is exported alongside the legacy cache', () => {
   assert.deepEqual(song.translations[0]!.lines, ['hello']);
 });
 
-test('corrupt or empty JSON columns degrade to empty arrays without throwing', () => {
+test('corrupt JSON columns degrade to empty values without throwing', () => {
   const damaged = toLibraryExportSong({
     ...ROW,
     lyrics_furigana: '{not json',
@@ -91,7 +91,7 @@ test('corrupt or empty JSON columns degrade to empty arrays without throwing', (
   });
   assert.deepEqual(damaged.furigana, []);
   assert.deepEqual(damaged.translation, []);
-  assert.deepEqual(damaged.glossary, []);
+  assert.deepEqual(damaged.glossary, {});
   assert.equal(damaged.metadata.lyrics_confidence, 100);
   assert.equal(damaged.metadata.spotify_duration_ms, null);
 });
@@ -129,4 +129,14 @@ test('ISSUE #538: every stored language is exported in the v3 language map', () 
 test('ISSUE #538: a legacy mirror is preserved in the language map', () => {
   const song = buildLibraryExport([ROW], FIXED_NOW).songs[0]!;
   assert.deepEqual(song.translations_by_lang, { 'zh-CN': { lines: ['残忍的天使', ''] } });
+});
+
+test('ISSUE #587: language-keyed glossaries survive export instead of becoming []', () => {
+  const stored = { 'zh-CN': [{ original: '花火', translation: '烟花', manual: true }] };
+  const song = toLibraryExportSong({
+    ...ROW,
+    lyrics_glossary: JSON.stringify(stored),
+  });
+  assert.deepEqual(song.glossary, stored, 'the object shape must never degrade to an empty array');
+  assert.ok(!Array.isArray(song.glossary));
 });

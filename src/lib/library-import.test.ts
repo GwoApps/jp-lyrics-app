@@ -75,7 +75,8 @@ test('preview reports new and changed songs without applying writes', () => {
     title: SONG.title, artist: SONG.artist, lyrics: SONG.lyrics_raw,
     furigana: SONG.lyrics_furigana, reading_scheme: SONG.reading_scheme,
     synced_lyrics: SONG.lyrics_synced, translation: SONG.lyrics_translation,
-    translation_lang: SONG.lyrics_translation_lang, glossary: SONG.lyrics_glossary ?? '[]',
+    translation_lang: SONG.lyrics_translation_lang,
+    glossary: plan.document.songs[0]!.glossary as unknown as string,
     translations: [], cover_url: null, cover_palette: null,
     is_public: 0, public_requested: 0, created_by: SONG.created_by, created_by_name: SONG.created_by_name,
   } as unknown as import('./library-export.ts').LibraryExportSong);
@@ -106,6 +107,23 @@ test('malformed favorites and covers are dropped instead of crashing the restore
     { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
   assert.equal(plan.counts.favorites, 1);
   assert.equal(plan.counts.covers, 1);
+});
+
+test('ISSUE #587: restore keeps language-keyed glossaries and migrates legacy arrays', () => {
+  const objectBackup = JSON.parse(backup()) as LibraryExportPayload;
+  const stored = { 'zh-CN': [{ original: '花火', translation: '烟花', manual: true }] };
+  objectBackup.songs[0]!.glossary = stored as never;
+  const objectPlan = planLibraryImport(JSON.stringify(objectBackup),
+    { mode: 'merge', includeFavorites: false, includeCovers: false }, []);
+  assert.deepEqual(JSON.parse(objectPlan.document.songs[0]!.glossary as unknown as string), stored);
+
+  const legacyBackup = JSON.parse(backup()) as LibraryExportPayload;
+  legacyBackup.songs[0]!.glossary = [{ original: '花火', translation: '烟花' }] as never;
+  const legacyPlan = planLibraryImport(JSON.stringify(legacyBackup),
+    { mode: 'merge', includeFavorites: false, includeCovers: false }, []);
+  assert.deepEqual(JSON.parse(legacyPlan.document.songs[0]!.glossary as unknown as string), {
+    'zh-CN': [{ original: '花火', translation: '烟花' }],
+  });
 });
 
 test('ISSUE #538: v2 backups are still accepted and restore their legacy language', () => {
