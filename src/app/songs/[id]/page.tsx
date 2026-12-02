@@ -799,7 +799,7 @@ export default function SongViewPage() {
     clearRange();
     lyricsRef.current?.focus({ preventScroll: true });
   };
-  const rangeButton = 'song-accent-button inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium disabled:opacity-50';
+  const rangeButton = 'song-accent-button inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50';
 
   // Map request-public API error codes to localized messages. Unknown codes
   // fall back to a localized generic message (never surface raw error strings).

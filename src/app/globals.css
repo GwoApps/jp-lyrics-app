@@ -1434,14 +1434,9 @@ body {
   opacity: 1;
 }
 .lyric-line rt { color: currentColor; opacity: 0.65; }
-.lyrics-scroll {
-  --lyrics-gutter: 1rem;
-  padding: var(--lyrics-gutter);
-}
-@media (min-width: 640px) {
-  .lyrics-scroll { --lyrics-gutter: 1.5rem; }
-}
-.lyrics-scroll[data-range-mode] { padding-bottom: 6.5rem; }
+.lyrics-panel { --lyrics-gutter: 1rem; }
+.lyrics-scroll { padding: var(--lyrics-gutter); }
+.lyrics-scroll[data-range-mode] { padding-block-end: 9.5rem; }
 .lyrics-scroll[data-range-dragging] { -webkit-user-select: none; user-select: none; }
 .lyrics-scroll > [data-lyric-row] {
   position: relative;
@@ -1469,18 +1464,25 @@ body {
   z-index: 20;
   inset-inline: 0.5rem;
   inset-block-end: 0.5rem;
-  width: fit-content;
-  max-width: calc(100% - 1rem);
   display: flex;
   align-items: center;
+  justify-content: space-between;
   flex-wrap: wrap;
-  gap: 0.25rem 0.75rem;
-  padding: 0.375rem 0.5rem;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem;
   border: 1px solid var(--border);
   border-radius: 0.5rem;
   background: var(--background);
 }
 .lyrics-scroll[data-range-dragging] + .lyrics-range-actions { pointer-events: none; }
+@media (min-width: 640px) {
+  .lyrics-panel { --lyrics-gutter: 1.5rem; }
+  .lyrics-scroll[data-range-mode] { padding-block-end: 6.5rem; }
+  .lyrics-range-actions {
+    inset-inline: 0;
+    padding: 0.75rem var(--lyrics-gutter);
+  }
+}
 @media (pointer: coarse) {
   .lyrics-range-actions button { min-height: 2.75rem; min-width: 2.75rem; }
 }

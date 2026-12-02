@@ -57,7 +57,10 @@ export function useLyricRangeSelection(
   const toggle = useCallback((index: number) => {
     if (!enabled || !sourceLines[index]?.trim()) return;
     if (scrollRef.current) cancelSmoothScroll(scrollRef.current);
-    setSelection(previous => ({ scope, rows: toggleLyricRow(previous?.scope === scope ? previous.rows : EMPTY_ROWS, index) }));
+    setSelection(previous => {
+      const rows = toggleLyricRow(previous?.scope === scope ? previous.rows : EMPTY_ROWS, index);
+      return rows.size ? { scope, rows } : null;
+    });
   }, [enabled, scope, scrollRef, sourceLines]);
   const clear = useCallback(() => {
     disposeGesture.current?.();
