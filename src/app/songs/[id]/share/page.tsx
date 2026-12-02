@@ -30,6 +30,7 @@ export default function SharePage() {
   const id = (params?.id as string) || '';
   const lineParam = searchParams?.get('line') ?? null;
   const lineEndParam = searchParams?.get('lineEnd') ?? null;
+  const linesParam = searchParams?.get('lines') ?? null;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [song, setSong] = useState<ShareSong | null>(null);
@@ -137,12 +138,12 @@ export default function SharePage() {
 
   // URL indices refer to source rows; the card's buttons skip blank rows.
   const sourceRowCount = (song?.lyrics_raw || song?.lyrics_synced || '').split('\n').length;
-  const initialRows = resolveShareSelection(lyricLines, lineParam, lineEndParam, sourceRowCount);
+  const initialRows = resolveShareSelection(lyricLines, lineParam, lineEndParam, sourceRowCount, linesParam);
   const sharedLine = initialRows[0] ?? -1;
   const initialRowKey = initialRows.join(',');
   useEffect(() => {
     setSelected(new Set(initialRowKey ? initialRowKey.split(',').map(Number) : []));
-  }, [id, initialRowKey, lineParam, lineEndParam]);
+  }, [id, initialRowKey, lineParam, lineEndParam, linesParam]);
 
   useEffect(() => {
     if (!pageUrl) return;

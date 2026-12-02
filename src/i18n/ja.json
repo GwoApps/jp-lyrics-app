@@ -341,6 +341,7 @@
     "selectLyricRange": "歌詞を選択",
     "lyricRangeCount": "{count} 行を選択中",
     "lyricsKeyboardHint": "j/k：行を移動 · Enter：現在の行をコピー",
+    "lyricsSelectionKeyboardHint": "j/k：行を移動 · Enter：現在の行をコピー · X：現在の行の選択を切り替え",
     "immersiveClose": "全画面歌詞を閉じる",
     "immersiveSettings": "表示設定",
     "immersiveSmaller": "歌詞を小さく",

@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState, type MouseEvent, type PointerEvent, type RefObject } from 'react';
-import { lyricRange } from '@/lib/lyric-range';
+import { includeLyricRange, lyricRange, toggleLyricRow, type LyricRange } from '@/lib/lyric-range';
 import { cancelSmoothScroll } from '@/lib/scroll-ease';
 
 const ROW = '[data-lyric-row]';
@@ -9,7 +9,7 @@ const HOLD_MS = 280;
 const DRAG_SLOP = 6;
 const SCROLL_EDGE = 40;
 
-type Selection = { scope: string; anchor: number; edge: number };
+const EMPTY_ROWS: ReadonlySet<number> = new Set();
 
 function rowIndex(target: EventTarget | null, container: HTMLElement): number | null {
   const row = target instanceof Element ? target.closest<HTMLElement>(ROW) : null;
@@ -30,35 +30,43 @@ function rowAtY(container: HTMLElement, y: number): number | null {
   return rowIndex(rows[first], container);
 }
 
+function selectionRow(target: EventTarget | null, container: HTMLElement, y: number): number | null {
+  if (target !== container) return rowIndex(target, container);
+  // A click in the scroller's horizontal gutter is still on the full-width row.
+  const index = rowAtY(container, y);
+  const box = index === null ? null : container.children[index]?.getBoundingClientRect();
+  return box && y >= box.top && y < box.bottom ? index : null;
+}
+
 export function useLyricRangeSelection(
   scrollRef: RefObject<HTMLDivElement | null>,
   scope: string,
   sourceLines: readonly string[],
   enabled: boolean,
 ) {
-  const [selection, setSelection] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<{ scope: string; rows: ReadonlySet<number> } | null>(null);
+  const [draft, setDraft] = useState<{ scope: string; range: LyricRange } | null>(null);
   const current = enabled && selection?.scope === scope ? selection : null;
-  const range = current && lyricRange(current.anchor, current.edge);
+  const preview = enabled && draft?.scope === scope ? draft.range : null;
+  const isSelecting = current !== null || preview !== null;
+  const rows = current?.rows ?? EMPTY_ROWS;
+  const selectedRows = preview ? includeLyricRange(rows, sourceLines, preview) : rows;
   const disposeGesture = useRef<(() => void) | null>(null);
   const suppressClick = useRef(false);
-  const blocksFollow = useRef(false);
-  const shouldFollow = useCallback(() => !blocksFollow.current, []);
-  const select = useCallback((anchor: number, edge = anchor) => {
-    if (!enabled || !sourceLines[anchor]?.trim() || !sourceLines[edge]?.trim()) return;
-    blocksFollow.current = true;
+  const shouldFollow = useCallback(() => !isSelecting, [isSelecting]);
+  const toggle = useCallback((index: number) => {
+    if (!enabled || !sourceLines[index]?.trim()) return;
     if (scrollRef.current) cancelSmoothScroll(scrollRef.current);
-    setSelection(previous => previous?.scope === scope && previous.anchor === anchor && previous.edge === edge
-      ? previous : { scope, anchor, edge });
+    setSelection(previous => ({ scope, rows: toggleLyricRow(previous?.scope === scope ? previous.rows : EMPTY_ROWS, index) }));
   }, [enabled, scope, scrollRef, sourceLines]);
   const clear = useCallback(() => {
     disposeGesture.current?.();
-    blocksFollow.current = false;
     setSelection(null);
+    setDraft(null);
   }, []);
 
   useEffect(() => () => {
     disposeGesture.current?.();
-    blocksFollow.current = false;
     suppressClick.current = false;
   }, [scope, enabled]);
 
@@ -69,7 +77,7 @@ export function useLyricRangeSelection(
     if (!enabled || event.pointerType !== 'mouse' || event.button !== 0 || event.buttons !== 1
       || event.shiftKey || event.ctrlKey || event.altKey || event.metaKey || event.detail > 1) return;
     const container = event.currentTarget;
-    const anchor = rowIndex(event.target, container);
+    const anchor = selectionRow(event.target, container, event.clientY);
     if (anchor === null || !sourceLines[anchor]?.trim()
       || (event.target instanceof Element && event.target.closest('a, button, input, [contenteditable]'))) return;
 
@@ -87,6 +95,7 @@ export function useLyricRangeSelection(
       window.clearTimeout(timer);
       cancelAnimationFrame(frame);
       if (active) {
+        setDraft(null);
         delete container.dataset.rangeDragging;
         if (container.hasPointerCapture(pointerId)) container.releasePointerCapture(pointerId);
       }
@@ -111,7 +120,7 @@ export function useLyricRangeSelection(
         while (index !== anchor && !sourceLines[index]?.trim()) index += towardAnchor;
         if (index !== edge) {
           edge = index;
-          select(anchor, edge);
+          setDraft({ scope, range: lyricRange(anchor, edge) });
         }
       }
       if (before !== container.scrollTop) frame = requestAnimationFrame(update);
@@ -122,9 +131,10 @@ export function useLyricRangeSelection(
       suppressClick.current = true;
       container.dataset.rangeDragging = 'true';
       window.getSelection()?.removeAllRanges();
+      cancelSmoothScroll(container);
       container.focus({ preventScroll: true });
       try { container.setPointerCapture(pointerId); } catch { /* window listeners still see the pointer */ }
-      select(anchor);
+      setDraft({ scope, range: lyricRange(anchor, anchor) });
     }, HOLD_MS);
     disposeGesture.current = dispose;
     window.addEventListener('pointermove', (move) => {
@@ -132,7 +142,10 @@ export function useLyricRangeSelection(
       if (!(move.buttons & 1)) { dispose(); return; }
       y = move.clientY;
       if (!active) {
-        if (Math.hypot(move.clientX - originX, y - originY) > DRAG_SLOP) dispose();
+        if (Math.hypot(move.clientX - originX, y - originY) > DRAG_SLOP) {
+          if (current) suppressClick.current = true;
+          dispose();
+        }
         return;
       }
       if (!frame) frame = requestAnimationFrame(update);
@@ -143,6 +156,11 @@ export function useLyricRangeSelection(
         y = up.clientY;
         cancelAnimationFrame(frame);
         update(performance.now());
+        const committed = lyricRange(anchor, edge);
+        setSelection(previous => ({
+          scope,
+          rows: includeLyricRange(previous?.scope === scope ? previous.rows : EMPTY_ROWS, sourceLines, committed),
+        }));
       }
       dispose();
     }, options);
@@ -158,12 +176,13 @@ export function useLyricRangeSelection(
       event.stopPropagation();
       return;
     }
-    const index = current ? rowIndex(event.target, event.currentTarget) : null;
-    if (index === null || !current) return;
+    if (!current || preview) return;
+    const index = selectionRow(event.target, event.currentTarget, event.clientY);
+    if (index === null || !sourceLines[index]?.trim()) return;
     event.preventDefault();
     event.stopPropagation();
-    select(current.anchor, index);
+    toggle(index);
   };
 
-  return { current, range, shouldFollow, select, clear, onClickCapture, onPointerDown };
+  return { isSelecting, isDragging: preview !== null, selectedRows, shouldFollow, toggle, clear, onClickCapture, onPointerDown };
 }

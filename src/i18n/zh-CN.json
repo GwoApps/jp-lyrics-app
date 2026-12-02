@@ -341,6 +341,7 @@
     "selectLyricRange": "选择歌词",
     "lyricRangeCount": "已选 {count} 行",
     "lyricsKeyboardHint": "j/k：移动焦点 · Enter：复制当前行",
+    "lyricsSelectionKeyboardHint": "j/k：移动焦点 · Enter：复制当前行 · X：选中或取消当前行",
     "immersiveClose": "关闭全屏歌词",
     "immersiveSettings": "阅读设置",
     "immersiveSmaller": "缩小歌词",

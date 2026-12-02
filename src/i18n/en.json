@@ -341,6 +341,7 @@
     "selectLyricRange": "Select lyrics",
     "lyricRangeCount": "Lines selected: {count}",
     "lyricsKeyboardHint": "j/k: move focus · Enter: copy the focused line",
+    "lyricsSelectionKeyboardHint": "j/k: move focus · Enter: copy the focused line · X: toggle the focused line",
     "immersiveClose": "Close full-screen lyrics",
     "immersiveSettings": "Reading settings",
     "immersiveSmaller": "Smaller lyrics",

@@ -89,6 +89,6 @@ test('the page only wires the entry controls, without duplicating the behaviour'
   // The page only handles Escape for a lyric range, not for immersive mode.
   const escapeChecks = page.match(/[^\n]*'Escape'[^\n]*/g) ?? [];
   assert.equal(escapeChecks.length, 1);
-  assert.match(escapeChecks[0], /!range \|\| event\.key !== 'Escape'/);
+  assert.match(escapeChecks[0], /!isSelecting \|\| event\.key !== 'Escape'/);
   assert.doesNotMatch(page, /immersiveTriggerRef\.current\?\.focus/);
 });
