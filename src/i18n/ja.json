@@ -338,6 +338,8 @@
     "pipBtn": "フローティング表示",
     "immersiveEnter": "全画面歌詞",
     "lyricsRegion": "歌詞",
+    "selectLyricRange": "歌詞を選択",
+    "lyricRangeCount": "{count} 行を選択中",
     "lyricsKeyboardHint": "j/k：行を移動 · Enter：現在の行をコピー",
     "immersiveClose": "全画面歌詞を閉じる",
     "immersiveSettings": "表示設定",

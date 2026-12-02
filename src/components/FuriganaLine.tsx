@@ -29,6 +29,7 @@ export default function FuriganaLineView({
   onSeek,
   onCopyLine,
   onShareLine,
+  onSelectRange,
   onCorrectFurigana,
   canCorrectFurigana = true,
   readingMode = 'furigana',
@@ -46,6 +47,7 @@ export default function FuriganaLineView({
   onSeek?: (positionMs: number) => void;
   onCopyLine?: () => void;
   onShareLine?: () => void;
+  onSelectRange?: () => void;
   onCorrectFurigana?: () => void;
   canCorrectFurigana?: boolean;
   readingMode?: ReadingMode;
@@ -171,6 +173,7 @@ export default function FuriganaLineView({
           <Share2 className="h-3.5 w-3.5" />
           {t('song.share')}
         </ContextMenuItem>
+        {onSelectRange && <ContextMenuItem onSelect={onSelectRange}>{t('song.selectLyricRange')}</ContextMenuItem>}
         {canCorrectFurigana && (
           <>
             <ContextMenuSeparator />

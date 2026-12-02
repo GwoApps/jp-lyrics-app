@@ -14,6 +14,7 @@ import { translationLangState } from '@/lib/translation-lang-match';
 import { copyToClipboard } from '@/lib/clipboard';
 import { buildShareCopyText } from '@/lib/share-card-copy';
 import { buildSharedSongUrl } from '@/lib/shared-line';
+import { resolveShareSelection } from '@/lib/lyric-range';
 import Toast from '@/components/Toast';
 import ShareCardPreview from '@/components/share/ShareCardPreview';
 import ShareCopyFeedback from '@/components/share/ShareCopyFeedback';
@@ -27,10 +28,8 @@ export default function SharePage() {
   const searchParams = useSearchParams();
   const { t, bcp47: uiLanguage } = useI18n();
   const id = (params?.id as string) || '';
-  const lineParam = useMemo(() => {
-    const raw = searchParams?.get('line');
-    return raw && /^\d+$/.test(raw) ? raw : '';
-  }, [searchParams]);
+  const lineParam = searchParams?.get('line') ?? null;
+  const lineEndParam = searchParams?.get('lineEnd') ?? null;
 
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [song, setSong] = useState<ShareSong | null>(null);
@@ -136,18 +135,14 @@ export default function SharePage() {
       .finally(() => setLoading(false));
   };
 
-  // `?line=` refers to a source-line index on the detail page; match it via each
-  // lyric block's original index (skips empty source lines correctly).
-  const sharedLine = useMemo(() => {
-    if (!lineParam) return -1;
-    const idx = parseInt(lineParam, 10);
-    if (Number.isNaN(idx) || idx < 0) return -1;
-    return lyricLines.findIndex((line) => line.index === idx);
-  }, [lineParam, lyricLines]);
-
+  // URL indices refer to source rows; the card's buttons skip blank rows.
+  const sourceRowCount = (song?.lyrics_raw || song?.lyrics_synced || '').split('\n').length;
+  const initialRows = resolveShareSelection(lyricLines, lineParam, lineEndParam, sourceRowCount);
+  const sharedLine = initialRows[0] ?? -1;
+  const initialRowKey = initialRows.join(',');
   useEffect(() => {
-    if (sharedLine >= 0) setSelected(new Set([sharedLine]));
-  }, [sharedLine]);
+    setSelected(new Set(initialRowKey ? initialRowKey.split(',').map(Number) : []));
+  }, [id, initialRowKey, lineParam, lineEndParam]);
 
   useEffect(() => {
     if (!pageUrl) return;
@@ -211,16 +206,16 @@ export default function SharePage() {
         ? prev
         : { key: selectionKey, fit }));
     }
-  }, [song, qrDataUrl, t, uiLanguage, selected, lyricLines, orientation, showQrCode, showSourceText, includeTranslation, selectionKey, sharedLine]);
+  }, [song, qrDataUrl, t, uiLanguage, selected, lyricLines, orientation, showQrCode, showSourceText, includeTranslation, selectionKey, sharedLine, setCardFit]);
 
   const handlePreviewReady = useCallback((value: boolean) => {
     setReady(value);
     if (value) setPreviewOrientation(orientation);
-  }, [orientation]);
+  }, [orientation, setReady, setPreviewOrientation]);
 
   const toggleLine = (idx: number) => {
-    setSelected((prev) => {
-      const next = new Set(prev);
+    setSelected((previous) => {
+      const next = new Set(previous);
       if (next.has(idx)) next.delete(idx);
       else next.add(idx);
       return next;

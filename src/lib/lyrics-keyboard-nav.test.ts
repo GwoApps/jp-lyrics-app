@@ -32,6 +32,6 @@ test('the page guards composition and advertises the shortcuts', () => {
   assert.equal(readingViewOwnsKey(null), false);
   assert.ok(page.includes('readingViewOwnsKey(event.target)'));
   assert.ok(page.includes('event.nativeEvent.isComposing'));
-  assert.ok(page.includes('aria-keyshortcuts="j k Enter"'));
+  assert.match(page, /aria-keyshortcuts=\{[^}]*'j k Enter'[^}]*'j k Enter Shift\+ArrowUp Shift\+ArrowDown'/);
   assert.ok(page.includes('data-keyboard-focused'));
 });

@@ -1434,6 +1434,42 @@ body {
   opacity: 1;
 }
 .lyric-line rt { color: currentColor; opacity: 0.65; }
+.lyrics-scroll[data-range-mode] { padding-bottom: 6.5rem; }
+.lyrics-scroll[data-range-dragging] { -webkit-user-select: none; user-select: none; }
+.lyrics-scroll [data-lyric-row][data-range-selected] {
+  position: relative;
+  background: color-mix(in srgb, var(--foreground) 11%, transparent);
+  border-radius: 3px;
+}
+.lyrics-scroll [data-lyric-row][data-range-selected]::before {
+  content: '';
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  border-inline-start: 2px solid currentColor;
+  pointer-events: none;
+}
+.lyrics-scroll [data-range-selected] .lyric-line { opacity: 1; }
+.lyrics-range-actions {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0.5rem;
+  inset-block-end: 0.5rem;
+  width: fit-content;
+  max-width: calc(100% - 1rem);
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.75rem;
+  padding: 0.375rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+}
+.lyrics-scroll[data-range-dragging] + .lyrics-range-actions { pointer-events: none; }
+@media (pointer: coarse) {
+  .lyrics-range-actions button { min-height: 2.75rem; min-width: 2.75rem; }
+}
 /* Keyboard line navigation (issue #473): one roving row is highlighted without
    making every lyric line a Tab stop; :focus-visible keeps mouse clicks quiet. */
 .lyrics-scroll > [data-keyboard-focused] {

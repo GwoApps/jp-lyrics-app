@@ -40,6 +40,7 @@ import { useI18n } from '@/lib/i18n';
 import { fmtMs, fmtTime, findActiveLine } from '@/lib/lrc';
 import { targetLangDisplay } from '@/lib/target-lang';
 import { useSongData } from '@/hooks/useSongData';
+import { useLyricRangeSelection } from '@/hooks/useLyricRangeSelection';
 import { useSpotifySync } from '@/hooks/useSpotifySync';
 import { useImmersiveLyrics } from '@/hooks/useImmersiveLyrics';
 import { animateSmoothScroll, cancelSmoothScroll, earliestTimedLyricMs } from '@/lib/scroll-ease';
@@ -61,6 +62,7 @@ import { parseLyricsGlossary } from '@/lib/lyrics-glossary';
 import { getPiPCapabilities } from '@/lib/pip-support';
 import { formatDbDateTime } from '@/lib/db-time';
 import { resolveSharedLyricLine } from '@/lib/shared-line';
+import { copyLyricRangeText, lyricRangeQuery } from '@/lib/lyric-range';
 import {
   clampLineIndex, isLineCopyShortcut, isLineNavigationShortcut,
   NATIVE_SCROLL_KEYS, readingViewOwnsKey,
@@ -245,10 +247,16 @@ export default function SongViewPage() {
   const immersiveTriggerRef = useRef<HTMLButtonElement>(null);
   const immersive = useImmersiveLyrics(lyricsRef, lineRefs, sync.activeLine,
     data.debug, !!sync.isSameSong, immersiveTriggerRef);
+  const rawLyrics = data.song?.lyrics_raw ?? '';
+  const sourceLines = useMemo(() => rawLyrics.split('\n'), [rawLyrics]);
+  const rangeSelection = useLyricRangeSelection(lyricsRef, `${id}\n${rawLyrics}`, sourceLines,
+    !immersive.active && data.furiganaLines.length === sourceLines.length);
+  const { current: currentSelection, range, select: selectRange, clear: clearRange, shouldFollow: shouldFollowRange } = rangeSelection;
+  const { active: immersiveActive, shouldFollow: shouldFollowImmersive } = immersive;
   useEffect(() => {
-    syncRefs.current.immersiveLyrics = immersive.active;
-    syncRefs.current.shouldFollowLyrics = immersive.shouldFollow;
-  }, [immersive.active, immersive.shouldFollow]);
+    syncRefs.current.immersiveLyrics = immersiveActive;
+    syncRefs.current.shouldFollowLyrics = () => shouldFollowRange() && shouldFollowImmersive();
+  }, [immersiveActive, shouldFollowImmersive, shouldFollowRange]);
   const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
   // One-shot landing: scroll the shared line into view once the lyrics have
   // rendered, without touching playback follow or immersive mode (issue #463).
@@ -273,6 +281,7 @@ export default function SongViewPage() {
   const priorLyricsScroll = useRef<number | null>(null);
   const wasImmersive = useRef(false);
   const enterImmersive = () => {
+    clearRange();
     priorLyricsScroll.current = lyricsRef.current?.scrollTop ?? 0;
     immersive.enter();
   };
@@ -467,6 +476,22 @@ export default function SongViewPage() {
   const handleLyricsKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || readingViewOwnsKey(event.target)) return;
     const count = data.furiganaLines.length;
+    if (!immersive.active && event.shiftKey && !event.altKey && !event.ctrlKey && !event.metaKey
+      && (event.key === 'ArrowUp' || event.key === 'ArrowDown') && count === sourceLines.length) {
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const focused = focusedLineRef.current >= 0 ? focusedLineRef.current : sync.activeLine;
+      const anchor = currentSelection?.anchor ?? (sourceLines[focused]?.trim() ? focused
+        : step === 1 ? sourceLines.findIndex(line => line.trim()) : sourceLines.findLastIndex(line => line.trim()));
+      if (anchor < 0) return;
+      const edge = currentSelection?.edge ?? anchor;
+      let next = edge + step;
+      while (next >= 0 && next < count && !sourceLines[next].trim()) next += step;
+      if (next < 0 || next >= count) next = edge;
+      event.preventDefault();
+      selectRange(anchor, next);
+      setFocusedLineIndex(next);
+      return;
+    }
     if (NATIVE_SCROLL_KEYS.has(event.key)) {
       noteScrollRef.current();
     }
@@ -485,6 +510,7 @@ export default function SongViewPage() {
       return;
     }
     if (isLineCopyShortcut(event.key)) {
+      if (currentSelection) return;
       const target = focusedLineRef.current >= 0 ? focusedLineRef.current : sync.activeLine;
       const line = target >= 0 ? data.furiganaLines[target] : null;
       if (!line) return;
@@ -495,7 +521,7 @@ export default function SongViewPage() {
         data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
       });
     }
-  }, [data, setFocusedLineIndex, sync.activeLine, t]);
+  }, [currentSelection, data, immersive.active, selectRange, setFocusedLineIndex, sourceLines, sync.activeLine, t]);
 
   if (data.loading) {
     return (
@@ -760,6 +786,18 @@ export default function SongViewPage() {
     const ok = await copyToClipboard(text);
     data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
   };
+
+  const rangeTranslation = range ? copyLyricRangeText(data.translations, range) : '';
+  const copyRange = async (text: string) => {
+    if (!text) return;
+    const ok = await copyToClipboard(text);
+    data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
+  };
+  const closeRange = () => {
+    clearRange();
+    lyricsRef.current?.focus({ preventScroll: true });
+  };
+  const rangeButton = 'song-accent-button inline-flex min-h-9 items-center justify-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-medium disabled:opacity-50';
 
   // Map request-public API error codes to localized messages. Unknown codes
   // fall back to a localized generic message (never surface raw error strings).
@@ -1224,7 +1262,12 @@ export default function SongViewPage() {
         <div className="lyrics-ambient-breath" aria-hidden="true" />
         <div className="lyrics-ambient-orbit" aria-hidden="true" />
         <div className="lyrics-ambient-orbit lyrics-ambient-orbit--secondary" aria-hidden="true" />
-        <div className="lyrics-panel relative isolate h-full rounded-lg overflow-hidden">
+        <div className="lyrics-panel relative isolate h-full rounded-lg overflow-hidden" onKeyDown={(event) => {
+          if (!range || event.key !== 'Escape' || event.defaultPrevented || readingViewOwnsKey(event.target)) return;
+          event.preventDefault();
+          event.stopPropagation();
+          closeRange();
+        }}>
           <LyricsDotGrid
             accent={coverColor
               ? `${coverColor.primary.r} ${coverColor.primary.g} ${coverColor.primary.b}`
@@ -1234,18 +1277,27 @@ export default function SongViewPage() {
           />
           <div ref={lyricsRef} className="lyrics-scroll relative z-10 p-4 sm:p-6 h-full sm:h-auto sm:max-h-[70vh] overflow-y-auto overflow-x-hidden"
             data-follow-paused={immersive.active && immersive.manualBrowsing ? true : undefined}
+            data-range-mode={range ? true : undefined}
             style={immersive.active ? undefined : { fontSize: `${data.fontSize}px` }}
             tabIndex={0}
             role="region"
             aria-label={t('song.lyricsRegion')}
-            aria-keyshortcuts="j k Enter"
+            aria-keyshortcuts={immersive.active ? 'j k Enter' : 'j k Enter Shift+ArrowUp Shift+ArrowDown'}
             onWheel={immersive.noteManualScroll}
             onTouchMove={immersive.noteManualScroll}
-            onPointerDown={immersive.noteManualScroll}
+            onPointerDown={(event) => { immersive.noteManualScroll(); rangeSelection.onPointerDown(event); }}
+            onClickCapture={rangeSelection.onClickCapture}
+            onContextMenuCapture={(event) => {
+              if (!range || !(event.target instanceof Node) || !event.currentTarget.contains(event.target)) return;
+              event.preventDefault();
+              event.stopPropagation();
+            }}
             onKeyDown={handleLyricsKeyDown}>
             {hasLyrics && furiganaLines.length > 0 ? (
               furiganaLines.map((line, i) => (
                 <div key={i} ref={(el) => { lineRefs.current[i] = el; }}
+                  data-lyric-row={i}
+                  data-range-selected={range && i >= range.start && i <= range.end ? true : undefined}
                   data-shared-highlight={highlightedLine === i && !immersive.active ? true : undefined}
                   data-lyric-distance={immersive.active && immersiveSynced ? Math.min(2, Math.abs(i - activeLine)) : undefined}
                   data-keyboard-focused={focusedLine === i ? true : undefined}
@@ -1259,6 +1311,10 @@ export default function SongViewPage() {
                     onCopyLine={immersive.active ? undefined : () => copyLyricLine(line)}
                     onCopyTranslation={immersive.active ? undefined : () => copyLyricTranslation(i)}
                     onShareLine={immersive.active ? undefined : () => router.push(`/songs/${id}/share?line=${i}`)}
+                    onSelectRange={!immersive.active && furiganaLines.length === sourceLines.length && sourceLines[i]?.trim() ? () => {
+                      selectRange(i);
+                      lyricsRef.current?.focus({ preventScroll: true });
+                    } : undefined}
                     onCorrectFurigana={immersive.active ? undefined : () => setCorrectLine(i)}
                     canCorrectFurigana={canEdit}
                     readingMode={data.readingMode}
@@ -1327,7 +1383,18 @@ export default function SongViewPage() {
               </div>
             )}
           </div>
-          {keyboardHint && (
+          {range && (
+            <div className="lyrics-range-actions song-print-hide" role="group" aria-label={t('song.selectLyricRange')}>
+              <span role="status" className="text-xs text-[var(--muted-foreground)]">{t('song.lyricRangeCount', { count: sourceLines.slice(range.start, range.end + 1).filter(line => line.trim()).length })}</span>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button type="button" className={rangeButton} onClick={() => void copyRange(copyLyricRangeText(sourceLines, range))}>{t('song.copyOriginal')}</button>
+                <button type="button" className={rangeButton} disabled={!rangeTranslation} onClick={() => void copyRange(rangeTranslation)}>{t('song.copyTranslation')}</button>
+                <button type="button" className={rangeButton} onClick={() => router.push(`/songs/${id}/share?${lyricRangeQuery(range)}`)}><Share2 aria-hidden="true" className="size-3.5" />{t('song.share')}</button>
+                <button type="button" className={rangeButton} onClick={closeRange} aria-label={t('common.cancel')} title={t('common.cancel')}><X aria-hidden="true" className="size-4" /></button>
+              </div>
+            </div>
+          )}
+          {keyboardHint && !range && (
             <div className="lyrics-keyboard-hint" role="status">{t('song.lyricsKeyboardHint')}</div>
           )}
         </div>
