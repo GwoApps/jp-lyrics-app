@@ -87,7 +87,7 @@ function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boole
   return (
     <div className="artists-page artist-detail" onClickCapture={(event) => { if ((event.target as Element).closest('a[href], .artist-back-navigation button')) saveBeforeNavigation(); }}>
       <ArtistBackButton />
-      <ArtistProfileHeader key={name} name={data?.artist.name ?? name} />
+      {!(state.status === 'error' && state.notFound) && <ArtistProfileHeader key={name} name={data?.artist.name ?? name} />}
       {state.status === 'loading' && <ArtistDetailLoading />}
       {state.status === 'error' && <div className="artists-state" role="alert"><p>{t(state.notFound ? 'artists.notFound' : 'artists.detailLoadError')}</p><button type="button" className="artists-button" onClick={retry}>{t('common.reload')}</button></div>}
       {data && <>
