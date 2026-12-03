@@ -28,7 +28,7 @@ interface OfflineCopyEntry {
 }
 
 /** Merge worker entries by song id so one row represents one song. */
-function groupBySong(copies: OfflineCopyEntry[]): OfflineCopyEntry[] {
+export function groupBySong(copies: OfflineCopyEntry[]): OfflineCopyEntry[] {
   const grouped = new Map<string, OfflineCopyEntry>();
   for (const copy of copies) {
     if (!copy.id) continue;
