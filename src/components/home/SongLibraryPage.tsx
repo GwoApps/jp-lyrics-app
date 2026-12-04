@@ -28,7 +28,7 @@ import { useStoredPreference } from '@/lib/browser-storage';
 import { requestSongList } from '@/lib/song-list-fetch';
 import { buildAlbumList, type AlbumList } from '@/lib/song-albums';
 import { noResultsMessage } from '@/lib/search-filter-a11y';
-import { matchesSearchTerms, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { matchesSongSearch, searchTerms } from '@/lib/search-normalize';
 import { buildSearchSnippet } from '@/lib/search-snippet';
 import { clearCollectionFilterLabel } from '@/lib/song-card-a11y';
 
@@ -572,7 +572,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const filteredSongs = songs.filter((s) => {
     if (currentUser && favoritesOnly && !visibleFavorites.has(s.id)) return false;
     if (visibleCollection && !visibleCollectionSongs.has(s.id)) return false;
-    if (searchTermList.length > 0) return matchesSearchTerms(songSearchText(s), searchTermList);
+    if (searchTermList.length > 0) return matchesSongSearch(s, searchTermList);
     return true;
   });
   const toggleAlbumCollapse = useCallback((key: string) => {

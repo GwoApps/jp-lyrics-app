@@ -67,7 +67,7 @@ test('list filtering and the empty state both key off the trimmed query', () => 
   // Terms are normalized (#426), not lowered inline: NFKC + kana folding live
   // in one helper shared with the artist pages.
   assert.ok(page.includes('const searchTermList = searchTerms(appliedSearch);'));
-  assert.ok(page.includes('matchesSearchTerms(songSearchText(s), searchTermList)'));
+  assert.ok(page.includes('matchesSongSearch(s, searchTermList)'));
   // The applied category filter is handed to the empty state as well (#392).
   assert.ok(page.includes('noResultsMessage(listKind, appliedSearch, t, activeCollectionName)'));
   // Empty state offers a clear action next to the explanation.

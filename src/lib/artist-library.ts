@@ -5,7 +5,7 @@ import { songVisibilityWhere, type SongViewer } from './song-visibility.ts';
 import { artistKey, groupArtistAlbums, groupSongsByArtist, splitArtists, type ArtistDirectoryArtist, type ArtistLibrary, type ArtistProfile, type ArtistPortrait } from './artists.ts';
 import type { SongItem } from './types';
 import { summarizeSongLibraryContent } from './song-library-summary.ts';
-import { buildLyricSearchLines, buildLyricSearchText } from './search-normalize.ts';
+import { buildLyricSearchLines, buildLyricSearchText, buildSongSearchAliases } from './search-normalize.ts';
 import { emptyLyricsReason } from './empty-lyrics.ts';
 
 type ArtistDB = Pick<BaseSQLiteDatabase<'async', unknown, typeof schema>, 'select'>;
@@ -89,6 +89,7 @@ export async function getArtistLibrary(db: ArtistDB, viewer: SongViewer | null |
         lyrics_translation: content.lyrics_translation,
         all_translations: content.all_translations as string[] | null | undefined,
       }),
+      search_aliases: buildSongSearchAliases({ artist: song.artist, lyrics_furigana: content.lyrics_furigana }),
       ...(summary.has_lyrics === false ? { empty_lyrics_reason: emptyLyricsReason(song) } : {}),
       favorited: email ? favorite === 1 : null,
     };

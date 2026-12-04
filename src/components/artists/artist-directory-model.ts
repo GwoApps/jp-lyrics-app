@@ -1,28 +1,11 @@
 import { compareArtistNames } from '@/lib/artists';
 import { foldKatakanaToHiragana } from '@/lib/japanese-fold';
+import { verifiedArtistReading } from '@/lib/artist-readings';
 import { romanizeJapanese } from '@/lib/romaji';
 import { matchesSearchTerms, normalizeSearchText, searchTerms } from '@/lib/search-normalize';
 import type { LibraryArtist } from './types';
 
 export type ArtistDirectorySort = 'name' | 'songCount';
-
-// Verified artist readings, not general-purpose dictionary guesses about names.
-const knownReadings = new Map([
-  ['藍月なくる', 'あいつきなくる'], // https://aitsukinakuru.com/
-  ['明透', 'あす'], // https://kamitsubaki.jp/artist/asu/
-  ['東雪蓮', 'あずませれん'], // https://magazine.tunecore.co.jp/newrelease/243688/?lang=en (Seren Azuma)
-  ['天川はの', 'あまかわはの'], // https://www.tunecore.co.jp/artists/Hano-Amakawa-?lang=ja
-  ['有村麻央', 'ありむらまお'], // https://gakuen.idolmaster-official.jp/idol/mao/
-  ['存流', 'ある'], // https://kamitsubaki.jp/discography/aru/2257/
-  ['稀羽すう', 'うすわすう'], // https://www.tunecore.co.jp/artists/Suu_Usuwa?lang=ja
-  ['花譜', 'かふ'], // https://kaf.kamitsubaki.jp/about/
-  ['鹿あるく', 'しかあるく'], // https://www.nicovideo.jp/watch/so43068777
-  ['竹内アンナ', 'たけうちあんな'], // https://www.sma.co.jp/s/sma/news/detail/111413
-  ['棗いつき', 'なつめいつき'], // https://itsukinatsume.com/#top_profile
-  ['初星学園', 'はつぼしがくえん'], // https://gakuen-label.idolmaster-official.jp/news/duetsongcollection
-  ['氷渡香名江', 'ひわたりかなえ'], // https://www.vip-times.co.jp/advanceinfo/tomorrow-x-together%e3%80%817%e4%bd%8d%e3%81%ab%e5%88%9d%e7%99%bb%e5%a0%b4/
-  ['現実みろ', 'りあるみろ'], // https://shiritaikun.jp/9571/
-]);
 
 const kanaRows = [
   'あいうえおぁぃぅぇぉ', 'かきくけこゕゖ', 'さしすせそ', 'たちつてとっ', 'なにぬねの',
@@ -39,15 +22,6 @@ function indexLabel(sortKey: string): string {
   const initial = sortKey.normalize('NFD')[0] ?? '';
   if (/^[a-z]$/.test(initial)) return initial.toUpperCase();
   return kanaIndex.get(initial) ?? '#';
-}
-
-function artistReading(bareName: string): string | undefined {
-  // Latin and kana initials already tell us where to index. Use a verified
-  // reading only for Han initials. Accept spaced credits and decorative wrappers
-  // without normalizing the artist's identity, link, or visible spelling.
-  if (!/^\p{Script=Han}/u.test(bareName)) return undefined;
-  // Strip marks attached to decorations (e.g. ❤️), not marks attached to letters.
-  return knownReadings.get(bareName.replace(/(?:[^\p{L}\p{M}\p{N}]\p{M}*)+$/u, '').replace(/\s+/g, ''));
 }
 
 function compactRomaji(value: string): string {
@@ -97,7 +71,7 @@ export function buildArtistDirectory(artists: readonly LibraryArtist[], query: s
     // Skip decorations, including emoji joiners/selectors, but keep actual
     // leading numbers in #. Work on the text before the search-specific fold.
     const bareName = displayKey.replace(/^[^\p{L}\p{N}]+/u, '');
-    const reading = artistReading(bareName);
+    const reading = verifiedArtistReading(artist.name);
     if (!matchesArtistSearch(displayKey, reading, terms)) return [];
     const rawKey = reading ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
     // Decompose before folding so ヷ becomes voiced わ, not the search approximation ゔ.

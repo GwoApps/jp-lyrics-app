@@ -92,6 +92,8 @@ export interface SongListItem {
   search_text?: string | null;
   /** ISSUE #610: original spelling of each indexed lyric line, paired with its folded form for display snippets. */
   search_lines?: Array<{ text: string; folded: string }> | null;
+  /** ISSUE #628: trusted romaji aliases for search only; never rendered. */
+  search_aliases?: string[] | null;
   created_at: string;
   updated_at: string;
   /**
