@@ -5,6 +5,7 @@ import { BookMarked, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import ConfirmDialog from '@/components/ConfirmDialog';
 import { useI18n } from '@/lib/i18n';
 import {
+  GLOSSARY_LANG,
   GLOSSARY_MAX_ENTRIES,
   GLOSSARY_MAX_LENGTH,
   parseLyricsGlossary,
@@ -17,6 +18,8 @@ interface GlossaryPanelProps {
   value: string | null | undefined;
   /** Owners/admins may edit; everyone else sees the same list read-only. */
   editable: boolean;
+  /** Target language this table belongs to (#558). Defaults to Simplified Chinese. */
+  lang?: string;
   /** Called with the term list after a successful save. */
   onSaved: (entries: GlossaryEntry[]) => void;
   onNotify: (type: 'success' | 'error', message: string) => void;
@@ -36,9 +39,13 @@ interface GlossaryPanelProps {
  * is a fact about the song, "extraction failed" means the last translation ran
  * WITHOUT any terminology constraint.
  */
-export default function GlossaryPanel({ songId, value, editable, onSaved, onNotify }: GlossaryPanelProps) {
+export default function GlossaryPanel({ songId, value, editable, onSaved, onNotify, lang }: GlossaryPanelProps) {
   const { t } = useI18n();
-  const parsed = parseLyricsGlossary(value);
+  // #558 stores one table per language. Every read/write below is scoped to
+  // the language the caller is working on, so proofreading a non-Chinese
+  // target cannot overwrite the Chinese table (or vice versa).
+  const glossaryLang = lang?.trim() || GLOSSARY_LANG;
+  const parsed = parseLyricsGlossary(value, glossaryLang);
   const [draft, setDraft] = useState<{ original: string; translation: string }>({ original: '', translation: '' });
   const [saving, setSaving] = useState(false);
   const [extracting, setExtracting] = useState(false);
@@ -54,7 +61,11 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
     setConfirmReExtract(false);
     setExtracting(true);
     try {
-      const res = await fetch(`/api/songs/${songId}/glossary`, { method: 'POST' });
+      const res = await fetch(`/api/songs/${songId}/glossary`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ lang: glossaryLang }),
+      });
       const data = await res.json().catch(() => null) as { glossary?: GlossaryEntry[]; failed?: boolean; error?: string } | null;
       if (!res.ok) {
         onNotify('error', t(data?.error === 'translation_not_configured' ? 'song.translationUnavailable' : 'song.glossaryExtractFailed'));
@@ -76,7 +87,7 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
       const res = await fetch(`/api/songs/${songId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ lyrics_glossary: entries }),
+        body: JSON.stringify({ lyrics_glossary: entries, glossary_lang: glossaryLang }),
       });
       const data = await res.json().catch(() => null) as { error?: string; lyrics_glossary?: string | null } | null;
       if (!res.ok) {
@@ -90,7 +101,7 @@ export default function GlossaryPanel({ songId, value, editable, onSaved, onNoti
       }
       // The server decides which entries are pinned (`applyManualPins`), so the
       // refreshed column — not the submitted draft — is what gets displayed.
-      onSaved(parseLyricsGlossary(data?.lyrics_glossary ?? JSON.stringify(entries)).entries);
+      onSaved(parseLyricsGlossary(data?.lyrics_glossary ?? JSON.stringify(entries), glossaryLang).entries);
       onNotify('success', t('song.glossarySaved'));
       return true;
     } catch {

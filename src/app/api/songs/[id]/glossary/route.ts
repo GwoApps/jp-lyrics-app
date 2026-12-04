@@ -39,6 +39,14 @@ export async function POST(
 ) {
   const db = getDB();
   const { id } = await params;
+  // #558 stores one table per target language. A caller working on another
+  // language must not re-extract (or overwrite) the Chinese table.
+  const body = await request.json().catch(() => ({})) as { lang?: unknown };
+  const requestedLang = typeof body.lang === 'string' ? body.lang.trim() : '';
+  if (requestedLang && !/^[A-Za-z0-9_-]{1,30}$/.test(requestedLang)) {
+    return NextResponse.json({ error: 'invalid_glossary_lang' }, { status: 400 });
+  }
+  const glossaryLang = requestedLang || GLOSSARY_LANG;
 
   const user = await getAuthUser(request);
   if (!user) {
@@ -73,7 +81,7 @@ export async function POST(
   const storedRow = await db.select({ lyricsGlossary: schema.songs.lyricsGlossary })
     .from(schema.songs).where(eq(schema.songs.id, id)).get();
   const raw = storedRow?.lyricsGlossary ?? null;
-  const manual = manualGlossaryEntries(raw, GLOSSARY_LANG);
+  const manual = manualGlossaryEntries(raw, glossaryLang);
 
   const extracted = await extractLyricsGlossary(
     existing.title, existing.artist, lines, config, { signal: request.signal },
@@ -83,8 +91,8 @@ export async function POST(
   // With hand-pinned terms a failure needs no marker: their presence alone
   // keeps the state retryable, and the model must not be able to erase them.
   const value = extracted === null && merged.length === 0
-    ? writeGlossaryFailure(raw, GLOSSARY_LANG)
-    : serializeLyricsGlossary(merged, raw, GLOSSARY_LANG);
+    ? writeGlossaryFailure(raw, glossaryLang)
+    : serializeLyricsGlossary(merged, raw, glossaryLang);
 
   const write = await writeSongField(db, {
     id,

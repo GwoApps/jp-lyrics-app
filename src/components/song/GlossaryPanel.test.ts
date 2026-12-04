@@ -40,7 +40,7 @@ interface Harness {
  * a test drives the component the way a real click would.
  */
 function render(
-  props: { value: string | null; editable?: boolean },
+  props: { value: string | null; editable?: boolean; lang?: string },
   responses: { ok: boolean; body?: unknown }[] = [{ ok: true }],
 ): Harness {
   const exports: Record<string, unknown> = {};
@@ -96,6 +96,7 @@ function render(
       songId: 's1',
       value: props.value,
       editable: props.editable ?? true,
+      lang: props.lang,
       onSaved: (entries: unknown) => { saved = entries; },
       onNotify: (type: string, message: string) => { notice = { type, message }; },
     });
@@ -166,7 +167,9 @@ test('removing one entry writes the remaining table back', async () => {
   await flush();
   assert.equal(h.requests.length, 1);
   assert.equal(h.requests[0].url, '/api/songs/s1');
-  assert.deepEqual(h.requests[0].body, { lyrics_glossary: [{ original: '君', translation: '你' }] });
+  assert.deepEqual(h.requests[0].body, {
+    lyrics_glossary: [{ original: '君', translation: '你' }], glossary_lang: 'zh-CN',
+  });
   assert.deepEqual(h.saved(), [{ original: '君', translation: '你' }]);
   assert.deepEqual(h.notice(), { type: 'success', message: 'song.glossarySaved' });
 });
@@ -182,6 +185,7 @@ test('a hand-written entry is appended to the existing table', async () => {
   await flush();
   assert.deepEqual(h.requests[0].body, {
     lyrics_glossary: [{ original: '君', translation: '你' }, { original: '花火', translation: '烟花' }],
+    glossary_lang: 'zh-CN',
   });
 });
 
@@ -205,4 +209,31 @@ test('a rejected save surfaces the server error instead of pretending success', 
   await flush();
   assert.deepEqual(h.notice(), { type: 'error', message: 'song.glossaryDuplicate' });
   assert.equal(h.saved(), null);
+});
+
+test('a non-Chinese language reads and writes only its own table (#558)', async () => {
+  const stored = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }],
+    'en-US': [{ original: '夜', translation: 'night' }],
+  });
+  const h = render({ value: stored, lang: 'en-US' });
+  assert.match(h.texts(), /夜/);
+  assert.match(h.texts(), /night/);
+  assert.doesNotMatch(h.texts(), /花火/);
+  const removeButton = h.buttons().find((node) => node.props['aria-label'] === 'song.glossaryRemove');
+  assert.ok(removeButton);
+  h.click(removeButton);
+  await flush();
+  assert.deepEqual(h.requests[0].body, { lyrics_glossary: [], glossary_lang: 'en-US' });
+});
+
+test('re-extraction names the target language so it cannot overwrite another table (#558, #597)', async () => {
+  const h = render({ value: null, lang: 'en-US' });
+  const reExtract = h.buttons().find((node) => String(node.props.children).includes('song.glossaryReExtract'));
+  assert.ok(reExtract);
+  h.click(reExtract);
+  await flush();
+  assert.equal(h.requests.length, 1);
+  assert.equal(h.requests[0].url, '/api/songs/s1/glossary');
+  assert.deepEqual(h.requests[0].body, { lang: 'en-US' });
 });

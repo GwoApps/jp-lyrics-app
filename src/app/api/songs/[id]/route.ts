@@ -8,7 +8,7 @@ import { cleanupSongCover } from '@/lib/song-cover-cleanup';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { findLrcConflicts, resolveTimelineSave } from '@/lib/lrc';
 import { buildSongUpdateSet } from '@/lib/song-update';
-import { applyManualPins, validateGlossaryInput } from '@/lib/lyrics-glossary';
+import { GLOSSARY_LANG, applyManualPins, validateGlossaryInput } from '@/lib/lyrics-glossary';
 import { clearSongTranslations, listSongTranslationLangs, readSongTranslation } from '@/lib/song-translations';
 
 /** Strip internal email while exposing server-authoritative capabilities. */
@@ -158,7 +158,15 @@ export async function PUT(
   const db = getDB();
   const { id } = await params;
   const body = await request.json();
-  const { title, artist, lyrics_raw, lyrics_synced, reading_scheme, reading_scheme_confirmed, clear_furigana, clear_translation, clear_reasoning, clear_glossary, cover_palette, source_lyrics, lyrics_glossary } = body;
+  const { title, artist, lyrics_raw, lyrics_synced, reading_scheme, reading_scheme_confirmed, clear_furigana, clear_translation, clear_reasoning, clear_glossary, cover_palette, source_lyrics, lyrics_glossary, glossary_lang } = body;
+  const requestedGlossaryLang = typeof glossary_lang === 'string' ? glossary_lang.trim() : '';
+  // Reject garbage rather than silently writing the wrong language's table.
+  // The empty string is kept as "caller did not specify" so existing clients
+  // (the song editor) keep using the default Chinese table.
+  if (requestedGlossaryLang && !/^[A-Za-z0-9_-]{1,30}$/.test(requestedGlossaryLang)) {
+    return NextResponse.json({ error: 'invalid_glossary_lang' }, { status: 400 });
+  }
+  const glossaryLang = requestedGlossaryLang || GLOSSARY_LANG;
 
   if (cover_palette !== undefined && cover_palette !== null && !isCoverPaletteShape(cover_palette)) {
     return NextResponse.json({ error: 'invalid_cover_palette' }, { status: 400 });
@@ -225,7 +233,7 @@ export async function PUT(
   }
 
   if (submittedGlossary) {
-    glossaryPatch = { lyrics_glossary: applyManualPins(submittedGlossary, existing.lyrics_glossary) };
+    glossaryPatch = { lyrics_glossary: applyManualPins(submittedGlossary, existing.lyrics_glossary, glossaryLang) };
   }
 
   // Minimal-set UPDATE: only fields present in the payload are written, with
@@ -235,7 +243,7 @@ export async function PUT(
     title, artist, cover_palette, reading_scheme, reading_scheme_confirmed,
     lyrics_raw, lyrics_synced, clear_furigana, clear_translation, clear_reasoning, clear_glossary,
     ...glossaryPatch,
-  });
+  }, { glossaryLang });
 
   const updatedRow = await db.update(schema.songs)
     .set(set)

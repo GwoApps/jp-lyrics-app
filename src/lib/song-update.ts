@@ -34,7 +34,10 @@ export function buildSongUpdateSet(
      */
     lyrics_glossary?: GlossaryEntry[] | null;
   },
+  /** Language the glossary write belongs to (#558); defaults to Chinese. */
+  options: { glossaryLang?: string } = {},
 ): Record<string, unknown> {
+  const glossaryLang = options.glossaryLang?.trim() || GLOSSARY_LANG;
   const { title, artist, cover_palette, reading_scheme, reading_scheme_confirmed, clear_furigana, clear_translation, clear_reasoning, clear_glossary, lyrics_glossary } = body;
   const set: Record<string, unknown> = {};
 
@@ -123,10 +126,10 @@ export function buildSongUpdateSet(
   if (clear_glossary === true) {
     set.lyricsGlossary = null;
   } else if (effectiveNewRaw !== undefined) {
-    const manual = manualGlossaryEntries(existing.lyrics_glossary ?? null);
+    const manual = manualGlossaryEntries(existing.lyrics_glossary ?? null, glossaryLang);
     // Replace only the effective language's table: other languages (if any)
     // survive in the keyed column instead of being flattened away.
-    const kept = serializeLyricsGlossary(manual.length > 0 ? manual : null, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
+    const kept = serializeLyricsGlossary(manual.length > 0 ? manual : null, existing.lyrics_glossary ?? null, glossaryLang);
     set.lyricsGlossary = sql`CASE WHEN ${effectiveNewRaw} != lyrics_raw THEN ${kept} ELSE lyrics_glossary END`;
   }
 
@@ -136,7 +139,7 @@ export function buildSongUpdateSet(
   if (lyrics_glossary !== undefined) {
     set.lyricsGlossary = lyrics_glossary === null
       ? null
-      : serializeLyricsGlossary(lyrics_glossary, existing.lyrics_glossary ?? null, GLOSSARY_LANG);
+      : serializeLyricsGlossary(lyrics_glossary, existing.lyrics_glossary ?? null, glossaryLang);
   }
 
   // reading_scheme_confirmed auto-reset: when lyrics content changes and the
