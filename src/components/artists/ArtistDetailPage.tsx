@@ -89,7 +89,7 @@ function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boole
   return (
     <div className="artists-page artist-detail" onClickCapture={(event) => { if ((event.target as Element).closest('a[href], .artist-back-navigation button')) saveBeforeNavigation(); }}>
       <ArtistBackButton />
-      <ArtistProfileHeader key={name} name={data?.artist.name ?? initial?.name ?? name} />
+      {!(state.status === 'error' && state.notFound) && <ArtistProfileHeader key={name} name={data?.artist.name ?? initial?.name ?? name} />}
       {state.status === 'loading' && (initial
         ? <InitialArtistLibrary payload={initial} />
         : <ArtistDetailLoading />)}
