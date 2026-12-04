@@ -12,6 +12,7 @@ import {
 import { PIP_THEME_EVENT } from '@/lib/pip-theme';
 import {
   isSyncEnabled,
+  resolveSyncSetting,
   syncSettingsToLocalStorage,
   mergeSettingsWithLocal,
   setSyncEnabled,
@@ -133,8 +134,12 @@ export default function SettingsPage() {
       // seed the form from it so the page reflects the local-only preferences.
       // This effect intentionally synchronizes the form with an external store
       // when the persisted master switch changes after saving.
+      const merged = mergeSettingsWithLocal({}, (lsKey) => localStorage.getItem(lsKey)) as SettingsMap;
+      // No fetch happens here, but the form must still show the local master
+      // switch instead of treating a missing sync_settings key as off.
+      merged.sync_settings = resolveSyncSetting({});
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSettings(mergeSettingsWithLocal({}, (lsKey) => localStorage.getItem(lsKey)) as SettingsMap);
+      setSettings(merged);
       setLoading(false);
       return;
     }
@@ -149,6 +154,9 @@ export default function SettingsPage() {
           data?.settings ?? {},
           (lsKey) => localStorage.getItem(lsKey),
         ) as SettingsMap;
+        // mergeSettingsWithLocal may copy a local `false`, but when neither
+        // side has a value the form must reflect the effective default (on).
+        merged.sync_settings = resolveSyncSetting(merged);
         setSettings(merged);
       })
       .finally(() => setLoading(false));
@@ -186,7 +194,7 @@ export default function SettingsPage() {
     try {
       // The sync switch always rides along so it survives a device change. When
       // sync is off, only the switch itself is sent; everything else stays local.
-      const syncOn = settings.sync_settings === 'true';
+      const syncOn = resolveSyncSetting(settings) === 'true';
       const payload: SettingsPayload = { sync_settings: String(syncOn) };
       if (syncOn) {
         // The form is the local ∪ server union, so sending the whole patch

@@ -13,16 +13,20 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
   exports,
   require: (specifier: string) => {
     if (specifier === '@/components/artists/ArtistDetailPage') return { default: 'artist-detail' };
-    // Metadata locale lookup is irrelevant to this decoding test; keep the VM
-    // offline instead of pulling in the full root layout (React, CSS, ...).
-    if (specifier === '@/app/layout') return { readRequestLocaleForMetadata: async () => 'ja' };
-    if (specifier === '@/lib/route-metadata') return { artistDetailDescription: (value: string) => value };
+    if (specifier === '@/components/artists/InitialArtistLibrary') return { InitialArtistProvider: 'artist-provider' };
+    // Keep the VM offline: stub all server-facing imports. This test only cares
+    // that the raw page segment is decoded exactly once.
+    if (specifier === '@/app/layout') return { readRequestLocaleForMetadata: async () => 'ja', resolveSiteOrigin: async () => null };
+    if (specifier === '@/lib/route-metadata') return { buildArtistMetadata: () => ({}) };
+    if (specifier === '@/lib/artist-page-data') return { loadArtistPageData: async (value: string) => ({ name: value, imageUrl: null, ssr: null }) };
     return require(specifier);
   },
 });
 for (const name of ['明透', 'AC/DC', '100% Artist', 'Literal %20 name', 'A & B']) {
   test(`artist page decodes its raw Next page segment exactly once: ${name}`, async () => {
     const page = await exports.default!({ params: Promise.resolve({ name: encodeURIComponent(name) }) });
-    assert.equal(page.props.name, name);
+    // The page now wraps the detail page in an SSR provider; the decoded name
+    // is passed to the child element.
+    assert.equal((page.props as unknown as { children: ReactElement<{ name: string }> }).children.props.name, name);
   });
 }

@@ -9,6 +9,15 @@
   "background_color": "#0a0a0a",
   "theme_color": "#a78bfa",
   "orientation": "portrait-primary",
+  "share_target": {
+    "action": "/songs/new",
+    "method": "GET",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "url": "url"
+    }
+  },
   "icons": [
     {
       "src": "/icon-192x192.png?v=lyrics-v1",

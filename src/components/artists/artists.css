@@ -104,6 +104,10 @@
 .artist-tabs button[aria-selected='true'] { border-color: var(--foreground); color: var(--foreground); font-weight: 600; }
 .artist-tabs button > span { font-size: 11px; font-variant-numeric: tabular-nums; }
 .artist-songs { list-style: none; padding: 0; margin: 0; }
+.artist-ssr-library { color: var(--foreground); }
+.artist-ssr-library .artist-song-title { text-decoration: none; }
+.artist-ssr-library .artist-song-title:hover { text-decoration: underline; text-underline-offset: 3px; }
+.artist-ssr-more { margin: 8px 4px; color: var(--muted-foreground); font-size: 12px; }
 .artist-song { display: flex; align-items: center; min-width: 0; gap: 12px; padding: 12px 4px; border-bottom: 1px solid var(--border); }
 .artist-song:last-child { border-bottom: none; }
 .artist-song-cover { flex: none; }

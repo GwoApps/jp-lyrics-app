@@ -42,6 +42,8 @@ interface SongFormProps {
   showLinkcore?: boolean;
   showCantonesePlaceholders?: boolean;
   spotifyTrackId?: string | null;
+  /** Spotify URI kept alongside the id (share-target prefills may only provide one). */
+  spotifyUri?: string | null;
   /** Saves via the page's endpoint (POST for create, PUT for edit); resolves to the new song id. */
   onSave: (body: Record<string, string | boolean>) => Promise<{ id: string }>;
   cancelHref: string;
@@ -67,6 +69,7 @@ export default function SongForm({
   showLinkcore = false,
   showCantonesePlaceholders = false,
   spotifyTrackId = null,
+  spotifyUri = null,
   onSave,
   cancelHref,
   saveLabel,
@@ -266,7 +269,10 @@ export default function SongForm({
           else body.lyrics_raw = lyrics;
         }
         if (readingSchemeConfirmed) body.reading_scheme = readingScheme;
-        if (spotifyTrackId) body.spotify_track_id = spotifyTrackId;
+        if (spotifyTrackId) {
+          body.spotify_track_id = spotifyTrackId;
+          if (spotifyUri) body.spotify_uri = spotifyUri;
+        }
       } else {
         if (lyricsChanged) {
           if (lyricsMode === 'lrc') body.lyrics_synced = lyrics;

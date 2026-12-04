@@ -3,6 +3,7 @@
 import type { FuriganaSegment, FuriganaLine } from './types';
 import { COMPOUND_READINGS, isKanji, katakanaToHiragana } from './compound-readings';
 import { splitJapaneseKanjiReading } from './japanese-kanji-reading';
+import { isNonJapaneseCreditLine } from './credit-line';
 
 // Singleton tokenizer — loaded once, reused across all calls
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -124,6 +125,12 @@ export async function convertToFuriganaClient(rawLyrics: string): Promise<Furiga
   const result: FuriganaLine[] = [];
 
   for (const line of lines) {
+    // Issue #606: Chinese credit labels are not Japanese; leave them as
+    // plain text instead of letting kuromoji invent ruby for 作词/作曲.
+    if (isNonJapaneseCreditLine(line)) {
+      result.push({ segments: line ? [{ text: line, reading: '' }] : [] });
+      continue;
+    }
     if (line.trim() === '') {
       // A CRLF blank row becomes "\r" after splitting on "\n". Keep its
       // original characters so the server's exact-source validation succeeds.

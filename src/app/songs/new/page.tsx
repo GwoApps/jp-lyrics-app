@@ -12,6 +12,10 @@ export default function NewSongPage() {
   const { t } = useI18n();
   const searchParams = useSearchParams();
   const [prefill] = useState(() => readSongPrefill(searchParams));
+  // Web Share Target sends only title/text/url; if none of them is a Spotify
+  // track, keep the title but tell the user why the link was not imported.
+  const sharedLinkRejected = !!(searchParams.get('text')?.trim() || searchParams.get('url')?.trim())
+    && !prefill.spotifyTrackId;
 
   // Form dirty state drives the unsaved-changes guard for the breadcrumb,
   // cancel button, browser back/forward and unload.
@@ -46,6 +50,12 @@ export default function NewSongPage() {
 
       <h1 className="text-lg font-semibold tracking-tight mb-6 sm:mb-8">{t('new.title')}</h1>
 
+      {sharedLinkRejected && (
+        <p role="status" className="mb-5 rounded-md border border-[var(--border)] bg-[var(--accent)] px-3 py-2 text-xs text-[var(--muted-foreground)]">
+          {t('new.shareTargetUnsupported')}
+        </p>
+      )}
+
       <SongForm
         ns="new"
         mode="create"
@@ -56,6 +66,7 @@ export default function NewSongPage() {
         showLinkcore
         showCantonesePlaceholders
         spotifyTrackId={prefill.spotifyTrackId}
+        spotifyUri={prefill.spotifyUri}
         onSave={handleSave}
         onDirtyChange={setFormDirty}
         guardNavigate={guardNavigate}

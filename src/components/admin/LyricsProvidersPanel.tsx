@@ -63,12 +63,22 @@ function providerErrorMessage(
   return errorKey ? t(errorKey) : t(fallbackKey);
 }
 
+interface LyricsProvidersPanelProps {
+  /**
+   * Mirror of the create/edit dialog's visibility (ISSUE #609): a deep link to
+   * /admin/lyrics-providers opens the editor, so the route needs to observe it.
+   * Undefined leaves the panel in charge, exactly as before.
+   */
+  editOpen?: boolean;
+  onEditOpenChange?: (open: boolean) => void;
+}
+
 /**
  * Admin "歌词源" panel (ISSUE #148 Phase 2): CRUD / test / reorder / enable &
  * disable global HTTP lyrics providers. Only renders for admins (the parent
  * admin route already enforces server-side 403 for non-admins).
  */
-export default function LyricsProvidersPanel() {
+export default function LyricsProvidersPanel({ editOpen, onEditOpenChange }: LyricsProvidersPanelProps = {}) {
   const { t } = useI18n();
   const [data, setData] = useState<ListResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -84,7 +94,14 @@ export default function LyricsProvidersPanel() {
   const [panelNotice, setPanelNotice] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   // Dialog visibility is a dedicated flag so create (editing=null) and edit
   // (editing!=null) both work through the same dialog.
-  const [dialogOpen, setDialogOpen] = useState(false);
+  const [dialogOpenState, setDialogOpenState] = useState(false);
+  const dialogControlled = editOpen !== undefined;
+  const dialogOpen = dialogControlled ? editOpen : dialogOpenState;
+  const setDialogOpen = useCallback((next: boolean) => {
+    setDialogOpenState(next);
+    if (!next) setEditing(null);
+    onEditOpenChange?.(next);
+  }, [onEditOpenChange]);
   // Row awaiting delete confirmation; the ConfirmDialog (danger variant) is
   // the only delete confirmation path (ISSUE #305 — no native window.confirm).
   const [deleteTarget, setDeleteTarget] = useState<ProviderWire | null>(null);

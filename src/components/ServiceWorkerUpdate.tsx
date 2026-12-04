@@ -4,7 +4,8 @@ import { useEffect, useState } from 'react';
 import Toast from '@/components/Toast';
 import { useI18n } from '@/lib/i18n';
 import { shouldAnnounceUpdate } from '@/lib/sw-update';
-import { OFFLINE_IDENTITY_HEADER } from '@/lib/offline-identity';
+import { refreshAuthSession } from '@/lib/auth-session';
+import { getCurrentAccount, subscribeCurrentAccount } from '@/lib/current-account';
 
 const UPDATE_CHECK_INTERVAL_MS = 60 * 60 * 1000; // hourly
 /** Matches the previous inline toast, which hid itself after 15s. */
@@ -18,21 +19,6 @@ const TOAST_LIFETIME_MS = 15_000;
  * test could reach it.
  */
 
-/** Tell the worker which account's offline cache may be used. */
-async function syncOfflineIdentity() {
-  if (!('serviceWorker' in navigator)) return;
-  try {
-    const response = await fetch('/api/me', { cache: 'no-store' });
-    const identity = response.headers.get(OFFLINE_IDENTITY_HEADER);
-    const worker = navigator.serviceWorker.controller
-      || (await navigator.serviceWorker.ready).active;
-    if (identity && worker) worker.postMessage({ type: 'OFFLINE_IDENTITY', identity });
-  } catch {
-    // Offline or transient failure: keep the last known identity; the worker
-    // will never serve a snapshot for an account it has not been told about.
-  }
-}
-
 export default function ServiceWorkerUpdate() {
   const { t } = useI18n();
   const [updateReady, setUpdateReady] = useState(false);
@@ -44,6 +30,25 @@ export default function ServiceWorkerUpdate() {
     const hadController = navigator.serviceWorker.controller !== null;
     let timer: number | undefined;
     let cancelled = false;
+    let registration: ServiceWorkerRegistration | undefined;
+    let sent: { worker: ServiceWorker; account: NonNullable<ReturnType<typeof getCurrentAccount>> } | undefined;
+
+    // Late registration/activation reads the latest validated identity, not a
+    // value captured before a login or logout. No second /api/me request.
+    const syncOfflineIdentity = () => {
+      const account = getCurrentAccount();
+      const worker = navigator.serviceWorker.controller || registration?.active;
+      if (!account?.offlineIdentity || !worker || (sent?.worker === worker && sent.account === account)) return;
+      try {
+        worker.postMessage({ type: 'OFFLINE_IDENTITY', identity: account.offlineIdentity });
+        sent = { worker, account };
+      } catch { /* A replacement controller will receive the current account. */ }
+    };
+    const unsubscribe = subscribeCurrentAccount(syncOfflineIdentity);
+    const onOnline = () => { void refreshAuthSession().catch(() => {}); };
+    window.addEventListener('online', onOnline);
+    navigator.serviceWorker.addEventListener('controllerchange', syncOfflineIdentity);
+    syncOfflineIdentity();
 
     // The worker can reach `activated` between `register()` resolving and the
     // listener attaching, so check the current state once as well.
@@ -58,24 +63,23 @@ export default function ServiceWorkerUpdate() {
 
     navigator.serviceWorker
       .register('/sw.js', { scope: '/' })
-      .then(async (reg) => {
+      .then((reg) => {
         if (cancelled) return;
+        registration = reg;
         reg.update();
         timer = window.setInterval(() => reg.update(), UPDATE_CHECK_INTERVAL_MS);
         watch(reg.installing);
         reg.addEventListener('updatefound', () => watch(reg.installing));
-        await syncOfflineIdentity();
+        syncOfflineIdentity();
       })
       .catch((err) => console.warn('[SW] registration failed:', err));
-
-    // Re-check after every auth revalidation (login / logout / account switch).
-    const onAuth = () => { void syncOfflineIdentity(); };
-    window.addEventListener('jplrc:auth-session-updated', onAuth);
 
     return () => {
       cancelled = true;
       if (timer !== undefined) window.clearInterval(timer);
-      window.removeEventListener('jplrc:auth-session-updated', onAuth);
+      unsubscribe();
+      window.removeEventListener('online', onOnline);
+      navigator.serviceWorker.removeEventListener('controllerchange', syncOfflineIdentity);
     };
   }, []);
 

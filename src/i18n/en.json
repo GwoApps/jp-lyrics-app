@@ -703,7 +703,8 @@
     "lyrics_not_found": "No importable lyrics were found on this Linkcore page",
     "linkcoreImportFailed": "Could not import Linkcore lyrics",
     "readingSchemeHint": "Changing the scheme clears existing annotations and regenerates them with the selected scheme.",
-    "timestampsNotOrdered": "LRC timestamps must be strictly increasing. Check lines with identical or non-increasing timestamps."
+    "timestampsNotOrdered": "LRC timestamps must be strictly increasing. Check lines with identical or non-increasing timestamps.",
+    "shareTargetUnsupported": "Only Spotify track links can be imported here. Fill in the song details manually."
   },
   "furigana": {
     "title": "Correct Annotations",

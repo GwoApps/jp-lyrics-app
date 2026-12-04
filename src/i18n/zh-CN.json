@@ -703,7 +703,8 @@
     "linkcore_invalid_content_type": "该 Linkcore 链接不是歌词页面",
     "lyrics_not_found": "该 Linkcore 页面没有可导入的歌词",
     "linkcoreImportFailed": "导入 Linkcore 歌词失败",
-    "timestampsNotOrdered": "LRC 时间戳必须严格递增。请检查时间相同或非递增的行。"
+    "timestampsNotOrdered": "LRC 时间戳必须严格递增。请检查时间相同或非递增的行。",
+    "shareTargetUnsupported": "这里只能识别 Spotify 曲目链接，请手动填写歌曲信息。"
   },
   "furigana": {
     "title": "纠正注音",

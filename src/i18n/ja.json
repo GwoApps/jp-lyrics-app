@@ -703,7 +703,8 @@
     "lyrics_not_found": "このLinkcoreページに取り込める歌詞がありません",
     "linkcoreImportFailed": "Linkcoreの歌詞の取り込みに失敗しました",
     "readingSchemeHint": "ふりがなの方式を切り替えると、既存のふりがなが消去され、新しい方式で再生成されます。",
-    "timestampsNotOrdered": "LRC のタイムスタンプは厳密に昇順である必要があります。同一または非昇順の行を確認してください。"
+    "timestampsNotOrdered": "LRC のタイムスタンプは厳密に昇順である必要があります。同一または非昇順の行を確認してください。",
+    "shareTargetUnsupported": "ここに取り込めるのは Spotify の曲リンクのみです。曲情報を手動で入力してください。"
   },
   "furigana": {
     "title": "ふりがなを修正",

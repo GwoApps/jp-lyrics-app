@@ -19,7 +19,7 @@ import FavoriteCategoriesDialog, { type FavoriteCategories } from '@/components/
 import PlaylistImportDialog from '@/components/home/PlaylistImportDialog';
 import { findBestMatch, isSongPlaying } from '@/lib/match';
 import { useNowPlaying } from '@/hooks/useNowPlaying';
-import { useAuthSession } from '@/lib/auth-session';
+import { applySignedOutSession, useAuthSession } from '@/lib/auth-session';
 import { cacheSongCovers } from '@/lib/song-cover-cache';
 import { buildManualCreateUrl } from '@/lib/song-prefill';
 import { setCachedSongs, useCachedSongs } from '@/lib/song-list-cache';
@@ -90,7 +90,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const { session, updateSession } = useAuthSession();
+  const { session } = useAuthSession();
   // A cached session renders immediately; the hook revalidates it on every page entry.
   const spotify = session?.spotify ?? null;
   const currentUser = session?.user ?? null;
@@ -336,7 +336,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const handleDisconnect = async () => {
     const response = await fetch('/api/spotify/status', { method: 'DELETE' });
-    if (response.ok) updateSession({ user: null, spotify: { connected: false } });
+    if (response.ok) applySignedOutSession();
   };
 
   const handleImport = async () => {
@@ -646,7 +646,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const renderSongCard = (song: SongItem, variant: 'list' | 'grid', hideCover = false) => {
     const isPlaying = nowPlaying?.is_playing && isSongPlaying(song, nowPlaying.track, currentUser?.email);
-    const searchSnippet = buildSearchSnippet(song.search_text, searchTermList);
+    const searchSnippet = buildSearchSnippet(song.search_lines, searchTermList);
     return (
       <SongItemCard
         key={song.id}

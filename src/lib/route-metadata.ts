@@ -7,6 +7,7 @@
 import type { Metadata } from 'next';
 import { APP_DESCRIPTION, APP_NAME_NEUTRAL, APP_NAME_SHORT } from './app-identity';
 import { asLocale, type Locale } from './locale';
+import { artistHref } from './artists';
 
 export const SITE_NAME = APP_NAME_SHORT;
 export const DEFAULT_DESCRIPTION: Record<Locale, string> = {
@@ -120,7 +121,7 @@ export function buildSongMetadata({
     openGraph: {
       type: 'music.song',
       siteName: SITE_NAME,
-      locale: lang === 'ja' ? 'ja_JP' : lang === 'en' ? 'en_US' : lang === 'zh-TW' ? 'zh_TW' : 'zh_CN',
+      locale: ogLocale(lang),
       title: name,
       description,
       url: pageUrl,
@@ -131,6 +132,61 @@ export function buildSongMetadata({
       title: name,
       description,
       ...(images ? { images } : {}),
+    },
+  };
+}
+
+/** Open Graph locale tag for one of the four supported dialects. */
+function ogLocale(lang: Locale): string {
+  return lang === 'ja' ? 'ja_JP' : lang === 'en' ? 'en_US' : lang === 'zh-TW' ? 'zh_TW' : 'zh_CN';
+}
+
+/**
+ * Share-card metadata for `/artists/[name]` (issue #603).
+ *
+ * `visible` must come from an ACL-checked artist-library lookup: an empty or
+ * unknown artist (or one with no songs the viewer may see) gets the generic
+ * shell metadata and NO OG/Twitter card, so a crawler never advertises a
+ * misleading artist. The name is kept verbatim; only the surrounding copy is
+ * localized, mirroring `artistDetailDescription`.
+ */
+export function buildArtistMetadata({
+  name, locale, imageUrl, siteOrigin, visible,
+}: {
+  name: string;
+  locale?: string | null;
+  imageUrl?: string | null;
+  siteOrigin?: string | null;
+  visible: boolean;
+}): Metadata {
+  const value = (name ?? '').trim();
+  if (!visible || !value) return { title: { absolute: APP_NAME_NEUTRAL }, description: APP_DESCRIPTION };
+  const lang = asLocale(locale);
+  const description = artistDetailDescription(value, lang);
+  const absolutePath = (path: string) => siteOrigin ? new URL(path, siteOrigin).href : path;
+  const pageUrl = absolutePath(artistHref(value));
+  // Only a public http(s) portrait may be an OG image; the site icon is the
+  // neutral fallback and calls for Twitter's small summary card.
+  const portrait = safeHttpUrl(imageUrl);
+  const images = [portrait ?? absolutePath('/icon-512x512.png')];
+  return {
+    title: value,
+    description,
+    alternates: { canonical: pageUrl },
+    openGraph: {
+      type: 'profile',
+      siteName: SITE_NAME,
+      locale: ogLocale(lang),
+      title: value,
+      description,
+      url: pageUrl,
+      images,
+    },
+    twitter: {
+      card: portrait ? 'summary_large_image' : 'summary',
+      title: value,
+      description,
+      images,
     },
   };
 }

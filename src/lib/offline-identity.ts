@@ -13,7 +13,7 @@
  * client — only this non-reversible digest, in a readable response header.
  */
 export const OFFLINE_IDENTITY_HEADER = 'X-Offline-Identity';
-const ANONYMOUS_IDENTITY = 'anon';
+export const ANONYMOUS_IDENTITY = 'anon';
 
 /** SHA-256 → stable base64url digest, computed with Web Crypto (Node + Workers). */
 export async function deriveOfflineIdentity(userId: string | undefined): Promise<string> {

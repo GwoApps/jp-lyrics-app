@@ -14,6 +14,7 @@ import {
   type LibraryExportPayload,
   type LibraryExportTranslation,
 } from './library-export.ts';
+import { GLOSSARY_LANG, parseStoredGlossaries } from './lyrics-glossary.ts';
 
 export interface LibraryImportOptions {
   /** merge = fill missing songs only; replace = overwrite every existing song. */
@@ -93,6 +94,18 @@ function jsonLines(value: unknown): string {
 
 function jsonValue(value: unknown): string {
   return JSON.stringify(value ?? []);
+}
+
+/**
+ * Normalize a backup glossary into the on-disk language-keyed shape.
+ * New backups carry the object directly; legacy flat arrays are migrated to
+ * zh-CN, the same default `parseStoredGlossaries()` uses when reading a song.
+ */
+function parseGlossary(value: unknown): string {
+  const raw = value === null || value === undefined
+    ? null
+    : typeof value === 'string' ? value : JSON.stringify(value);
+  return JSON.stringify(parseStoredGlossaries(raw, GLOSSARY_LANG));
 }
 
 /** Canonical per-language rows for the write step, derived from v3's map or v2's flat array. */
@@ -180,7 +193,7 @@ function parsePayload(raw: string): LibraryExportPayload {
       translation: jsonLines(translationLines),
       translation_lang: translationLang,
       translation_reasoning: nullableText(entry.translation_reasoning, MAX_STRING),
-      glossary: jsonValue(entry.glossary ?? []),
+      glossary: parseGlossary(entry.glossary),
       metadata: {
         lyrics_source: text(song.lyrics_source) || 'manual',
         lyrics_confidence: finiteNumber(song.lyrics_confidence, 100),
