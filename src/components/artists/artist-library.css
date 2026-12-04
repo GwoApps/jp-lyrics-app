@@ -31,3 +31,8 @@
 @media (min-width: 640px) { .artist-library-selects { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 479px) { .artist-library-song-actions { flex-direction: column; } .artist-library-song { gap: 9px; } }
 @media (max-width: 359px) { .artist-library-selects { grid-template-columns: repeat(2, minmax(0, 1fr)); } .artist-library-controls { column-gap: 6px; } }
+/* ISSUE #624: clarify what artist-detail search covers, and show the lyric
+   line that actually matched (translations / romanized readings only). */
+.artist-library-scope-note { margin: -6px 0 10px; color: var(--muted-foreground); font-size: 12px; line-height: 1.6; }
+.artist-library-song-snippet { margin-top: 5px; color: var(--muted-foreground); font-size: 11px; line-height: 1.5; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.artist-library-song-snippet mark { background: transparent; color: var(--primary); font-weight: 600; }

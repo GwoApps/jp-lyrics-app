@@ -83,7 +83,7 @@ function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boole
       if (loginRequired) void refreshAuthSession().catch(() => {});
     }
   };
-  const songList = (items: ArtistLibrarySong[], showArtist = true) => <ArtistLibrarySongs songs={items} showArtist={showArtist} signedIn={signedIn} favoriteOverrides={favoriteOverrides} onFavorite={(song) => { setFavoriteError(null); setFavoriteSong(song); }} />;
+  const songList = (items: ArtistLibrarySong[], showArtist = true) => <ArtistLibrarySongs songs={items} showArtist={showArtist} query={view.query} signedIn={signedIn} favoriteOverrides={favoriteOverrides} onFavorite={(song) => { setFavoriteError(null); setFavoriteSong(song); }} />;
   const emptyFiltered = <div className="artists-state"><p>{t('artistLibrary.noMatches')}</p><button type="button" className="artists-button" onClick={reset}>{t('artistLibrary.reset')}</button></div>;
 
   return (
@@ -97,6 +97,7 @@ function ArtistDetailContent({ name, signedIn }: { name: string; signedIn: boole
       {data && <>
         <p className="artist-library-scope">{t('artists.localLibrary')}<span>{t('home.songCount', { count: data.songs.length })}</span><span>{t('home.albumCount', { count: data.albums.length })}</span></p>
         <ArtistLibraryControls view={view} onChange={updateView} panelId={`${tabId}-filters`} />
+        <p className="artist-library-scope-note">{t('artistLibrary.searchScope')}</p>
         <p className="artist-library-results" role="status">{t('artistLibrary.matchingCounts', { songs: songs.length, albums: albums.length })}</p>
         {favoriteError && <div className="artist-library-favorite-error" role="alert"><span>{t(favoriteError.loginRequired ? 'artistLibrary.loginToFavorite' : 'artistLibrary.favoriteReadFailed')}</span>{favoriteError.loginRequired ? <SpotifyLoginButton className="artists-text-button">{t('artistLibrary.login')}</SpotifyLoginButton> : <button type="button" className="artists-text-button" onClick={() => void verifyFavorite(favoriteError.songId)}>{t('common.reload')}</button>}</div>}
         <div className="artist-tabs" role="tablist" aria-label={t('artists.localLibrary')}>

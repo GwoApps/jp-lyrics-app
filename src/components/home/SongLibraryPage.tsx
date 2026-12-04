@@ -756,6 +756,13 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
         onViewModeChange={changeSongViewMode}
       />
 
+      {/* Say what the shared haystack actually covers (ISSUE #624). The query
+          still runs locally over title/artist/album plus derived translation and
+          romanized lyric lines; no original-lyric search is claimed (PR #381). */}
+      <p className="home-search-scope text-xs text-[var(--muted-foreground)] mt-1 mb-3">
+        {t(listKind === 'albums' ? 'home.searchScopeAlbums' : 'home.searchScopeSongs')}
+      </p>
+
       {/* Favorite categories appear directly below the Favorites filter. */}
       {currentUser && favoritesOnly && (
         <CollectionsPanel
@@ -883,6 +890,11 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
             ? <Tags className="h-8 w-8 mb-3 text-[var(--muted-foreground)] opacity-20" />
             : <Search className="h-8 w-8 mb-3 text-[var(--muted-foreground)] opacity-20" />}
           <p className="text-sm text-[var(--muted-foreground)]">{noResultsMessage(listKind, appliedSearch, t, activeCollectionName)}</p>
+          {appliedSearch && (
+            <p className="mt-1 text-xs text-[var(--muted-foreground)]">
+              {t(listKind === 'albums' ? 'home.searchScopeAlbums' : 'home.searchScopeSongs')}
+            </p>
+          )}
           <div className="mt-5 flex flex-wrap items-center justify-center gap-2">
             {activeCollectionName && (
               <button onClick={() => setFilterCollection(null)}

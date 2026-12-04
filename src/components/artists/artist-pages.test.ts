@@ -11,6 +11,7 @@ import ts from 'typescript';
 import { artistHref, artistKey, groupArtistAlbums, splitArtists } from '@/lib/artists';
 import { formatDbDate, formatDbDateTime, parseDbTimestamp } from '@/lib/db-time';
 import { matchesSearchTerms, matchesSongSearch, normalizeSearchText, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { buildSearchSnippet } from '@/lib/search-snippet';
 import type { ArtistLibrary } from './types';
 import * as artistDirectory from './artist-directory-model.ts';
 
@@ -58,6 +59,7 @@ function renderPage(file: string, resource: object, props: object = {}, search =
         if (specifier === '@/lib/db-time') return { formatDbDate, formatDbDateTime, parseDbTimestamp };
         if (specifier === '@/lib/artists') return { artistHref, artistKey, groupArtistAlbums, splitArtists };
         if (specifier === '@/lib/search-normalize') return { matchesSearchTerms, matchesSongSearch, normalizeSearchText, searchTerms, songSearchText };
+        if (specifier === '@/lib/search-snippet') return { buildSearchSnippet };
         if (specifier === './useArtistResource') return { useArtistResource: () => ({ state: resource, retry: () => {} }) };
         if (specifier === './artist-directory-model') return artistDirectory;
         if (specifier === '@/components/ui/dropdown-menu') return load(resolve(directory, '../ui/dropdown-menu.tsx'));

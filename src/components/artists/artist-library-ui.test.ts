@@ -11,6 +11,7 @@ import ts from 'typescript';
 import * as artists from '@/lib/artists';
 import { formatDbDate, formatDbDateTime, parseDbTimestamp } from '@/lib/db-time';
 import { matchesSearchTerms, matchesSongSearch, normalizeSearchText, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { buildSearchSnippet } from '@/lib/search-snippet';
 import { defaultLibraryView, type ArtistLibrarySong, type LibraryView } from './artist-library-model.ts';
 
 const require = createRequire(import.meta.url);
@@ -40,6 +41,7 @@ function harness(options: { view?: LibraryView; locale?: string; signedIn?: bool
       if (specifier === '@/lib/db-time') return { formatDbDate, formatDbDateTime, parseDbTimestamp };
       if (specifier === '@/lib/search-normalize') return { matchesSearchTerms, matchesSongSearch, normalizeSearchText, searchTerms, songSearchText };
       if (specifier === '@/lib/artists') return artists;
+      if (specifier === '@/lib/search-snippet') return { buildSearchSnippet };
       if (specifier === '@/lib/auth-session') return { useAuthSession: () => ({ session: { user: options.signedIn === false ? null : { email: 'test@example.test' } } }), refreshAuthSession: async () => null };
       if (specifier === './useArtistResource') return { useArtistResource: () => ({ state: resource, retry() {} }) };
       if (specifier === './useArtistLibraryView' && options.view) return { useArtistLibraryView: () => ({ view: options.view, updateView() {}, saveBeforeNavigation() {} }) };
@@ -174,4 +176,30 @@ for (const locale of ['en', 'ja', 'zh-CN', 'zh-TW']) test(`real row metadata ren
   const html = harness({ locale }).render('ArtistLibrarySongs.tsx', { songs: [songs[0]], signedIn: false, favoriteOverrides: {}, onFavorite() {} });
   assert.match(html, /3:05/);
   assert.doesNotMatch(html, /Invalid Date|NaN|undefined/);
+});
+
+test('ISSUE #624: artist search states its scope and shows the actual lyric match', () => {
+  const h = harness();
+  const page = h.render('ArtistDetailPage.tsx', { name: 'Artist' });
+  assert.match(page, /artistLibrary.searchScope/, 'scope note must be visible on artist detail');
+
+  const withLines: ArtistLibrarySong[] = [song('Matched', {
+    search_lines: [{ text: '在这样懒散的生活里', folded: '在这样懒散的生活里' }],
+  })];
+  const html = h.render('ArtistLibrarySongs.tsx', {
+    songs: withLines, signedIn: false, favoriteOverrides: {}, onFavorite() {}, query: '懒散',
+  });
+  assert.match(html, /artist-library-song-snippet/);
+  assert.match(html, /<mark>懒散<\/mark>/);
+  assert.match(html, /title="在这样懒散的生活里"/);
+
+  const noMatch = h.render('ArtistLibrarySongs.tsx', {
+    songs: withLines, signedIn: false, favoriteOverrides: {}, onFavorite() {}, query: 'nothing',
+  });
+  assert.doesNotMatch(noMatch, /artist-library-song-snippet/, 'no snippet when the query did not hit a lyric line');
+
+  const titleOnly = h.render('ArtistLibrarySongs.tsx', {
+    songs: [song('Matched', { search_lines: [] })], signedIn: false, favoriteOverrides: {}, onFavorite() {}, query: 'Matched',
+  });
+  assert.doesNotMatch(titleOnly, /artist-library-song-snippet/, 'a title hit must not fabricate a lyric snippet');
 });

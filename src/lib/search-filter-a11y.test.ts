@@ -104,3 +104,11 @@ test('an empty category filter gets its own copy and an exit, not the search-emp
   assert.match(page, /collectionSongsLoaded = !!visibleCollection && collectionSongs\?\.id === visibleCollection/);
   assert.match(page, /const activeCollectionName = collectionSongsLoaded/);
 });
+
+test('ISSUE #624: home scope text names the searchable fields and is shown in the empty state', () => {
+  const page = read('components/home/SongLibraryPage.tsx');
+  assert.ok(page.includes("'home.searchScopeAlbums' : 'home.searchScopeSongs'"), 'song/album lists must state what they search');
+  // Scope note is repeated inside the search-empty branch, not only above the list.
+  const empty = page.slice(page.indexOf('noResultsMessage(listKind, appliedSearch'));
+  assert.match(empty, /searchScope(Albums|Songs)/);
+});
