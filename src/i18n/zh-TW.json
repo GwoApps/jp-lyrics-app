@@ -1134,6 +1134,8 @@
     "syncSettings": "跨裝置同步偏好",
     "syncSettingsOn": "開啟後，你的偏好會儲存到帳號，換裝置/新工作階段自動同步。",
     "syncSettingsOff": "關閉後，偏好僅儲存在此裝置瀏覽器，不會同步到帳號。",
+    "syncUnavailable": "暫時無法取得跨裝置設定，目前顯示的是本機偏好。可重試載入已儲存的設定。",
+    "syncRetry": "重試",
     "offlineSection": "離線副本",
     "offlineHint": "本瀏覽器為離線閱讀儲存的歌曲本機副本。占用為估算值，部分瀏覽器不會回報精確大小。",
     "offlineLoading": "正在讀取離線快取…",

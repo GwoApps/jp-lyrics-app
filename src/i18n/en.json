@@ -1134,6 +1134,8 @@
     "syncSettings": "Sync preferences across devices",
     "syncSettingsOn": "When on, your preferences are saved to your account and synced automatically on new devices/sessions.",
     "syncSettingsOff": "When off, preferences stay only in this device's browser and are not synced to your account.",
+    "syncUnavailable": "Cross-device settings are temporarily unavailable. Your local preferences are still shown; try again to load the saved ones.",
+    "syncRetry": "Retry",
     "offlineSection": "Offline copies",
     "offlineHint": "Local song copies kept by this browser for offline reading. Storage is an estimate; some browsers do not report exact sizes.",
     "offlineLoading": "Reading the offline cache…",

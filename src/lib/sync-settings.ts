@@ -57,24 +57,66 @@ export interface MeSettingsResponse {
 export type SettingsPayload = Record<string, string | undefined>;
 
 /**
+ * A distinguishable result for the settings read. `unavailable` covers every
+ * transient problem (5xx, timeout, offline, malformed body); `unauthenticated`
+ * is reserved for an explicit 401 so only a confirmed session loss triggers
+ * the login path (issue #625).
+ */
+export type MeSettingsResult =
+  | { ok: true; data: MeSettingsResponse }
+  | { ok: false; reason: 'unauthenticated' | 'unavailable' };
+
+/**
  * One in-flight GET /api/me/settings per document. Every page that needs the
  * server settings (AppShell bootstrap, translation hook, /settings, share and
  * editor pages) awaits this same promise, so opening a page cannot fire the
  * identical request from several chunks (issue #537). PUT writes go through
  * their own channels and are deliberately not deduped here.
+ *
+ * Both public entry points share the same underlying request; the wrappers are
+ * cached too so concurrent callers of either one observe the same promise.
  */
+let meSettingsResultRequest: Promise<MeSettingsResult> | null = null;
 let meSettingsRequest: Promise<MeSettingsResponse | null> | null = null;
 
-/** Fetch the current user's settings once per document; resolves null on failure. */
+function startMeSettingsRequest() {
+  const result: Promise<MeSettingsResult> = fetch('/api/me/settings', { cache: 'no-store' })
+    .then(async (res): Promise<MeSettingsResult> => {
+      if (res.status === 401) return { ok: false, reason: 'unauthenticated' };
+      if (!res.ok) return { ok: false, reason: 'unavailable' };
+      try {
+        const data = await res.json() as MeSettingsResponse;
+        if (!data || typeof data !== 'object') return { ok: false, reason: 'unavailable' };
+        return { ok: true, data };
+      } catch {
+        return { ok: false, reason: 'unavailable' };
+      }
+    })
+    .catch((): MeSettingsResult => ({ ok: false, reason: 'unavailable' }))
+    .finally(() => {
+      meSettingsResultRequest = null;
+      meSettingsRequest = null;
+    });
+  meSettingsResultRequest = result;
+  meSettingsRequest = result.then((outcome) => (outcome.ok ? outcome.data : null));
+}
+
+/** Fetch settings with the failure reason preserved so callers can offer a retry. */
+export function fetchMeSettingsResult(): Promise<MeSettingsResult> {
+  if (typeof window === 'undefined') return Promise.resolve({ ok: false, reason: 'unavailable' });
+  if (!meSettingsResultRequest) startMeSettingsRequest();
+  const request = meSettingsResultRequest;
+  if (!request) throw new Error('me settings request not initialized');
+  return request;
+}
+
+/** Fetch the current user's settings once per document; resolves null on any failure. */
 export function fetchMeSettings(): Promise<MeSettingsResponse | null> {
   if (typeof window === 'undefined') return Promise.resolve(null);
-  if (!meSettingsRequest) {
-    meSettingsRequest = fetch('/api/me/settings', { cache: 'no-store' })
-      .then((res) => (res.ok ? res.json() as Promise<MeSettingsResponse> : null))
-      .catch(() => null)
-      .finally(() => { meSettingsRequest = null; });
-  }
-  return meSettingsRequest;
+  if (!meSettingsRequest) startMeSettingsRequest();
+  const request = meSettingsRequest;
+  if (!request) throw new Error('me settings request not initialized');
+  return request;
 }
 
 /**
