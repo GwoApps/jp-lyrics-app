@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/navigation/ViewTransitions';
 import Link from 'next/link';
-import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
+import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, CornerDownRight, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
 import ConfirmDialog, { ARTIST_LINK_MARKER, artistLinkedDialogBody } from '@/components/ConfirmDialog';
 import CoverImage from '@/components/CoverImage';
 import FuriganaLineView from '@/components/FuriganaLine';
@@ -21,6 +21,7 @@ import SongTopStatusStack, { StatusLayer } from '@/components/SongTopStatusStack
 import { ToolbarMenu, buildReadingMenuItems, type ToolbarMenuItem } from '@/components/song/ToolbarMenu';
 import { MobileMenu } from '@/components/song/MobileMenu';
 import FuriganaLineDialog from '@/components/song/FuriganaLineDialog';
+import GoToLineDialog from '@/components/song/GoToLineDialog';
 import FavoriteCategoriesDialog from '@/components/home/FavoriteCategoriesDialog';
 import LyricsDiffPreview from '@/components/song/LyricsDiffPreview';
 import DownloadDialog from '@/components/song/DownloadDialog';
@@ -61,7 +62,7 @@ import { copyToClipboard } from '@/lib/clipboard';
 import { parseLyricsGlossary } from '@/lib/lyrics-glossary';
 import { getPiPCapabilities } from '@/lib/pip-support';
 import { formatDbDateTime } from '@/lib/db-time';
-import { resolveSharedLyricLine } from '@/lib/shared-line';
+import { resolveSharedLyricLine, sourceLineVisibleNumber } from '@/lib/shared-line';
 import { copySelectedLyrics, lyricSelectionQuery } from '@/lib/lyric-range';
 import {
   clampLineIndex, isLineCopyShortcut, isLineNavigationShortcut,
@@ -258,6 +259,8 @@ export default function SongViewPage() {
     syncRefs.current.shouldFollowLyrics = () => shouldFollowRange() && shouldFollowImmersive();
   }, [immersiveActive, shouldFollowImmersive, shouldFollowRange]);
   const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
+  const [showGoToLine, setShowGoToLine] = useState(false);
+  const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // One-shot landing: scroll the shared line into view once the lyrics have
   // rendered, without touching playback follow or immersive mode (issue #463).
   useEffect(() => {
@@ -271,8 +274,12 @@ export default function SongViewPage() {
     // Hold the landed row until the shared follow window expires (issue #500).
     immersive.pauseFollowingForSharedLine();
     setHighlightedLine(sharedLine);
-    const timer = setTimeout(() => setHighlightedLine(null), 2500);
-    return () => clearTimeout(timer);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setHighlightedLine(null), 2500);
+    return () => {
+      if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+      highlightTimerRef.current = null;
+    };
   // pauseFollowingForSharedLine is a stable hook callback; adding it to deps
   // makes the hook object appear as a dependency and re-trigger this one-shot.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- the stable callback is intentionally omitted.
@@ -473,6 +480,29 @@ export default function SongViewPage() {
       box.top - container.getBoundingClientRect().top, box.height,
     );
   }, [data.furiganaLines.length]);
+
+  // Manual line jump reuses the deep-link landing path: center the row and
+  // borrow its follow pause. It never seeks playback or toggles any preference.
+  const landOnLine = useCallback((sourceLine: number) => {
+    setShowGoToLine(false);
+    noteScrollRef.current();
+    setFocusedLine(sourceLine);
+    focusedLineRef.current = sourceLine;
+    const line = lineRefs.current[sourceLine];
+    const container = lyricsRef.current;
+    if (!line || !container) return;
+    line.focus({ preventScroll: true });
+    const lineTop = line.getBoundingClientRect().top - container.getBoundingClientRect().top;
+    animateSmoothScroll(container,
+      centeredLyricScrollTop(container.scrollTop, container.clientHeight, lineTop, line.getBoundingClientRect().height));
+    immersive.pauseFollowingForSharedLine();
+    setHighlightedLine(sourceLine);
+    if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
+    highlightTimerRef.current = setTimeout(() => setHighlightedLine(null), 2500);
+  // noteScrollRef and highlightTimerRef are stable refs; pausing is owned by
+  // the stable immersive callback.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [immersive.pauseFollowingForSharedLine]);
 
   const handleLyricsKeyDown = useCallback((event: React.KeyboardEvent<HTMLDivElement>) => {
     if (event.defaultPrevented || event.nativeEvent.isComposing || readingViewOwnsKey(event.target)) return;
@@ -779,6 +809,19 @@ export default function SongViewPage() {
     data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
   };
 
+  const copyLineNumber = async (index: number) => {
+    const visible = sourceLineVisibleNumber(rawLyrics, index);
+    if (visible === null) return;
+    const ok = await copyToClipboard(String(visible));
+    data.showToast(ok ? 'success' : 'error', ok ? t('song.goToLineCopied', { n: String(visible) }) : t('song.copyFailed'));
+  };
+
+  const copyLineLink = async (index: number) => {
+    const link = `${window.location.origin}/songs/${id}?line=${index}`;
+    const ok = await copyToClipboard(link);
+    data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
+  };
+
   const copyLyricTranslation = async (index: number) => {
     const text = data.translations[index]?.trim();
     if (!text) {
@@ -999,6 +1042,12 @@ export default function SongViewPage() {
                 },
               ]}
             />
+            {hasLyrics && furiganaLines.length > 0 && (
+              <button type="button" onClick={() => setShowGoToLine(true)} className={btnCls()}
+                aria-label={t('song.goToLineTitle')} title={t('song.goToLineTitle')}>
+                <CornerDownRight className="h-4 w-4" />
+              </button>
+            )}
             {hasLyrics && furiganaLines.length > 0 && (
               <button type="button" onClick={enterImmersive} ref={immersiveTriggerRef} className={btnCls()}
                 aria-label={t('song.immersiveEnter')} title={t('song.immersiveEnter')}>
@@ -1314,6 +1363,8 @@ export default function SongViewPage() {
                     timestamp={playbackTimestamps[i] != null ? playbackTimestamps[i] : undefined}
                     onSeek={(simulated || (hasSyncData && spotify?.connected && (isSameSong || (immersive.active && spotify.track && isSameSpotifyTrack(song, spotify.track))))) && playbackTimestamps[i] != null ? () => handleSeek(playbackTimestamps[i]!, i) : undefined}
                     onCopyLine={immersive.active ? undefined : () => copyLyricLine(line)}
+                    onCopyLineNumber={immersive.active ? undefined : () => void copyLineNumber(i)}
+                    onCopyLineLink={immersive.active ? undefined : () => void copyLineLink(i)}
                     onCopyTranslation={immersive.active ? undefined : () => copyLyricTranslation(i)}
                     onShareLine={immersive.active ? undefined : () => router.push(`/songs/${id}/share?line=${i}`)}
                     onSelectRange={canSelectLyrics && sourceLines[i]?.trim() ? () => {
@@ -1445,7 +1496,16 @@ export default function SongViewPage() {
         onOpenPiP={handleOpenPiP} onRecolorCover={() => {
           clearCachedSongPalette(id);
           setCoverRefresh((n) => n + 1);
-        }} onToggleDotParams={() => setShowDotParams((v) => !v)} onOpenExperiments={() => setShowExperiments(true)} onOpenDownload={() => setShowDownloadDialog(true)} onOpenCategories={currentUserEmail ? () => setShowFavoriteCategories(true) : undefined} canEdit={canEdit}
+        }} onToggleDotParams={() => setShowDotParams((v) => !v)} onOpenExperiments={() => setShowExperiments(true)} onOpenDownload={() => setShowDownloadDialog(true)} onOpenCategories={currentUserEmail ? () => setShowFavoriteCategories(true) : undefined} onGoToLine={() => setShowGoToLine(true)} canEdit={canEdit}
+      />
+
+      <GoToLineDialog
+        key={showGoToLine ? 'go-to-line-open' : 'go-to-line-closed'}
+        open={showGoToLine}
+        lyricsRaw={data.song.lyrics_raw}
+        totalLines={sourceLines.filter((line) => line.trim()).length}
+        onClose={() => setShowGoToLine(false)}
+        onJump={landOnLine}
       />
 
       {/* Single-line reading correction from the lyric context menu. Keyed per line so

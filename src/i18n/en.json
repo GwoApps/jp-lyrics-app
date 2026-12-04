@@ -534,7 +534,17 @@
     "syncDiffSummary": "Changes: +{added} added, -{removed} removed, ~{changed} modified",
     "syncDiffExpand": "Show all {count} changes",
     "translationAvailableLangs": "Available translations: {langs}",
-    "cached": "Cached"
+    "cached": "Cached",
+    "goToLineTitle": "Go to line",
+    "goToLineHint": "Enter a visible line number (1–{total}). Blank separator rows are skipped.",
+    "goToLinePlaceholder": "Line number",
+    "goToLineAction": "Go",
+    "goToLineInvalid": "Enter a whole number.",
+    "goToLineOutOfRange": "This song has {max} numbered lines.",
+    "goToLineNoLyrics": "This song has no lyrics to jump to.",
+    "goToLineCopied": "Line {n} copied",
+    "copyLineNumber": "Copy line number",
+    "copyLineLink": "Copy link to this line"
   },
   "timeline": {
     "title": "LRC Timeline Editor",

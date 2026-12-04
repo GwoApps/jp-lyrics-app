@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useEffect, useState } from 'react';
-import { Copy, Languages, Share2 } from 'lucide-react';
+import { Copy, Hash, Languages, Link2, Share2 } from 'lucide-react';
 import type { FuriganaLine, ReadingMode, ReadingScheme } from '@/lib/types';
 import { fmtMs } from '@/lib/lrc';
 import {
@@ -28,6 +28,8 @@ export default function FuriganaLineView({
   timestamp,
   onSeek,
   onCopyLine,
+  onCopyLineNumber,
+  onCopyLineLink,
   onShareLine,
   onSelectRange,
   onCorrectFurigana,
@@ -46,6 +48,8 @@ export default function FuriganaLineView({
   timestamp?: number | null;
   onSeek?: (positionMs: number) => void;
   onCopyLine?: () => void;
+  onCopyLineNumber?: () => void;
+  onCopyLineLink?: () => void;
   onShareLine?: () => void;
   onSelectRange?: () => void;
   onCorrectFurigana?: () => void;
@@ -167,6 +171,18 @@ export default function FuriganaLineView({
           <ContextMenuItem onSelect={onCopyTranslation}>
             <Copy className="h-3.5 w-3.5" />
             {t('song.copyTranslation')}
+          </ContextMenuItem>
+        )}
+        {onCopyLineNumber && (
+          <ContextMenuItem onSelect={onCopyLineNumber}>
+            <Hash className="h-3.5 w-3.5" />
+            {t('song.copyLineNumber')}
+          </ContextMenuItem>
+        )}
+        {onCopyLineLink && (
+          <ContextMenuItem onSelect={onCopyLineLink}>
+            <Link2 className="h-3.5 w-3.5" />
+            {t('song.copyLineLink')}
           </ContextMenuItem>
         )}
         <ContextMenuItem onSelect={onShareLine}>

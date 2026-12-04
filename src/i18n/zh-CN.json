@@ -534,7 +534,17 @@
     "syncDiffSummary": "变更：新增 {added} 行、删除 {removed} 行、修改 {changed} 行",
     "syncDiffExpand": "查看全部 {count} 处变更",
     "translationAvailableLangs": "已有译文：{langs}",
-    "cached": "已缓存"
+    "cached": "已缓存",
+    "goToLineTitle": "跳到指定行",
+    "goToLineHint": "输入可见行号（1–{total}），空行不计入行号。",
+    "goToLinePlaceholder": "行号",
+    "goToLineAction": "跳转",
+    "goToLineInvalid": "请输入整数行号。",
+    "goToLineOutOfRange": "这首歌共有 {max} 个可见行。",
+    "goToLineNoLyrics": "这首歌暂无歌词，无法跳转。",
+    "goToLineCopied": "已复制第 {n} 行",
+    "copyLineNumber": "复制行号",
+    "copyLineLink": "复制本行定位链接"
   },
   "timeline": {
     "title": "LRC 时间轴编辑",

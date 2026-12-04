@@ -534,7 +534,17 @@
     "syncDiffSummary": "変更: 追加 {added} 行、削除 {removed} 行、変更 {changed} 行",
     "syncDiffExpand": "すべての {count} 件の変更を表示",
     "translationAvailableLangs": "利用可能な翻訳: {langs}",
-    "cached": "キャッシュ済み"
+    "cached": "キャッシュ済み",
+    "goToLineTitle": "行へ移動",
+    "goToLineHint": "表示されている行番号（1～{total}）を入力してください。空行は数えません。",
+    "goToLinePlaceholder": "行番号",
+    "goToLineAction": "移動",
+    "goToLineInvalid": "整数を入力してください。",
+    "goToLineOutOfRange": "この曲には {max} 行あります。",
+    "goToLineNoLyrics": "この曲には歌詞がないため移動できません。",
+    "goToLineCopied": "{n} 行目をコピーしました",
+    "copyLineNumber": "行番号をコピー",
+    "copyLineLink": "この行のリンクをコピー"
   },
   "timeline": {
     "title": "LRC タイムライン編集",

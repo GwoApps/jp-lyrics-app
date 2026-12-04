@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSharedSongUrl, parseSharedSourceLine, resolveSharedLyricLine } from './shared-line.ts';
+import { buildSharedSongUrl, parseSharedSourceLine, resolveSharedLyricLine, resolveVisibleLineToSource, sourceLineVisibleNumber } from './shared-line.ts';
 
 test('parseSharedSourceLine ignores invalid and negative values', () => {
   assert.equal(parseSharedSourceLine('12'), 12);
@@ -32,4 +32,26 @@ test('resolveSharedLyricLine ignores blank, out-of-range and invalid lines', () 
   assert.equal(resolveSharedLyricLine('99', lyrics), null);
   assert.equal(resolveSharedLyricLine('abc', lyrics), null);
   assert.equal(resolveSharedLyricLine('2', null), null);
+});
+
+test('resolveVisibleLineToSource skips blank separators and uses 1-based numbers', () => {
+  const lyrics = 'First\n\nSecond\n\n\nThird';
+  assert.deepEqual(resolveVisibleLineToSource('1', lyrics), { ok: true, sourceLine: 0, visibleNumber: 1 });
+  assert.deepEqual(resolveVisibleLineToSource('2', lyrics), { ok: true, sourceLine: 2, visibleNumber: 2 });
+  assert.deepEqual(resolveVisibleLineToSource('3', lyrics), { ok: true, sourceLine: 5, visibleNumber: 3 });
+  assert.equal(sourceLineVisibleNumber(lyrics, 0), 1);
+  assert.equal(sourceLineVisibleNumber(lyrics, 2), 2);
+  assert.equal(sourceLineVisibleNumber(lyrics, 5), 3);
+  assert.equal(sourceLineVisibleNumber(lyrics, 1), null);
+});
+
+test('resolveVisibleLineToSource reports invalid, empty and out-of-range input', () => {
+  const lyrics = 'First\n\nSecond';
+  assert.deepEqual(resolveVisibleLineToSource('0', lyrics), { ok: false, reason: 'invalid' });
+  assert.deepEqual(resolveVisibleLineToSource('-1', lyrics), { ok: false, reason: 'invalid' });
+  assert.deepEqual(resolveVisibleLineToSource('abc', lyrics), { ok: false, reason: 'invalid' });
+  assert.deepEqual(resolveVisibleLineToSource('1.5', lyrics), { ok: false, reason: 'invalid' });
+  assert.deepEqual(resolveVisibleLineToSource('3', lyrics), { ok: false, reason: 'outOfRange' });
+  assert.deepEqual(resolveVisibleLineToSource('1', '\n\n'), { ok: false, reason: 'noLyrics' });
+  assert.deepEqual(resolveVisibleLineToSource('1', null), { ok: false, reason: 'noLyrics' });
 });
