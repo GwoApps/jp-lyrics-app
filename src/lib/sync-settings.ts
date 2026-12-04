@@ -87,6 +87,19 @@ export function isSyncEnabled(): boolean {
   return localStorage.getItem(SYNC_SETTINGS_LS_KEY) !== 'false';
 }
 
+/**
+ * Resolve the effective sync switch for a settings map. The server value wins
+ * when present — an explicit `false` must keep an already-off account off —
+ * otherwise fall back to the local master switch (which defaults to on).
+ * Both the form display and the save path use this so they cannot disagree.
+ */
+export function resolveSyncSetting(settings: { sync_settings?: string }): string {
+  const serverValue = settings.sync_settings;
+  return serverValue === 'true' || serverValue === 'false'
+    ? serverValue
+    : String(isSyncEnabled());
+}
+
 /** Set the master switch in localStorage (immediate effect). */
 export function setSyncEnabled(enabled: boolean) {
   if (typeof window === 'undefined') return;
