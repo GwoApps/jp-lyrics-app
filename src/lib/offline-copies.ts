@@ -2,7 +2,8 @@
 
 import { useEffect, useState, useSyncExternalStore } from 'react';
 
-import { OFFLINE_IDENTITY_HEADER, SONG_CACHE_NAME } from './offline-identity';
+import { SONG_CACHE_NAME } from './offline-identity';
+import { getCurrentAccount, refreshCurrentAccount, subscribeCurrentAccount } from './current-account';
 import { getCachedSongs, type CachedSongListItem } from './song-list-cache';
 
 export interface OfflineCopy {
@@ -48,8 +49,7 @@ type Reply =
 /** Same non-reversible identity the worker stores; never a raw cookie. */
 async function currentIdentity(): Promise<string | null> {
   try {
-    const response = await fetch('/api/me', { cache: 'no-store' });
-    return response.headers.get(OFFLINE_IDENTITY_HEADER);
+    return (await refreshCurrentAccount()).offlineIdentity;
   } catch {
     return null;
   }
@@ -141,18 +141,6 @@ export function useIsOffline() {
   return useSyncExternalStore(subscribeNetworkStatus, browserIsOffline, () => false);
 }
 
-/** Decode the identity header once for multiple readers without extra /api/me requests. */
-let identityPromise: Promise<string | null> | null = null;
-function currentIdentityCached(): Promise<string | null> {
-  if (!identityPromise) identityPromise = currentIdentity();
-  return identityPromise;
-}
-
-/** Re-read identity+cache after an auth change or a cache mutation. */
-export function invalidateOfflineReads() {
-  identityPromise = null;
-}
-
 /** Identity-scoped song copies; the list needs the initial, unparameterized request. */
 export function offlineSongIdsFromKeys(keys: string[], identity: string, { defaultRequestOnly = false } = {}): Set<string> {
   const ids = new Set<string>();
@@ -179,9 +167,7 @@ export function useSongOfflineStatus(ids: string[], { defaultRequestOnly = false
     if (!key) return;
     let generation = 0;
     let timer: number | undefined;
-    const probe = (event?: Event) => {
-      // An auth change may swap the account, so the memoized identity is stale.
-      if (event?.type === 'jplrc:auth-session-updated' || event?.type === 'online') invalidateOfflineReads();
+    const probe = () => {
       const current = ++generation;
       if (timer !== undefined) window.clearTimeout(timer);
       timer = window.setTimeout(() => { generation += 1; }, REQUEST_IDLE_MS);
@@ -193,7 +179,7 @@ export function useSongOfflineStatus(ids: string[], { defaultRequestOnly = false
           // marker the worker uses to select the song payload it can serve.
           const identity = browserIsOffline()
             ? await (await cache.match('/__identity__'))?.text()
-            : await currentIdentityCached();
+            : getCurrentAccount()?.offlineIdentity;
           if (current !== generation) return;
           if (!identity) {
             setStatus({});
@@ -222,10 +208,10 @@ export function useSongOfflineStatus(ids: string[], { defaultRequestOnly = false
     };
     const serviceWorker = navigator.serviceWorker;
     serviceWorker?.addEventListener('message', onWorkerMessage);
+    const unsubscribe = subscribeCurrentAccount(probe);
     probe();
     // A song is first written on its detail page; the list needs to notice
     // when navigating back. Clearing copies must also revoke a stale badge.
-    window.addEventListener('jplrc:auth-session-updated', probe);
     window.addEventListener(SONG_CACHE_CHANGED_EVENT, probe);
     window.addEventListener('offline', probe);
     window.addEventListener('online', probe);
@@ -233,7 +219,7 @@ export function useSongOfflineStatus(ids: string[], { defaultRequestOnly = false
       generation += 1;
       if (timer !== undefined) window.clearTimeout(timer);
       serviceWorker?.removeEventListener('message', onWorkerMessage);
-      window.removeEventListener('jplrc:auth-session-updated', probe);
+      unsubscribe();
       window.removeEventListener(SONG_CACHE_CHANGED_EVENT, probe);
       window.removeEventListener('offline', probe);
       window.removeEventListener('online', probe);
