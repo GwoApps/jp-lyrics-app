@@ -19,6 +19,7 @@ import { useTranslation } from './useTranslation';
 import { useSync } from './useSync';
 import { matchSong, type SongMatchPurpose } from '@/lib/match-song';
 import { updateReadingScheme } from '@/lib/reading-scheme';
+import { createForegroundCoalescer } from '@/lib/foreground-coalescer';
 import { usePiP } from './usePiP';
 import { useFurigana } from './useFurigana';
 import { useLyricsEntityRepair } from './useLyricsEntityRepair';
@@ -444,27 +445,50 @@ export function useSongData(id: string): UseSongDataReturn {
         }
       });
     };
-    const revalidate = () => {
-      if (document.visibilityState === 'visible' && navigator.onLine) load(true);
+    // ISSUE #626: focus, visibilitychange and bfcache pageshow all fire for
+    // one return to the page. Let only one round through; the others would
+    // queue an extra `foregroundPending` round and re-download the same song
+    // version (twice per round when a translation language is set).
+    const foreground = createForegroundCoalescer();
+    const wake = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      if (!foreground.claim()) return;
+      load(true);
     };
-    const onOnline = () => load(true, true);
-    const onPageShow = (event: PageTransitionEvent) => { if (event.persisted) revalidate(); };
+    const onVisibility = () => {
+      // Going to the background starts a new activation when we come back.
+      if (document.visibilityState === 'hidden') foreground.background();
+      else wake();
+    };
+    const onFocus = () => wake();
+    const onOnline = () => {
+      // A reconnect must check immediately, even in the background. Mark the
+      // activation handled so a coincident focus/visible does not add a round.
+      foreground.consume();
+      load(true, true);
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) wake();
+    };
+    const onPageHide = () => foreground.background();
 
     mountLangRef.current = targetLangRef.current;
     loadSongRef.current = load;
     load();
     window.addEventListener('online', onOnline);
-    window.addEventListener('focus', revalidate);
+    window.addEventListener('focus', onFocus);
+    window.addEventListener('pagehide', onPageHide);
     window.addEventListener('pageshow', onPageShow);
-    document.addEventListener('visibilitychange', revalidate);
+    document.addEventListener('visibilitychange', onVisibility);
     return () => {
       if (loadSongRef.current === load) loadSongRef.current = null;
       active?.abort();
       window.clearTimeout(reconnectRetry);
       window.removeEventListener('online', onOnline);
-      window.removeEventListener('focus', revalidate);
+      window.removeEventListener('focus', onFocus);
+      window.removeEventListener('pagehide', onPageHide);
       window.removeEventListener('pageshow', onPageShow);
-      document.removeEventListener('visibilitychange', revalidate);
+      document.removeEventListener('visibilitychange', onVisibility);
     };
   }, [id, fetchSong, applySongResult, loadAttempt]);
 
