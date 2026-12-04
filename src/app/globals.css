@@ -1418,9 +1418,15 @@ body {
 
 .lyric-line {
   color: var(--foreground);
-  opacity: 0.4;
+  /* Issue #621: without a current line there is nothing to follow, so keep
+     the whole page at normal reading contrast (visitors, unplayed, intro). */
+  opacity: 1;
 }
-.lyric-line:hover { opacity: 0.72; }
+/* Only dim the other lines once a current line actually exists. The scroller
+   sets this marker from the same song + active-line state that drives the
+   highlight, so the reading and following states switch without a reload. */
+[data-following-line="true"] .lyric-line { opacity: 0.4; }
+[data-following-line="true"] .lyric-line:hover { opacity: 0.72; }
 /* Shared-line landing: a one-off pulse, separate from playback following. */
 .lyrics-scroll > [data-shared-highlight] .lyric-line {
   animation: sharedLineHighlight 2.5s ease-out forwards;
@@ -1429,7 +1435,9 @@ body {
   0%, 45% { background: color-mix(in srgb, var(--song-accent) 28%, transparent); }
   100% { background: transparent; }
 }
-.lyric-line--active {
+/* Specificity matches the dimming rule above; source order keeps the active
+   line full-brightness while following (issue #621). */
+.lyric-line.lyric-line--active {
   color: var(--foreground);
   opacity: 1;
 }

@@ -1328,6 +1328,7 @@ export default function SongViewPage() {
           />
           <div ref={lyricsRef} className="lyrics-scroll relative z-10 h-full sm:h-auto sm:max-h-[70vh] overflow-y-auto overflow-x-hidden"
             data-follow-paused={immersive.active && immersive.manualBrowsing ? true : undefined}
+            data-following-line={isSynced ? true : undefined}
             data-range-mode={isSelecting ? true : undefined}
             style={immersive.active ? undefined : { fontSize: `${data.fontSize}px` }}
             tabIndex={0}
