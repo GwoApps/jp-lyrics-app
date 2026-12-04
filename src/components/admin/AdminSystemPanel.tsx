@@ -17,9 +17,23 @@ import { ADMIN_SYSTEM_SECTION_TARGET, type AdminSystemSection } from '@/lib/admi
 const RESTORE_CHANGE_LABEL: Record<string, string> = {
   song_add: 'admin.restoreChange_song_add',
   song_update: 'admin.restoreChange_song_update',
+  song_skip: 'admin.restoreChange_song_skip',
   favorite_add: 'admin.restoreChange_favorite_add',
+  favorite_skip: 'admin.restoreChange_favorite_skip',
   collection_add: 'admin.restoreChange_collection_add',
+  collection_skip: 'admin.restoreChange_collection_skip',
   cover_set: 'admin.restoreChange_cover_set',
+  cover_skip: 'admin.restoreChange_cover_skip',
+};
+
+const RESTORE_REASON_LABEL: Record<string, string> = {
+  not_in_library: 'admin.restoreReason_not_in_library',
+  checksum_differs: 'admin.restoreReason_checksum_differs',
+  checksum_same: 'admin.restoreReason_checksum_same',
+  merge_keep: 'admin.restoreReason_merge_keep',
+  included: 'admin.restoreReason_included',
+  excluded_by_option: 'admin.restoreReason_excluded_by_option',
+  invalid_entry: 'admin.restoreReason_invalid_entry',
 };
 
 interface RestorePlan {
@@ -27,10 +41,10 @@ interface RestorePlan {
   exported_at: string;
   mode: 'merge' | 'replace';
   counts: {
-    songs: number; songs_new: number; songs_changed: number;
+    songs: number; songs_new: number; songs_changed: number; songs_skipped: number;
     favorites: number; collections: number; covers: number;
   };
-  changes: Array<{ kind: string; id: string; detail: string }>;
+  changes: Array<{ kind: string; id: string; detail: string; reason: string }>;
 }
 
 interface SystemData {
@@ -535,13 +549,31 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
           {restorePlan && (
             <div className="rounded-md border border-[var(--border)] p-3 text-xs">
               <p className="mb-2 font-medium">{t('admin.restorePreviewTitle')}</p>
-              <p className="mb-2 text-[var(--muted-foreground)]">
-                {t('admin.restorePreviewCounts')}: {restorePlan.counts.songs_new} / {restorePlan.counts.songs_changed} / {restorePlan.counts.favorites} / {restorePlan.counts.collections} / {restorePlan.counts.covers}
+              <div className="mb-2 grid grid-cols-3 gap-2 text-center">
+                <div className="rounded-md border border-[var(--border)] px-2 py-1.5">
+                  <div className="text-sm font-semibold">{restorePlan.counts.songs_new}</div>
+                  <div className="text-[10px] text-[var(--muted-foreground)]">{t('admin.restoreCountNew')}</div>
+                </div>
+                <div className="rounded-md border border-[var(--border)] px-2 py-1.5">
+                  <div className="text-sm font-semibold">{restorePlan.counts.songs_changed}</div>
+                  <div className="text-[10px] text-[var(--muted-foreground)]">{t('admin.restoreCountChanged')}</div>
+                </div>
+                <div className="rounded-md border border-[var(--border)] px-2 py-1.5">
+                  <div className="text-sm font-semibold">{restorePlan.counts.songs_skipped}</div>
+                  <div className="text-[10px] text-[var(--muted-foreground)]">{t('admin.restoreCountSkipped')}</div>
+                </div>
+              </div>
+              <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
+                {t('admin.restoreCountFavorites')} {restorePlan.counts.favorites} · {t('admin.restoreCountCollections')} {restorePlan.counts.collections} · {t('admin.restoreCountCovers')} {restorePlan.counts.covers}
               </p>
               <ul className="max-h-32 space-y-1 overflow-y-auto text-[var(--muted-foreground)]">
                 {restorePlan.changes.slice(0, 50).map((change) => (
-                  <li key={`${change.kind}-${change.id}`} className="truncate">
-                    {t(RESTORE_CHANGE_LABEL[change.kind] ?? 'admin.restoreChange_song_add')} · {change.detail}
+                  <li key={`${change.kind}-${change.id}`} className="flex items-baseline gap-1.5">
+                    <span className="shrink-0">{t(RESTORE_CHANGE_LABEL[change.kind] ?? 'admin.restoreChange_song_add')}</span>
+                    <span className="truncate">{change.detail}</span>
+                    <span className="ml-auto shrink-0 text-[10px] text-[var(--muted-foreground)]">
+                      {t(RESTORE_REASON_LABEL[change.reason] ?? 'admin.restoreReason_invalid_entry')}
+                    </span>
                   </li>
                 ))}
               </ul>

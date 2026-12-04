@@ -168,7 +168,7 @@ export async function POST(request: NextRequest) {
     if (typeof body.backup !== 'string' || body.backup.length === 0) {
       throw new LibraryImportError('backup_required');
     }
-    const existing = mode === 'merge' ? [] : await loadExisting(db);
+    const existing = await loadExisting(db);
     plan = planLibraryImport(body.backup, options, existing);
   } catch (error) {
     return errorResponse(error);

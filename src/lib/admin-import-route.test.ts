@@ -39,7 +39,7 @@ interface FakeState {
   audits: unknown[];
 }
 
-function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<string, unknown> } = {}) {
+function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<string, unknown>; existingRows?: unknown[] } = {}) {
   const exports: { POST?: (request: unknown) => Promise<Response> } = {};
   const state = options.state ?? { executed: [], audits: [] };
   const code = ts.transpileModule(readFileSync(ROUTE, 'utf8'), {
@@ -59,7 +59,10 @@ function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<
       if (name === '@/lib/db') {
         return {
           getDB: () => ({
-            all: async () => [],
+            all: async (query: unknown) => {
+              const text = (query as { strings?: readonly string[] }).strings?.join(' ') ?? '';
+              return text.includes('json_object') ? (options.existingRows ?? []) : [];
+            },
             run: async () => {},
             transaction: async (fn: (tx: unknown) => Promise<void>) => fn({
               run: async (query: unknown) => {
@@ -151,7 +154,7 @@ test('restore honors include_favorites and include_covers checkboxes', async () 
   }).post();
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
   assert.deepEqual((await res.json() as { counts: { favorites: number; collections: number; covers: number } }).counts, {
-    songs: 1, songs_new: 1, songs_changed: 0, favorites: 0, collections: 0, covers: 0,
+    songs: 1, songs_new: 1, songs_changed: 0, songs_skipped: 0, favorites: 0, collections: 0, covers: 0,
   });
   assert.ok(state.executed.some((entry) => entry.sql.startsWith('INSERT INTO songs')));
   assert.ok(state.executed.every((entry) => !entry.sql.startsWith('INSERT INTO favorites')));
@@ -168,4 +171,31 @@ test('invalid backup and unknown fields are rejected before any write', async ()
   const extra = await loadGet({ body: { action: 'preview', backup: BACKUP, mode: 'merge', drop: true } }).post();
   assert.equal(extra.status, 400);
   assert.deepEqual(await extra.json(), { error: 'invalid_fields' });
+});
+
+test('ISSUE #595/#586: merge preview loads existing songs and reports them as skipped', async () => {
+  // loadExisting() computes the checksum from the raw DB snapshot; build one
+  // that matches the exported song so the preview shows "skipped", not "new".
+  const exported = JSON.parse(BACKUP).songs[0];
+  const snapshot = {
+    title: exported.title, artist: exported.artist, lyrics: exported.lyrics,
+    furigana: JSON.stringify(exported.furigana), reading_scheme: exported.reading_scheme,
+    synced_lyrics: exported.synced_lyrics, translation: JSON.stringify(exported.translation),
+    translation_lang: exported.translation_lang, glossary: JSON.stringify(exported.glossary),
+    translations: JSON.stringify(exported.translations.map((t: { lines: string[] }) => ({
+      ...t, lines: JSON.stringify(t.lines),
+    }))),
+    cover_url: exported.cover_url, cover_palette: exported.cover_palette,
+    is_public: exported.is_public, created_by: exported.created_by,
+    created_by_name: exported.created_by_name,
+  };
+  const { post } = loadGet({
+    body: { action: 'preview', backup: BACKUP, mode: 'merge' },
+    existingRows: [{ id: SONG.id, updated_at: SONG.updated_at, snapshot: JSON.stringify(snapshot) }],
+  });
+  const res = await post();
+  assert.equal(res.status, 200);
+  const body = await res.json() as { counts: { songs_new: number; songs_skipped: number } };
+  assert.equal(body.counts.songs_new, 0);
+  assert.equal(body.counts.songs_skipped, 1);
 });

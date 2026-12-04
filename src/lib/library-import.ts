@@ -24,10 +24,22 @@ export interface LibraryImportOptions {
   includeCovers: boolean;
 }
 
+export type LibraryImportChangeKind =
+  | 'song_add' | 'song_update' | 'song_skip'
+  | 'favorite_add' | 'favorite_skip'
+  | 'collection_add' | 'collection_skip'
+  | 'cover_set' | 'cover_skip';
+
+/** Why a preview row is going to be written — or deliberately left alone. */
+export type LibraryImportChangeReason =
+  | 'not_in_library' | 'checksum_differs' | 'checksum_same'
+  | 'merge_keep' | 'included' | 'excluded_by_option' | 'invalid_entry';
+
 export interface LibraryImportChange {
-  kind: 'song_add' | 'song_update' | 'favorite_add' | 'collection_add' | 'cover_set';
+  kind: LibraryImportChangeKind;
   id: string;
   detail: string;
+  reason: LibraryImportChangeReason;
 }
 
 export interface LibraryImportPlan {
@@ -39,6 +51,7 @@ export interface LibraryImportPlan {
     songs: number;
     songs_new: number;
     songs_changed: number;
+    songs_skipped: number;
     favorites: number;
     collections: number;
     covers: number;
@@ -150,7 +163,14 @@ function parseTranslations(
   }));
 }
 
-function parsePayload(raw: string): LibraryExportPayload {
+interface DroppedBackupEntry {
+  kind: 'favorite_skip' | 'collection_skip' | 'cover_skip';
+  id: string;
+  detail: string;
+}
+
+/** Parse and validate a backup, also reporting entries that had to be dropped. */
+function parsePayload(raw: string): { document: LibraryExportPayload; dropped: DroppedBackupEntry[] } {
   if (new TextEncoder().encode(raw).length > MAX_FILE_BYTES) {
     throw new LibraryImportError('backup_too_large');
   }
@@ -170,6 +190,7 @@ function parsePayload(raw: string): LibraryExportPayload {
   const songs = array(parsed.songs, MAX_SONGS);
   if (songs.length === 0) throw new LibraryImportError('backup_has_no_songs');
 
+  const dropped: DroppedBackupEntry[] = [];
   const seenSongIds = new Set<string>();
   const cleanSongs = songs.map((entry) => {
     if (!isPlainObject(entry)) throw new LibraryImportError('invalid_song');
@@ -219,11 +240,18 @@ function parsePayload(raw: string): LibraryExportPayload {
   });
 
   const validSongIds = new Set(cleanSongs.map((s) => s.id));
-  const favorites = array(parsed.favorites, MAX_FAVORITES).flatMap((entry) => {
-    if (!isPlainObject(entry)) return [];
+  const favorites = array(parsed.favorites, MAX_FAVORITES).flatMap((entry, index) => {
+    const id = `favorite#${index}`;
+    if (!isPlainObject(entry)) {
+      dropped.push({ kind: 'favorite_skip', id, detail: id });
+      return [];
+    }
     const userEmail = text(entry.user_email, 320);
     const songId = text(entry.song_id, 128);
-    if (!userEmail || !validSongIds.has(songId)) return [];
+    if (!userEmail || !validSongIds.has(songId)) {
+      dropped.push({ kind: 'favorite_skip', id: `${userEmail}:${songId}`, detail: songId || id });
+      return [];
+    }
     return [{
       user_email: userEmail,
       song_id: songId,
@@ -232,13 +260,20 @@ function parsePayload(raw: string): LibraryExportPayload {
     }];
   });
 
-  const collections = array(parsed.collections, MAX_COLLECTIONS).flatMap((entry) => {
-    if (!isPlainObject(entry)) return [];
-    const id = text(entry.id, 128);
+  const collections = array(parsed.collections, MAX_COLLECTIONS).flatMap((entry, index) => {
+    const id = `collection#${index}`;
+    if (!isPlainObject(entry)) {
+      dropped.push({ kind: 'collection_skip', id, detail: id });
+      return [];
+    }
+    const colId = text(entry.id, 128);
     const userEmail = text(entry.user_email, 320);
-    if (!id || !userEmail) return [];
+    if (!colId || !userEmail) {
+      dropped.push({ kind: 'collection_skip', id: colId || id, detail: colId || id });
+      return [];
+    }
     return [{
-      id,
+      id: colId,
       user_email: userEmail,
       name: text(entry.name),
       created_at: text(entry.created_at, 64) || new Date().toISOString(),
@@ -249,37 +284,98 @@ function parsePayload(raw: string): LibraryExportPayload {
   });
 
   const seenCoverIds = new Set<string>();
-  const covers = array(parsed.covers, MAX_SONGS).flatMap((entry) => {
-    if (!isPlainObject(entry)) return [];
+  const covers = array(parsed.covers, MAX_SONGS).flatMap((entry, index) => {
+    const fallbackId = `cover#${index}`;
+    if (!isPlainObject(entry)) {
+      dropped.push({ kind: 'cover_skip', id: fallbackId, detail: fallbackId });
+      return [];
+    }
     const songId = text(entry.song_id, 128);
     const mime = text(entry.mime, 100);
     const data = entry.data;
     if (!validSongIds.has(songId) || !mime || typeof data !== 'string' ||
-        seenCoverIds.has(songId) || data.length > Math.ceil(MAX_COVER_BYTES / 3) * 4) return [];
+        seenCoverIds.has(songId) || data.length > Math.ceil(MAX_COVER_BYTES / 3) * 4) {
+      dropped.push({ kind: 'cover_skip', id: songId || fallbackId, detail: songId || fallbackId });
+      return [];
+    }
     seenCoverIds.add(songId);
     return [{ song_id: songId, mime, data }];
   });
 
   return {
-    format: parsed.format as LibraryExportPayload['format'],
-    version,
-    exported_at: text(parsed.exported_at, 64),
-    song_count: cleanSongs.length,
-    songs: cleanSongs,
-    favorites,
-    collections,
-    covers,
-  } as unknown as LibraryExportPayload;
+    document: {
+      format: parsed.format as LibraryExportPayload['format'],
+      version,
+      exported_at: text(parsed.exported_at, 64),
+      song_count: cleanSongs.length,
+      songs: cleanSongs,
+      favorites,
+      collections,
+      covers,
+    } as unknown as LibraryExportPayload,
+    dropped,
+  };
+}
+
+/** Parse a JSON string once; pass already-parsed values through. */
+function asJson(value: unknown): unknown {
+  if (typeof value !== 'string') return value;
+  try { return JSON.parse(value); } catch { return value; }
+}
+
+/** Stable JSON string: recursively sorted object keys, so two representations
+ * of the same JSON value produce one checksum regardless of source key order. */
+function stableJson(value: unknown): string {
+  const normalize = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(normalize);
+    if (v !== null && typeof v === 'object') {
+      const out: Record<string, unknown> = {};
+      for (const key of Object.keys(v as Record<string, unknown>).sort()) {
+        out[key] = normalize((v as Record<string, unknown>)[key]);
+      }
+      return out;
+    }
+    return v;
+  };
+  return JSON.stringify(normalize(value));
+}
+
+function canonicalGlossary(value: unknown): string {
+  const raw = typeof value === 'string' ? value : JSON.stringify(value ?? null);
+  return stableJson(parseStoredGlossaries(raw, GLOSSARY_LANG));
+}
+
+function canonicalTranslations(value: unknown): string {
+  const rows = asJson(value);
+  if (!Array.isArray(rows)) return '[]';
+  return stableJson(rows.map((row) => {
+    const r = isPlainObject(row) ? row : {};
+    return {
+      lang: typeof r.lang === 'string' ? r.lang : '',
+      lines: stableJson(asJson(r.lines)),
+      reasoning: r.reasoning ?? null,
+      updated_at: typeof r.updated_at === 'string' ? r.updated_at : '',
+    };
+  }).sort((a, b) => a.lang.localeCompare(b.lang)));
 }
 
 function checksum(song: LibraryExportPayload['songs'][number]): string {
-  // Quote only the human-corrected fields: metadata timestamps may differ
+  // Compare human-corrected fields only: metadata timestamps may differ
   // between a fresh backup and a merged restore without losing work.
+  // Both sides of the comparison may carry a JSON column either as raw TEXT
+  // (DB snapshot) or as a parsed value (backup document); fold both through
+  // the same canonical form so an unchanged song reports zero changes.
+  const s = song as unknown as Record<string, unknown>;
   return JSON.stringify([
-    song.title, song.artist, song.lyrics, song.furigana, song.reading_scheme,
-    song.synced_lyrics, song.translation, song.translation_lang, song.glossary,
-    song.translations, song.cover_url, song.cover_palette,
-    song.is_public, song.created_by, song.created_by_name,
+    s.title, s.artist, s.lyrics,
+    stableJson(asJson(s.furigana)),
+    s.reading_scheme, s.synced_lyrics,
+    stableJson(asJson(s.translation)),
+    s.translation_lang,
+    canonicalGlossary(s.glossary),
+    canonicalTranslations(s.translations),
+    s.cover_url, s.cover_palette,
+    s.is_public, s.created_by, s.created_by_name,
   ]);
 }
 
@@ -292,33 +388,55 @@ export function planLibraryImport(
   if (options.mode !== 'merge' && options.mode !== 'replace') {
     throw new LibraryImportError('invalid_mode');
   }
-  const document = parsePayload(raw);
+  const { document, dropped } = parsePayload(raw);
   const current = new Map(existing.map((row) => [row.id, row.checksum]));
   const changes: LibraryImportChange[] = [];
   let songsNew = 0;
   let songsChanged = 0;
+  let songsSkipped = 0;
   for (const song of document.songs) {
     const before = current.get(song.id);
+    const detail = `${song.title} — ${song.artist}`;
     if (before === undefined) {
       songsNew++;
-      changes.push({ kind: 'song_add', id: song.id, detail: `${song.title} — ${song.artist}` });
+      changes.push({ kind: 'song_add', id: song.id, detail, reason: 'not_in_library' });
     } else if (options.mode === 'replace' && before !== checksum(song)) {
       songsChanged++;
-      changes.push({ kind: 'song_update', id: song.id, detail: `${song.title} — ${song.artist}` });
+      changes.push({ kind: 'song_update', id: song.id, detail, reason: 'checksum_differs' });
+    } else {
+      songsSkipped++;
+      changes.push({
+        kind: 'song_skip', id: song.id, detail,
+        reason: options.mode === 'merge' ? 'merge_keep' : 'checksum_same',
+      });
     }
   }
   if (options.includeFavorites) {
     for (const fav of document.favorites) {
-      changes.push({ kind: 'favorite_add', id: `${fav.user_email}:${fav.song_id}`, detail: fav.song_id });
+      changes.push({ kind: 'favorite_add', id: `${fav.user_email}:${fav.song_id}`, detail: fav.song_id, reason: 'included' });
     }
     for (const col of document.collections) {
-      changes.push({ kind: 'collection_add', id: col.id, detail: col.name });
+      changes.push({ kind: 'collection_add', id: col.id, detail: col.name, reason: 'included' });
+    }
+  } else {
+    for (const fav of document.favorites) {
+      changes.push({ kind: 'favorite_skip', id: `${fav.user_email}:${fav.song_id}`, detail: fav.song_id, reason: 'excluded_by_option' });
+    }
+    for (const col of document.collections) {
+      changes.push({ kind: 'collection_skip', id: col.id, detail: col.name, reason: 'excluded_by_option' });
     }
   }
   if (options.includeCovers) {
     for (const cover of document.covers) {
-      changes.push({ kind: 'cover_set', id: cover.song_id, detail: cover.mime });
+      changes.push({ kind: 'cover_set', id: cover.song_id, detail: cover.mime, reason: 'included' });
     }
+  } else {
+    for (const cover of document.covers) {
+      changes.push({ kind: 'cover_skip', id: cover.song_id, detail: cover.mime, reason: 'excluded_by_option' });
+    }
+  }
+  for (const entry of dropped) {
+    changes.push({ ...entry, reason: 'invalid_entry' });
   }
   return {
     format: document.format,
@@ -329,6 +447,7 @@ export function planLibraryImport(
       songs: document.songs.length,
       songs_new: songsNew,
       songs_changed: songsChanged,
+      songs_skipped: songsSkipped,
       favorites: options.includeFavorites ? document.favorites.length : 0,
       collections: options.includeFavorites ? document.collections.length : 0,
       covers: options.includeCovers ? document.covers.length : 0,

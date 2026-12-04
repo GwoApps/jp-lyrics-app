@@ -148,3 +148,92 @@ test('ISSUE #538: restore writes every language in a v3 backup', () => {
     { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
   assert.deepEqual(plan.document.songs[0]!.translations.map((t) => t.lang).sort(), ['en-US', 'zh-CN']);
 });
+
+test('ISSUE #595: preview explains add / update / skip with a per-row reason', () => {
+  const raw = backup();
+  const opts = { mode: 'merge' as const, includeFavorites: true, includeCovers: true };
+
+  // Merge with an existing song id: it must be reported as skipped, not added.
+  const existingChecksum = librarySongChecksum(JSON.parse(raw).songs[0]);
+  const merge = planLibraryImport(raw, opts, [{ id: 'song-1', checksum: existingChecksum }]);
+  assert.equal(merge.counts.songs_new, 0);
+  assert.equal(merge.counts.songs_skipped, 1);
+  const songSkip = merge.changes.find((c) => c.kind === 'song_skip');
+  assert.equal(songSkip?.reason, 'merge_keep');
+
+  // Replace with changed content: reason is the differing checksum.
+  const replace = planLibraryImport(raw, { ...opts, mode: 'replace' }, [{ id: 'song-1', checksum: 'stale' }]);
+  assert.equal(replace.counts.songs_changed, 1);
+  assert.equal(replace.counts.songs_skipped, 0);
+  assert.equal(replace.changes.find((c) => c.kind === 'song_update')?.reason, 'checksum_differs');
+
+  // Replace with identical content: reported as skipped, not changed.
+  const noop = planLibraryImport(raw, { ...opts, mode: 'replace' }, [{ id: 'song-1', checksum: existingChecksum }]);
+  assert.equal(noop.counts.songs_changed, 0);
+  assert.equal(noop.counts.songs_skipped, 1);
+  assert.equal(noop.changes.find((c) => c.kind === 'song_skip')?.reason, 'checksum_same');
+
+  // A brand-new id is an add with a "not in library" reason.
+  const fresh = planLibraryImport(raw, opts, []);
+  assert.equal(fresh.changes.find((c) => c.kind === 'song_add')?.reason, 'not_in_library');
+});
+
+test('ISSUE #595: unchecked options are shown as skipped with an explicit reason', () => {
+  const raw = backup();
+  const plan = planLibraryImport(raw,
+    { mode: 'merge', includeFavorites: false, includeCovers: false }, []);
+  assert.equal(plan.counts.favorites, 0);
+  assert.equal(plan.counts.covers, 0);
+  assert.ok(plan.changes.some((c) => c.kind === 'favorite_skip' && c.reason === 'excluded_by_option'));
+  assert.ok(plan.changes.some((c) => c.kind === 'collection_skip' && c.reason === 'excluded_by_option'));
+  assert.ok(plan.changes.some((c) => c.kind === 'cover_skip' && c.reason === 'excluded_by_option'));
+  assert.ok(!plan.changes.some((c) => c.kind === 'favorite_add' || c.kind === 'cover_set'));
+});
+
+test('ISSUE #595: malformed favorites and covers are reported as skipped, not silently dropped', () => {
+  const payload = JSON.parse(backup()) as LibraryExportPayload;
+  payload.favorites.push({ user_email: 'x@example.com', song_id: 'missing', in_unclassified: 1, created_at: NOW });
+  payload.covers.push({ song_id: 'song-1', mime: 'image/png', data: 'not-base64!!!' });
+  const plan = planLibraryImport(JSON.stringify(payload),
+    { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
+  assert.equal(plan.counts.favorites, 1);
+  assert.equal(plan.counts.covers, 1);
+  assert.ok(plan.changes.some((c) => c.kind === 'favorite_skip' && c.reason === 'invalid_entry'));
+  assert.ok(plan.changes.some((c) => c.kind === 'cover_skip' && c.reason === 'invalid_entry'));
+});
+
+test('ISSUE #595/#586: a freshly exported backup compares equal to its raw DB snapshot', () => {
+  // The DB snapshot carries JSON columns as raw TEXT while the backup carries
+  // parsed values; both sides must normalize to the same checksum so a
+  // same-data restore reports zero changes instead of "74 rewritten".
+  const now = NOW;
+  const dbRow = {
+    ...SONG,
+    lyrics_furigana: JSON.stringify([{ segments: [{ text: '花火', reading: 'はなび' }] }]),
+    lyrics_translation: JSON.stringify(['译文']),
+    lyrics_translation_lang: 'zh-CN',
+    lyrics_glossary: JSON.stringify([{ original: '花火', translation: '烟花' }]),
+    song_translations: JSON.stringify([
+      { lang: 'zh-CN', lines: JSON.stringify(['译文']), reasoning: null, updated_at: now },
+    ]),
+  };
+  const raw = JSON.stringify(buildLibraryExport([dbRow], new Date(now)));
+
+  const backupChecksum = librarySongChecksum(JSON.parse(raw).songs[0]);
+  const snapshotChecksum = librarySongChecksum({
+    title: dbRow.title, artist: dbRow.artist, lyrics: dbRow.lyrics_raw,
+    furigana: dbRow.lyrics_furigana, reading_scheme: dbRow.reading_scheme,
+    synced_lyrics: dbRow.lyrics_synced, translation: dbRow.lyrics_translation,
+    translation_lang: dbRow.lyrics_translation_lang, glossary: dbRow.lyrics_glossary,
+    translations: JSON.parse(dbRow.song_translations),
+    cover_url: null, cover_palette: null, is_public: 0,
+    created_by: dbRow.created_by, created_by_name: dbRow.created_by_name,
+  } as unknown as import('./library-export.ts').LibraryExportSong);
+  assert.equal(snapshotChecksum, backupChecksum);
+
+  const plan = planLibraryImport(raw,
+    { mode: 'replace', includeFavorites: false, includeCovers: false },
+    [{ id: 'song-1', checksum: snapshotChecksum }]);
+  assert.equal(plan.counts.songs_changed, 0);
+  assert.equal(plan.counts.songs_skipped, 1);
+});
