@@ -947,7 +947,7 @@
     "systemTranslationHint": "現在の有効状態を確認し、必要に応じてサービス設定とSystem Promptを変更できます",
     "translationEditConfig": "設定を変更",
     "translationConfigTitle": "翻訳サービス設定",
-    "systemAiUsage": "今日のAI使用量",
+    "systemAiUsage": "Workers AI 使用量（このインスタンス）",
     "aiUsedToday": "使用 / 上限",
     "aiRequestsToday": "リクエスト数",
     "systemImports": "プレイリスト取り込みジョブ",
@@ -1067,7 +1067,14 @@
     "restorePreviewButton": "差分をプレビュー",
     "restoreConfirmButton": "復元を確認",
     "restoreInvalidBackup": "バックアップファイルまたはオプションが無効です。",
-    "restoreFailed": "復元に失敗しました。変更は適用されていません。"
+    "restoreFailed": "復元に失敗しました。変更は適用されていません。",
+    "aiUsageScopeWorkersAi": "Workers AI · このインスタンス",
+    "aiUsageScopeHint": "ローカルの Workers AI クォータ記録のみ。外部プロバイダーや Cloudflare アカウントの請求には含まれません。",
+    "aiUsageNotApplicable": "Workers AI が有効な翻訳プロバイダーではないため、このインスタンスにローカルの Workers AI クォータ記録はありません。",
+    "aiUsageUnavailable": "使用量レコードを読み取れませんでした（使用量 0 ではありません）。",
+    "aiUsageNoRecords": "この UTC 日には課金対象の Workers AI 記録がまだありません。",
+    "aiUsageUnit": "Neurons",
+    "aiUsagePeriod": "UTC 日 {date}（00:00–24:00 UTC）· このインスタンスのみ"
   },
   "translation": {
     "title": "翻訳の編集",

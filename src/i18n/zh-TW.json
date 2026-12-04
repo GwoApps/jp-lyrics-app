@@ -947,7 +947,7 @@
     "systemTranslationHint": "查看目前生效狀態；服務參數與 System Prompt 可按需修改",
     "translationEditConfig": "修改設定",
     "translationConfigTitle": "翻譯服務設定",
-    "systemAiUsage": "今日 AI 用量",
+    "systemAiUsage": "Workers AI 用量（本實例）",
     "aiUsedToday": "已用 / 上限",
     "aiRequestsToday": "請求次數",
     "systemImports": "播放清單匯入任務",
@@ -1067,7 +1067,14 @@
     "restorePreviewButton": "預覽差異",
     "restoreConfirmButton": "確認還原",
     "restoreInvalidBackup": "備份檔案或選項無效。",
-    "restoreFailed": "還原失敗，未套用任何變更。"
+    "restoreFailed": "還原失敗，未套用任何變更。",
+    "aiUsageScopeWorkersAi": "Workers AI · 本實例",
+    "aiUsageScopeHint": "僅統計本實例記錄的 Workers AI 配額，不包含外部提供者或 Cloudflare 帳戶帳單。",
+    "aiUsageNotApplicable": "目前翻譯提供者不是 Workers AI，本實例沒有本機 Workers AI 配額記錄。",
+    "aiUsageUnavailable": "無法讀取用量記錄，未顯示資料（並非用量為 0）。",
+    "aiUsageNoRecords": "本 UTC 日尚無已計費的 Workers AI 記錄。",
+    "aiUsageUnit": "Neurons",
+    "aiUsagePeriod": "UTC 日期 {date}（00:00–24:00 UTC）· 僅統計本實例"
   },
   "translation": {
     "title": "翻譯校正",
