@@ -71,12 +71,12 @@ export default function AdminUserList({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select value={role} onChange={(e) => onRoleChange(e.target.value as UserRoleFilter)} className={inputCls} aria-label={t('admin.filterRole')}>
-            <option value="all">{t('admin.filterAll')}</option>
+            <option value="all">{t('admin.filterRoleAll')}</option>
             <option value="admin">{t('admin.adminRole')}</option>
             <option value="user">{t('admin.userRole')}</option>
           </select>
           <select value={status} onChange={(e) => onStatusChange(e.target.value as UserStatusFilter)} className={inputCls} aria-label={t('admin.filterUserStatus')}>
-            <option value="all">{t('admin.filterAll')}</option>
+            <option value="all">{t('admin.filterUserStatusAll')}</option>
             <option value="active">{t('admin.active')}</option>
             <option value="blocked">{t('admin.blocked')}</option>
           </select>
