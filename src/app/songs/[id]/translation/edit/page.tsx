@@ -9,6 +9,7 @@ import { ArrowLeft, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import Toast from '@/components/Toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
+import GlossaryPanel from '@/components/song/GlossaryPanel';
 import SpotifyLoginButton from '@/components/SpotifyLoginButton';
 import { useAuthSession } from '@/lib/auth-session';
 import { useCoverTheme } from '@/hooks/useCoverPalette';
@@ -20,7 +21,7 @@ import { mergeTranslatedSlice, shouldConfirmRetranslate } from '@/lib/translatio
 import { isImeComposing } from '@/lib/ime';
 import { computeCoverage } from '@/lib/translation-progress';
 import { TRANSLATION_ERROR_KEYS } from '@/lib/translation-errors';
-import type { GlossaryEntry } from '@/lib/lyrics-glossary';
+import { GLOSSARY_LANG, type GlossaryEntry } from '@/lib/lyrics-glossary';
 import type { SongData } from '@/lib/types';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
 import { fetchMeSettings } from '@/lib/sync-settings';
@@ -80,10 +81,18 @@ export default function TranslationEditPage() {
   // translation (「重新翻译此行」); null while no confirmation is pending.
   const [pendingRetranslate, setPendingRetranslate] = useState<number | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error' | 'info'; msg: string } | null>(null);
+  // Terminology used to be reachable only from the song editor, so proofreading
+  // a mistranslated name meant leaving the page and losing the draft. The same
+  // panel lives here behind a collapsed toggle (issue #597).
+  const [glossaryOpen, setGlossaryOpen] = useState(false);
   const { session } = useAuthSession();
   // The proofreading editor always works on the effective target language's
   // cache (ISSUE #485). `/api/me/settings` resolves user > admin > default.
   const [targetLang, setTargetLang] = useState<string | null>(null);
+  // #558: only Chinese output consumes the terminology table. For other target
+  // languages the panel is read-only so nobody edits a table that cannot affect
+  // the translations they are proofreading.
+  const glossaryEditable = (targetLang ?? GLOSSARY_LANG).trim() === GLOSSARY_LANG;
   usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
   const coverColor = coverTheme.palette;
@@ -107,6 +116,24 @@ export default function TranslationEditPage() {
     setToast({ type, msg });
     setTimeout(() => setToast(null), 3000);
   }, []);
+
+  /**
+   * `onRawSaved` stores the whole language-keyed column so editing one language
+   * never wipes the others (issue #605). Separately, an edit must drop the AI
+   * session cache — otherwise the next 「AI 补全缺失行」/「重新翻译此行」run
+   * keeps feeding the OLD terms back and the correction never takes effect
+   * (issue #597).
+   */
+  const applyGlossaryRaw = useCallback((raw: string | null) => {
+    setSong((prev) => prev ? { ...prev, lyrics_glossary: raw } : prev);
+  }, []);
+
+  const applyGlossary = useCallback(() => {
+    if (glossaryEditable) {
+      sessionGlossaryRef.current = null;
+      sessionGlossaryLangRef.current = null;
+    }
+  }, [glossaryEditable]);
 
   const loadSong = useCallback(async () => {
     if (!id) return;
@@ -489,6 +516,38 @@ export default function TranslationEditPage() {
           </button>
         </div>
       </div>
+
+      {/* Terminology — the same panel as the song editor, scoped to the target
+          language being proofread (issue #597). Collapsed by default: this page
+          already carries a lot of controls. */}
+      <section className="mb-6">
+        <button
+          type="button"
+          onClick={() => setGlossaryOpen((open) => !open)}
+          aria-expanded={glossaryOpen}
+          aria-controls="translation-glossary-panel"
+          className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
+        >
+          {glossaryOpen ? '▾' : '▸'}
+          {t('translation.glossaryToggle')}
+        </button>
+        {glossaryOpen && (
+          <div id="translation-glossary-panel" className="mt-2">
+            <p className="mb-2 px-3 text-[11px] text-[var(--muted-foreground)]">
+              {t(glossaryEditable ? 'translation.glossaryProofreadHint' : 'translation.glossaryNonChineseHint')}
+            </p>
+            <GlossaryPanel
+              songId={id}
+              value={song.lyrics_glossary}
+              lang={targetLang ?? undefined}
+              editable={song.permissions?.can_edit === true && glossaryEditable}
+              onSaved={applyGlossary}
+              onRawSaved={applyGlossaryRaw}
+              onNotify={showToast}
+            />
+          </div>
+        )}
+      </section>
 
       {/* Column headers */}
       <div className="mb-2 hidden grid-cols-[1fr_1.2fr] gap-3 px-3 text-[11px] font-medium uppercase tracking-wide text-[var(--muted-foreground)] sm:grid">

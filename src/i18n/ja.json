@@ -1118,7 +1118,10 @@
     "retranslateLineDone": "この行を再翻訳しました",
     "retranslateLineEmpty": "この行の翻訳は返されなかったため、元の翻訳を保持しました",
     "retranslateConfirmTitle": "この行の既存の翻訳を上書きしますか？",
-    "retranslateConfirmBody": "再翻訳すると、この行の既存の翻訳が AI の結果で上書きされます。"
+    "retranslateConfirmBody": "再翻訳すると、この行の既存の翻訳が AI の結果で上書きされます。",
+    "glossaryToggle": "用語集",
+    "glossaryProofreadHint": "用語集はその後の中国語翻訳に適用されます。このページから移動せずに訳語の不一致を修正できます。",
+    "glossaryNonChineseHint": "用語集が適用されるのは簡体字中国語への翻訳のみです。編集するには目標言語を中国語に切り替えてください。"
   },
   "settings": {
     "title": "個人設定",

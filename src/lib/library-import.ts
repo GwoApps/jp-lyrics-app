@@ -14,7 +14,7 @@ import {
   type LibraryExportPayload,
   type LibraryExportTranslation,
 } from './library-export.ts';
-import { GLOSSARY_LANG, parseStoredGlossaries } from './lyrics-glossary.ts';
+import { parseStoredGlossaries } from './lyrics-glossary.ts';
 
 export interface LibraryImportOptions {
   /** merge = fill missing songs only; replace = overwrite every existing song. */
@@ -118,7 +118,7 @@ function parseGlossary(value: unknown): string {
   const raw = value === null || value === undefined
     ? null
     : typeof value === 'string' ? value : JSON.stringify(value);
-  return JSON.stringify(parseStoredGlossaries(raw, GLOSSARY_LANG));
+  return JSON.stringify(parseStoredGlossaries(raw));
 }
 
 /** Canonical per-language rows for the write step, derived from v3's map or v2's flat array. */
