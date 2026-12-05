@@ -21,7 +21,8 @@ function rgb(color: CoverColor) {
  * Palette resolution order (fastest first):
  *  1. server-provided palette (already computed for this cover_url)
  *  2. localStorage cache for this song/cover_url
- *  3. live extraction from the image (result is persisted to both stores)
+ *  3. live extraction from the already-loaded thumbnail on list cards, or
+ *     from the original for full song surfaces (which can persist its palette)
  *
  * Bumping `refreshKey` forces a re-extraction (used by the "re-extract cover
  * colors" debug action, which also clears the localStorage entry). When a
@@ -40,6 +41,7 @@ export function useCoverPalette(
   cacheKey: string | null = null,
   onExtracted?: (palette: CoverPalette | null) => void,
   enabled = true,
+  thumbnail?: HTMLImageElement | null,
 ): CoverPalette | null {
   const [paletteState, setPaletteState] = useState<{
     url: string | null | undefined;
@@ -73,6 +75,15 @@ export function useCoverPalette(
       return () => { cancelled = true; };
     }
 
+    // On list cards null means we're waiting for the image or the cover is
+    // hidden. Don't fetch the original or cache this tint as its palette.
+    if (thumbnail !== undefined) {
+      if (thumbnail) queueMicrotask(() => {
+        if (!cancelled) setPaletteState({ url: coverUrl, palette: extractMaterialCoverPalette(thumbnail) });
+      });
+      return () => { cancelled = true; };
+    }
+
     const image = new Image();
     image.crossOrigin = 'anonymous';
     image.onload = () => {
@@ -91,7 +102,7 @@ export function useCoverPalette(
     return () => {
       cancelled = true;
     };
-  }, [enabled, coverUrl, refreshKey, cacheKey, serverPalette]);
+  }, [enabled, coverUrl, refreshKey, cacheKey, serverPalette, thumbnail]);
 
   return palette;
 }

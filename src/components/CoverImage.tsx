@@ -2,6 +2,7 @@
 
 import { Music } from 'lucide-react';
 import { useState } from 'react';
+import { coverSrcSet } from '../lib/cover-thumb.ts';
 
 interface CoverImageProps {
   src?: string | null;
@@ -10,36 +11,18 @@ interface CoverImageProps {
   className?: string;
   placeholderClassName?: string;
   viewTransitionName?: string;
-}
-
-interface LoadState {
-  loaded: boolean;
-  error: boolean;
+  /** Slot width for browsers without lazy-image auto sizes. */
+  sizes?: string;
+  onImageLoad?: (image: HTMLImageElement) => void;
 }
 
 const sizeMap = {
-  sm: { className: 'h-9 w-9 sm:h-10 sm:w-10 rounded-md', width: 36, height: 36 },
-  md: { className: 'h-16 w-16 sm:h-20 sm:w-20 rounded-xl', width: 64, height: 64 },
-  lg: { className: 'h-24 w-24 sm:h-32 sm:w-32 rounded-xl', width: 96, height: 96 },
+  sm: { className: 'h-9 w-9 sm:h-10 sm:w-10 rounded-md', width: 36, sizes: '(min-width: 640px) 40px, 36px' },
+  md: { className: 'h-16 w-16 sm:h-20 sm:w-20 rounded-xl', width: 64, sizes: '(min-width: 640px) 80px, 64px' },
+  lg: { className: 'h-24 w-24 sm:h-32 sm:w-32 rounded-xl', width: 96, sizes: '(min-width: 640px) 128px, 96px' },
 } as const;
 
-/**
- * Load state for a cover URL, derived from the URL itself rather than mutated
- * over the component's lifetime. A failed load must not outlive the URL that
- * failed: callers hand over a stale cached URL first and the server's fresh
- * URL afterwards (detail page, list refresh), so the new URL has to be retried
- * even though this component instance is reused. Tracking the URL the state
- * belongs to keeps that reset tied to render instead of an effect, and makes a
- * URL change equivalent to a clean remount — no flash of a stale "loaded" flag.
- */
-export function coverImageState(
-  state: LoadState,
-  url: string | null | undefined,
-  lastUrl: string | null | undefined,
-): LoadState {
-  if (url === lastUrl) return state;
-  return { loaded: false, error: false };
-}
+type LoadPhase = 'pending' | 'loaded' | 'retry' | 'original-loaded' | 'unavailable';
 
 export default function CoverImage({
   src,
@@ -48,15 +31,19 @@ export default function CoverImage({
   className = '',
   placeholderClassName = '',
   viewTransitionName,
+  sizes,
+  onImageLoad,
 }: CoverImageProps) {
   const url = src || null;
-  const [state, setState] = useState<LoadState>({ loaded: false, error: false });
-  const [lastUrl, setLastUrl] = useState<string | null>(url);
-  const { loaded, error } = coverImageState(state, url, lastUrl);
-  if (url !== lastUrl) setLastUrl(url);
+  const [state, setState] = useState<{ url: string | null; phase: LoadPhase }>({ url, phase: 'pending' });
+  // A stale or broken URL must not keep a later cover in the failed state.
+  const phase = state.url === url ? state.phase : 'pending';
+  if (state.url !== url) setState({ url, phase });
 
-  const showImage = !!url && !error;
-  const hidden = !loaded || !showImage;
+  const originalOnly = phase === 'retry' || phase === 'original-loaded';
+  const srcSet = url && !originalOnly ? coverSrcSet(url) : undefined;
+  const loaded = phase === 'loaded' || phase === 'original-loaded';
+  const showImage = !!url && phase !== 'unavailable';
 
   return (
     <div
@@ -64,20 +51,29 @@ export default function CoverImage({
       className={`relative shrink-0 overflow-hidden bg-[var(--muted)] flex items-center justify-center cover-transition ${sizeMap[size].className} ${className}`}
     >
       <Music
-        className={`absolute h-5 w-5 text-[var(--muted-foreground)]/40 transition-opacity duration-300 ${hidden ? 'opacity-100' : 'opacity-0'} ${placeholderClassName}`}
+        className={`absolute h-5 w-5 text-[var(--muted-foreground)]/40 transition-opacity duration-300 ${loaded ? 'opacity-0' : 'opacity-100'} ${placeholderClassName}`}
       />
       {showImage && (
         // eslint-disable-next-line @next/next/no-img-element
         <img
-          key={url}
-          src={url}
+          key={`${url}:${originalOnly ? 'original' : 'preferred'}`}
           alt={alt}
           loading="lazy"
           decoding="async"
+          crossOrigin={onImageLoad ? 'anonymous' : undefined}
           width={sizeMap[size].width}
-          height={sizeMap[size].height}
-          onLoad={() => setState({ loaded: true, error: false })}
-          onError={() => setState({ loaded: false, error: true })}
+          height={sizeMap[size].width}
+          sizes={srcSet ? `auto, ${sizes ?? sizeMap[size].sizes}` : undefined}
+          srcSet={srcSet}
+          src={url}
+          onLoad={({ currentTarget }) => {
+            setState({ url, phase: originalOnly ? 'original-loaded' : 'loaded' });
+            onImageLoad?.(currentTarget);
+          }}
+          onError={({ currentTarget }) => setState({
+            url,
+            phase: srcSet && currentTarget.currentSrc !== currentTarget.src ? 'retry' : 'unavailable',
+          })}
           className={`absolute inset-0 h-full w-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
         />
       )}

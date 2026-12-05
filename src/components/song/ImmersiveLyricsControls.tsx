@@ -107,7 +107,7 @@ export default function ImmersiveLyricsControls({
         </div>
       )}
       <div className="immersive-song-info">
-        <CoverImage src={coverUrl} alt="" size="sm" className="immersive-song-cover" />
+        <CoverImage src={coverUrl} alt="" size="sm" sizes="64px" className="immersive-song-cover" />
         <div className="immersive-song-text min-w-0">
           <div className="immersive-song-title truncate text-base sm:text-lg font-semibold text-[var(--foreground)]">{song.title}</div>
           <div className="immersive-song-artist truncate text-sm"><ArtistLinks artist={song.artist} fallback={t('common.unknownArtist')} /></div>

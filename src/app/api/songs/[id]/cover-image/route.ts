@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getCover } from '@/lib/cover-store';
+import { getCover, type CoverObject } from '@/lib/cover-store';
+import { resizeCover } from '@/lib/cover-resize';
+import { parseCoverWidth } from '@/lib/cover-thumb';
 import { getDB, schema, eq } from '@/lib/db';
 import { getAuthUser } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
@@ -25,6 +27,7 @@ export async function GET(
   const { id } = await params;
   const { searchParams } = new URL(request.url);
   const ext = searchParams.get('ext');
+  const width = parseCoverWidth(searchParams.get('w'));
 
   // ACL: only songs the requester can read may have their cover served.
   // Otherwise the unauthenticated cover endpoint becomes a probe for private
@@ -33,34 +36,36 @@ export async function GET(
   const song = await getDB().select({ createdBy: schema.songs.createdBy, isPublic: schema.songs.isPublic })
     .from(schema.songs).where(eq(schema.songs.id, id)).get();
   if (!song || !isSongVisibleToUser(song, user)) {
-    return new NextResponse('Not Found', { status: 404 });
+    return notFound();
   }
 
   // 1. Active store (R2 on CF, BLOB locally — with R2→BLOB fallback inside).
-  const cover = await getCover(id);
-  if (cover) {
-    return new NextResponse(cover.bytes, {
-      headers: {
-        'Content-Type': cover.mime,
-        'Cache-Control': 'public, max-age=31536000, immutable',
-      },
-    });
-  }
+  let cover: CoverObject | null = await getCover(id);
 
   // 2. Legacy filesystem cover (pre-BLOB uploads). The song id is validated
   //    against the ACL above; `ext` is constrained to the known whitelist so
   //    it can never be used to traverse outside the covers directory.
-  if (ext && ext in EXT_MIME) {
+  if (!cover && ext && Object.hasOwn(EXT_MIME, ext)) {
     try {
       const buffer = await readFile(path.join(process.cwd(), 'data', 'covers', `${id}.${ext}`));
-      return new NextResponse(new Uint8Array(buffer), {
-        headers: {
-          'Content-Type': EXT_MIME[ext],
-          'Cache-Control': 'public, max-age=31536000, immutable',
-        },
-      });
+      cover = { bytes: new Uint8Array(buffer).buffer, mime: EXT_MIME[ext] };
     } catch { /* fall through */ }
   }
 
-  return new NextResponse('Not Found', { status: 404 });
+  if (!cover) return notFound();
+
+  const thumbnail = width ? await resizeCover(cover, width) : null;
+  const image = thumbnail ?? cover;
+  // Never publish private artwork to a shared cache. If a variant could not
+  // be made, don't cache the original for a year under that variant's URL.
+  const cache = song.isPublic !== 1 ? 'private, no-store' :
+    width && !thumbnail ? 'public, max-age=300' :
+    searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
+  return new NextResponse(image.bytes, {
+    headers: { 'Content-Type': image.mime, 'Cache-Control': cache },
+  });
+}
+
+function notFound() {
+  return new NextResponse('Not Found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
 }

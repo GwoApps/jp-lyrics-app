@@ -6,6 +6,7 @@ import { Music, Plus, Unlink, Download, ExternalLink, Loader2, Search, Disc3, Re
 import ConfirmDialog, { ARTIST_LINK_MARKER, artistLinkedDialogBody } from '@/components/ConfirmDialog';
 import ArtistLinks from '@/components/ArtistLinks';
 import SongItemCard from '@/components/SongItemCard';
+import CoverImage from '@/components/CoverImage';
 import NowPlayingMetadata from '@/components/NowPlayingMetadata';
 import Toast from '@/components/Toast';
 import SpotifyLoginButton from '@/components/SpotifyLoginButton';
@@ -947,9 +948,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
                       <span className="sr-only">{group.album}</span>
                     </button>
                       {coverUrl ? (
-                        // Provider cover hosts are dynamic and cannot be enumerated for next/image.
-                        // eslint-disable-next-line @next/next/no-img-element
-                        <img src={coverUrl} alt="" className="pointer-events-none h-10 w-10 shrink-0 rounded-md object-cover bg-[var(--muted)]" loading="lazy" />
+                        <CoverImage src={coverUrl} alt="" size="sm" sizes="40px" className="pointer-events-none h-10 w-10" />
                       ) : (
                         <div className="pointer-events-none flex h-10 w-10 shrink-0 items-center justify-center rounded-md bg-[var(--accent)] text-[var(--muted-foreground)]"><Disc3 className="h-4 w-4" /></div>
                       )}

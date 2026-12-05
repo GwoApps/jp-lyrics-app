@@ -6,6 +6,7 @@ import { Link } from '@/components/navigation/ViewTransitions';
 import CoverImage from '@/components/CoverImage';
 import ArtistLinks from '@/components/ArtistLinks';
 import { useCoverPalette } from '@/hooks/useCoverPalette';
+import { coverSrcSet } from '../lib/cover-thumb.ts';
 import { formatDbDate } from '@/lib/db-time';
 import type { SearchSnippet } from '@/lib/search-snippet';
 
@@ -88,7 +89,8 @@ export default function SongItemCard({
   // card is near the viewport instead of downloading every cover up front. Same
   // shape as ArtistAvatar: one-shot observer, 160px margin, and environments
   // without IntersectionObserver load straight away so colors never regress.
-  // The result is cached per song, so re-entering the list costs nothing.
+  // Prefer the existing canonical palette; otherwise sample the rendered
+  // thumbnail without downloading the full-size cover solely for card tint.
   const [nearViewport, setNearViewport] = useState(false);
   useEffect(() => {
     if (nearViewport) return;
@@ -106,7 +108,13 @@ export default function SongItemCard({
     observer.observe(element);
     return () => observer.disconnect();
   }, [nearViewport]);
-  const palette = useCoverPalette(song.cover_url, 0, null, song.id, undefined, nearViewport);
+  const coverUrl = song.cover_url;
+  const responsiveCover = !!coverUrl && !!coverSrcSet(coverUrl);
+  const [loadedCover, setLoadedCover] = useState<{ source: string; image: HTMLImageElement } | null>(null);
+  const thumbnail = responsiveCover || hideCover
+    ? (!hideCover && loadedCover && loadedCover.source === coverUrl ? loadedCover.image : null)
+    : undefined;
+  const palette = useCoverPalette(coverUrl, 0, null, song.id, undefined, nearViewport, thumbnail);
   const accent = palette
     ? `rgb(${palette.primary.r} ${palette.primary.g} ${palette.primary.b})`
     : 'var(--border)';
@@ -169,7 +177,15 @@ export default function SongItemCard({
         >
           <span className="sr-only">{song.title}</span>
         </Link>
-        {!hideCover && <CoverImage src={song.cover_url} alt={song.title} size={variant === 'grid' ? 'md' : 'sm'} className="song-item-card__cover pointer-events-none z-10" viewTransitionName={`song-cover-${song.id}`} />}
+        {!hideCover && <CoverImage
+          src={coverUrl}
+          alt={song.title}
+          size={variant === 'grid' ? 'md' : 'sm'}
+          sizes={variant === 'grid' ? '(min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw' : undefined}
+          className="song-item-card__cover pointer-events-none z-10"
+          viewTransitionName={`song-cover-${song.id}`}
+          onImageLoad={responsiveCover && coverUrl ? (image) => setLoadedCover({ source: coverUrl, image }) : undefined}
+        />}
         <div className="song-item-card__content pointer-events-none relative z-10 flex-1 min-w-0">
           <div className="text-sm font-medium flex items-center gap-2">
             <span className="truncate min-w-0">{song.title}</span>

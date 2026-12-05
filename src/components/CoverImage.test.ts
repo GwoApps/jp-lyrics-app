@@ -11,7 +11,8 @@ const source = readFileSync(new URL('./CoverImage.tsx', import.meta.url), 'utf8'
 type Element = React.ReactElement<Record<string, unknown>>;
 
 function component() {
-  let state: { loaded: boolean; error: boolean } = { loaded: false, error: false };
+  const states: unknown[] = [];
+  let cursor = 0;
   const exports: { default?: (props: Record<string, unknown>) => Element } = {};
   runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
@@ -20,16 +21,18 @@ function component() {
     require: (specifier: string) => {
       if (specifier === 'react') return {
         ...React,
-        useState: (initial: unknown) => [
-          typeof initial === 'function' ? initial() : initial,
-          (value: unknown) => { if (typeof value === 'function') state = value(state); else state = value as typeof state; },
-        ],
+        useState: (initial: unknown) => {
+          const index = cursor++;
+          if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial;
+          return [states[index], (value: unknown) => { states[index] = typeof value === 'function' ? value(states[index]) : value; }];
+        },
       };
       return require(specifier);
     },
   });
   const CoverImage = exports.default!;
   const render = (props: Record<string, unknown>): Element => {
+    cursor = 0;
     const tree = CoverImage(props);
     return typeof tree.type === 'function' ? (tree.type as (p: object) => Element)(tree.props) : tree;
   };
@@ -63,5 +66,44 @@ test('cover image keeps the fade placeholder and url-keyed remount', () => {
   assert.match(String(image.props.className), /transition-opacity duration-300 opacity-0/);
   assert.match(String((tree.props.children as React.ReactElement<{ className: string }>[])[0].props.className), /opacity-100/);
   assert.match(String(image.key), /i\.scdn\.co\/image\/one/);
-  assert.equal((image.props.onLoad as () => void)(), undefined);
+  assert.equal((image.props.onLoad as (event: unknown) => void)({ currentTarget: {} }), undefined);
+});
+
+const original = 'https://i.scdn.co/image/ab67616d0000b273ff9ca10b55ce82ae553c8228';
+
+test('known Spotify covers expose verified widths with a responsive size and keep the canonical src', () => {
+  const { render } = component();
+  const image = img(render({ src: original, size: 'sm' }));
+  assert.equal(image.props.src, original);
+  assert.equal(image.props.srcSet, [
+    `${original.replace('0000b273', '00004851')} 64w`,
+    `${original.replace('0000b273', '00001e02')} 300w`,
+    `${original} 640w`,
+  ].join(', '));
+  assert.equal(image.props.sizes, 'auto, (min-width: 640px) 40px, 36px');
+});
+
+test('upload candidates preserve the cache version and legacy extension', () => {
+  const { render } = component();
+  const src = '/api/songs/example-id/cover-image?v=42&ext=png';
+  const image = img(render({ src }));
+  assert.equal(image.props.src, src);
+  assert.match(String(image.props.srcSet), /cover-image\?v=42&ext=png&w=192 192w/);
+});
+
+test('selected variant failure retries the original once and a new source starts fresh', () => {
+  const { render } = component();
+  const props = { src: original, size: 'sm' };
+  const variant = img(render(props));
+  const fail = (image: Element, currentSrc: string) => (image.props.onError as (event: unknown) => void)({ currentTarget: { currentSrc, src: original } });
+  fail(variant, original.replace('0000b273', '00004851'));
+  const fallback = img(render(props));
+  assert.equal(fallback.props.src, original);
+  assert.equal(fallback.props.srcSet, undefined);
+  assert.notEqual(fallback.key, variant.key);
+  fail(fallback, original);
+  assert.equal(img(render(props)), undefined);
+  const newSource = img(render({ ...props, src: original.replace(/28$/, '29') }));
+  assert.ok(newSource.props.srcSet);
+  assert.match(String(newSource.props.className), /opacity-0/);
 });
