@@ -9,6 +9,7 @@ import { canvasFont } from '@/lib/font-family';
 import { sourceLyricsLang } from '@/lib/lyrics-reading';
 import type { ReadingScheme } from '@/lib/types';
 import { resolveTranslationLang } from '@/lib/target-lang';
+import { checkUploadCoverAccess, coverRequestUrl } from '@/lib/cover-thumb';
 
 export type Orientation = 'landscape' | 'portrait';
 
@@ -92,13 +93,13 @@ function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number,
 }
 
 async function loadImage(src: string | null): Promise<HTMLImageElement | null> {
-  if (!src) return null;
+  if (!src || !(await checkUploadCoverAccess(src))) return null;
   return new Promise((resolve) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
     img.onerror = () => resolve(null);
-    img.src = src;
+    img.src = coverRequestUrl(src);
   });
 }
 

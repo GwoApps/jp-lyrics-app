@@ -11,6 +11,8 @@ import test from 'node:test';
 import React from 'react';
 import ts from 'typescript';
 
+import { coverRequestUrl } from '../lib/cover-thumb.ts';
+
 const require = createRequire(import.meta.url);
 const source = readFileSync(new URL('./SongForm.tsx', import.meta.url), 'utf8');
 type Element = React.ReactElement<Record<string, unknown>>;
@@ -53,6 +55,8 @@ function render(mode: 'create' | 'edit', props: Record<string, unknown> = {}): E
         return { isCoverRejected: () => false, MAX_COVER_BYTES: 1_500_000, prepareCoverFile: async () => null };
       }
       if (specifier === '@/lib/linkcore-error-keys') return { linkcoreErrorKey: () => '' };
+      if (specifier === '@/lib/cover-thumb') return { coverRequestUrl };
+      if (specifier === '@/hooks/useUploadCoverAccess') return { useUploadCoverAccess: () => true };
       if (specifier === '@/components/Toast') return { __esModule: true, default: () => null };
       return require(specifier);
     },

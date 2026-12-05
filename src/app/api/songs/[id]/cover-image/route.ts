@@ -1,18 +1,14 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getCover, type CoverObject } from '@/lib/cover-store';
 import { resizeCover } from '@/lib/cover-resize';
-import { parseCoverWidth } from '@/lib/cover-thumb';
+import { SQUARE_COVER_VARIANT, parseCoverWidth } from '@/lib/cover-thumb';
 import { getDB, schema, eq } from '@/lib/db';
 import { getAuthUser } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { readFile } from 'fs/promises';
 import path from 'path';
 
-// GET /api/songs/[id]/cover-image — serve the uploaded custom cover.
-// Primary source is cover-store: the R2 object on Cloudflare, the
-// song_covers BLOB on local deployments. Legacy data/covers/ files are
-// still served as a last-resort fallback. The URL is versioned (?v=...)
-// on upload so it can be cached immutably.
+const NO_STORE = 'private, no-store';
 const EXT_MIME: Record<string, string> = {
   jpeg: 'image/jpeg',
   png: 'image/png',
@@ -20,52 +16,75 @@ const EXT_MIME: Record<string, string> = {
   gif: 'image/gif',
 };
 
-export async function GET(
-  request: NextRequest,
-  { params }: { params: Promise<{ id: string }> }
-) {
+type RouteContext = { params: Promise<{ id: string }> };
+
+async function visibleSong(request: NextRequest, id: string) {
+  const user = await getAuthUser(request);
+  const song = await getDB().select({ createdBy: schema.songs.createdBy, isPublic: schema.songs.isPublic })
+    .from(schema.songs).where(eq(schema.songs.id, id)).get();
+  return song && isSongVisibleToUser(song, user) ? song : null;
+}
+
+// Explicit visibility check before rendering an image the browser may already have decoded.
+export async function HEAD(request: NextRequest, { params }: RouteContext) {
   const { id } = await params;
+  const song = await visibleSong(request, id);
+  return new NextResponse(null, { status: song ? 200 : 404, headers: { 'Cache-Control': NO_STORE } });
+}
+
+export async function GET(request: NextRequest, { params }: RouteContext) {
+  const { id } = await params;
+  const song = await visibleSong(request, id);
+  if (!song) return notFound();
   const { searchParams } = new URL(request.url);
   const ext = searchParams.get('ext');
   const width = parseCoverWidth(searchParams.get('w'));
 
-  // ACL: only songs the requester can read may have their cover served.
-  // Otherwise the unauthenticated cover endpoint becomes a probe for private
-  // song UUIDs and leaks custom cover artwork of private songs.
-  const user = await getAuthUser(request);
-  const song = await getDB().select({ createdBy: schema.songs.createdBy, isPublic: schema.songs.isPublic })
-    .from(schema.songs).where(eq(schema.songs.id, id)).get();
-  if (!song || !isSongVisibleToUser(song, user)) {
-    return notFound();
-  }
-
-  // 1. Active store (R2 on CF, BLOB locally — with R2→BLOB fallback inside).
+  // R2 on Cloudflare, BLOB locally, and legacy files as a last resort.
   let cover: CoverObject | null = await getCover(id);
-
-  // 2. Legacy filesystem cover (pre-BLOB uploads). The song id is validated
-  //    against the ACL above; `ext` is constrained to the known whitelist so
-  //    it can never be used to traverse outside the covers directory.
   if (!cover && ext && Object.hasOwn(EXT_MIME, ext)) {
     try {
       const buffer = await readFile(path.join(process.cwd(), 'data', 'covers', `${id}.${ext}`));
       cover = { bytes: new Uint8Array(buffer).buffer, mime: EXT_MIME[ext] };
     } catch { /* fall through */ }
   }
-
   if (!cover) return notFound();
 
   const thumbnail = width ? await resizeCover(cover, width) : null;
+  // Strict srcset candidates must actually match the advertised width.
+  // Old variant URLs still return the original when no thumbnail can be made.
+  if (width && !thumbnail && searchParams.get('variant') === SQUARE_COVER_VARIANT) return notFound();
   const image = thumbnail ?? cover;
-  // Never publish private artwork to a shared cache. If a variant could not
-  // be made, don't cache the original for a year under that variant's URL.
-  const cache = song.isPublic !== 1 ? 'private, no-store' :
-    width && !thumbnail ? 'public, max-age=300' :
-    searchParams.has('v') ? 'public, max-age=31536000, immutable' : 'public, max-age=300';
-  return new NextResponse(image.bytes, {
-    headers: { 'Content-Type': image.mime, 'Cache-Control': cache },
-  });
+  const headers = new Headers({ 'Content-Type': image.mime, 'Cache-Control': NO_STORE });
+  if (song.isPublic === 1) {
+    // Even versioned responses must revalidate. A byte-derived validator
+    // describes the exact response, including unfixed-size legacy fallbacks.
+    headers.set('Cache-Control', 'private, no-cache');
+    const digest = await crypto.subtle.digest('SHA-256', image.bytes);
+    const etag = `"${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('')}"`;
+    headers.set('ETag', etag);
+    if (matchesETag(request.headers.get('if-none-match'), etag)) {
+      return new NextResponse(null, { status: 304, headers });
+    }
+  }
+  return new NextResponse(image.bytes, { headers });
+}
+
+function matchesETag(header: string | null, etag: string): boolean {
+  const value = header?.trim();
+  if (!value) return false;
+  if (value === '*') return true;
+  // A comma inside a quoted opaque tag is not a list separator.
+  const token = /[ \t]*(?:(?:W\/)?("[!#-~\x80-\xff]*"))?[ \t]*(,|$)/gy;
+  let matched = false;
+  while (token.lastIndex < value.length) {
+    const part = token.exec(value);
+    if (!part) return false;
+    matched ||= part[1] === etag;
+  }
+  return matched;
 }
 
 function notFound() {
-  return new NextResponse('Not Found', { status: 404, headers: { 'Cache-Control': 'private, no-store' } });
+  return new NextResponse('Not Found', { status: 404, headers: { 'Cache-Control': NO_STORE } });
 }

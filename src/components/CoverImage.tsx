@@ -1,8 +1,9 @@
 'use client';
 
 import { Music } from 'lucide-react';
-import { useState } from 'react';
-import { coverSrcSet } from '../lib/cover-thumb.ts';
+import { useRef, useState } from 'react';
+import { coverRequestUrl, coverSrcSet } from '../lib/cover-thumb.ts';
+import { useUploadCoverAccess } from '../hooks/useUploadCoverAccess.ts';
 
 interface CoverImageProps {
   src?: string | null;
@@ -35,6 +36,8 @@ export default function CoverImage({
   onImageLoad,
 }: CoverImageProps) {
   const url = src || null;
+  const slot = useRef<HTMLDivElement>(null);
+  const canShow = useUploadCoverAccess(url, slot);
   const [state, setState] = useState<{ url: string | null; phase: LoadPhase }>({ url, phase: 'pending' });
   // A stale or broken URL must not keep a later cover in the failed state.
   const phase = state.url === url ? state.phase : 'pending';
@@ -42,11 +45,12 @@ export default function CoverImage({
 
   const originalOnly = phase === 'retry' || phase === 'original-loaded';
   const srcSet = url && !originalOnly ? coverSrcSet(url) : undefined;
-  const loaded = phase === 'loaded' || phase === 'original-loaded';
-  const showImage = !!url && phase !== 'unavailable';
+  const loaded = canShow && (phase === 'loaded' || phase === 'original-loaded');
+  const showImage = !!url && canShow && phase !== 'unavailable';
 
   return (
     <div
+      ref={slot}
       style={{ ['--vt-name' as string]: viewTransitionName }}
       className={`relative shrink-0 overflow-hidden bg-[var(--muted)] flex items-center justify-center cover-transition ${sizeMap[size].className} ${className}`}
     >
@@ -65,7 +69,7 @@ export default function CoverImage({
           height={sizeMap[size].width}
           sizes={srcSet ? `auto, ${sizes ?? sizeMap[size].sizes}` : undefined}
           srcSet={srcSet}
-          src={url}
+          src={url ? coverRequestUrl(url) : undefined}
           onLoad={({ currentTarget }) => {
             setState({ url, phase: originalOnly ? 'original-loaded' : 'loaded' });
             onImageLoad?.(currentTarget);

@@ -12,7 +12,8 @@ import { artistHref, artistKey, groupArtistAlbums, splitArtists } from '@/lib/ar
 import { formatDbDate, formatDbDateTime, parseDbTimestamp } from '@/lib/db-time';
 import { matchesSearchTerms, matchesSongSearch, normalizeSearchText, searchTerms, songSearchText } from '@/lib/search-normalize';
 import { buildSearchSnippet } from '@/lib/search-snippet';
-import { coverSrcSet } from '@/lib/cover-thumb';
+import * as coverThumb from '@/lib/cover-thumb';
+import { useUploadCoverAccess } from '@/hooks/useUploadCoverAccess';
 import type { ArtistLibrary } from './types';
 import * as artistDirectory from './artist-directory-model.ts';
 
@@ -67,7 +68,8 @@ function renderPage(file: string, resource: object, props: object = {}, search =
         if (specifier.endsWith('.css')) return {};
         if (specifier === '@/components/ArtistLinks') return load(resolve(directory, '../ArtistLinks.tsx'));
         if (specifier === '@/components/CoverImage') return load(resolve(directory, '../CoverImage.tsx'));
-        if (specifier === '../lib/cover-thumb.ts') return { coverSrcSet };
+        if (specifier === '../lib/cover-thumb.ts') return coverThumb;
+        if (specifier === '../hooks/useUploadCoverAccess.ts') return { useUploadCoverAccess };
         if (specifier === './ArtistAvatar') return load(resolve(directory, 'ArtistAvatar.tsx'));
         if (specifier === './ArtistBackButton' || specifier === '@/components/artists/ArtistBackButton') return load(resolve(directory, 'ArtistBackButton.tsx'));
         if (specifier === './artist-profile-cache') return load(resolve(directory, 'artist-profile-cache.ts'));

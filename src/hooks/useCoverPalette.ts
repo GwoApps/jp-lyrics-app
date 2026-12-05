@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { extractMaterialCoverPalette, type CoverColor, type CoverPalette } from '@/lib/cover-color';
 import { readableCoverTextColor } from '@/lib/cover-text-color';
 import { cacheSongPalette, getCachedSongPalette } from '@/lib/song-cover-cache';
+import { checkUploadCoverAccess, coverRequestUrl } from '@/lib/cover-thumb';
 
 export interface CoverTheme {
   palette: CoverPalette | null;
@@ -97,10 +98,16 @@ export function useCoverPalette(
       if (cancelled) return;
       setPaletteState({ url: coverUrl, palette: null });
     };
-    image.src = coverUrl;
+    const controller = new AbortController();
+    void checkUploadCoverAccess(coverUrl, controller.signal).then((ok) => {
+      if (cancelled) return;
+      if (ok) image.src = coverRequestUrl(coverUrl);
+      else setPaletteState({ url: coverUrl, palette: null });
+    });
 
     return () => {
       cancelled = true;
+      controller.abort();
     };
   }, [enabled, coverUrl, refreshKey, cacheKey, serverPalette, thumbnail]);
 

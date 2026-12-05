@@ -13,14 +13,17 @@ type Element = React.ReactElement<Record<string, unknown>>;
 function component() {
   const states: unknown[] = [];
   let cursor = 0;
+  let coverAllowed = true;
   const exports: { default?: (props: Record<string, unknown>) => Element } = {};
   runInNewContext(ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText, {
     exports,
     require: (specifier: string) => {
+      if (specifier === '../hooks/useUploadCoverAccess.ts') return { useUploadCoverAccess: () => coverAllowed };
       if (specifier === 'react') return {
         ...React,
+        useRef: () => ({ current: null }),
         useState: (initial: unknown) => {
           const index = cursor++;
           if (!(index in states)) states[index] = typeof initial === 'function' ? initial() : initial;
@@ -36,7 +39,7 @@ function component() {
     const tree = CoverImage(props);
     return typeof tree.type === 'function' ? (tree.type as (p: object) => Element)(tree.props) : tree;
   };
-  return { render };
+  return { render, setCoverAllowed: (allowed: boolean) => { coverAllowed = allowed; } };
 }
 
 function img(tree: Element): Element {
@@ -83,12 +86,22 @@ test('known Spotify covers expose verified widths with a responsive size and kee
   assert.equal(image.props.sizes, 'auto, (min-width: 640px) 40px, 36px');
 });
 
-test('upload candidates preserve the cache version and legacy extension', () => {
-  const { render } = component();
+test('upload candidates and original fallback use fresh cache keys, keeping the version and extension', () => {
+  const { render, setCoverAllowed } = component();
   const src = '/api/songs/example-id/cover-image?v=42&ext=png';
+  setCoverAllowed(false);
+  assert.equal(img(render({ src })), undefined);
+  setCoverAllowed(true);
   const image = img(render({ src }));
-  assert.equal(image.props.src, src);
-  assert.match(String(image.props.srcSet), /cover-image\?v=42&ext=png&w=192 192w/);
+  const fresh = `${src}&cv=2`;
+  assert.equal(image.props.src, fresh);
+  assert.match(String(image.props.srcSet), /cover-image\?v=42&ext=png&cv=2&variant=square&w=192 192w/);
+  (image.props.onError as (event: unknown) => void)({ currentTarget: {
+    currentSrc: `https://example.test${fresh}&w=192`, src: `https://example.test${fresh}`,
+  } });
+  const fallback = img(render({ src }));
+  assert.equal(fallback.props.src, fresh);
+  assert.equal(fallback.props.srcSet, undefined);
 });
 
 test('selected variant failure retries the original once and a new source starts fresh', () => {

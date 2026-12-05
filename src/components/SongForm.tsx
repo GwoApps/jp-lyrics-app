@@ -9,6 +9,8 @@ import type { ReadingScheme } from '@/lib/types';
 import { detectCantoneseLyrics } from '@/lib/lyrics-reading';
 import { isCoverRejected, MAX_COVER_BYTES, prepareCoverFile } from '@/lib/cover-compress';
 import { linkcoreErrorKey } from '@/lib/linkcore-error-keys';
+import { coverRequestUrl } from '@/lib/cover-thumb';
+import { useUploadCoverAccess } from '@/hooks/useUploadCoverAccess';
 
 export type LyricsMode = 'text' | 'lrc';
 
@@ -99,6 +101,8 @@ export default function SongForm({
   // Custom cover management (edit mode uploads immediately; create mode
   // keeps the file pending and uploads after the song is created).
   const [coverUrl, setCoverUrl] = useState<string | null>(initialCoverUrl);
+  const coverSlot = useRef<HTMLDivElement>(null);
+  const coverAllowed = useUploadCoverAccess(coverUrl, coverSlot);
   const [coverUploading, setCoverUploading] = useState(false);
   const [pendingCoverFile, setPendingCoverFile] = useState<File | null>(null);
   const [coverPreviewUrl, setCoverPreviewUrl] = useState<string | null>(null);
@@ -417,10 +421,10 @@ export default function SongForm({
           <div>
             <label className="block text-xs font-medium text-[var(--muted-foreground)] mb-2">{t('song.coverSection')}</label>
             <div className="flex items-center gap-4">
-              <div className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--accent)]">
-                {coverUrl || coverPreviewUrl ? (
+              <div ref={coverSlot} className="h-20 w-20 shrink-0 overflow-hidden rounded-lg border border-[var(--border)] bg-[var(--accent)]">
+                {(coverUrl || coverPreviewUrl) && coverAllowed ? (
                   // eslint-disable-next-line @next/next/no-img-element
-                  <img src={coverUrl ?? coverPreviewUrl ?? ''} alt={title || ''} className="h-full w-full object-cover" />
+                  <img src={coverUrl ? coverRequestUrl(coverUrl) : (coverPreviewUrl ?? '')} alt={title || ''} className="h-full w-full object-cover" />
                 ) : (
                   <div className="flex h-full w-full items-center justify-center text-[var(--muted-foreground)]">
                     <Music className="h-6 w-6 opacity-50" />
