@@ -22,6 +22,7 @@ import { findBestMatch, isSongPlaying } from '@/lib/match';
 import { useNowPlaying } from '@/hooks/useNowPlaying';
 import { applySignedOutSession, useAuthSession } from '@/lib/auth-session';
 import { cacheSongCovers } from '@/lib/song-cover-cache';
+import { observeVisibleSongs, precacheSongLyrics } from '@/lib/song-lyrics-precache';
 import { buildManualCreateUrl } from '@/lib/song-prefill';
 import { setCachedSongs, useCachedSongs } from '@/lib/song-list-cache';
 import { useIsOffline, useSongOfflineStatus } from '@/lib/offline-copies';
@@ -642,6 +643,14 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
     previousSongRectsRef.current = currentRects;
   }, [songViewMode, visibleSongIds]);
 
+  // Issue #588: cache each song's lyrics when its card scrolls into view.
+  // The effect re-runs on view/filter changes, but `precacheSongLyrics` is
+  // one-shot per id, so revisiting a card never refetches it.
+  useEffect(() => {
+    const stop = observeVisibleSongs(songListRef.current, precacheSongLyrics);
+    return () => stop?.();
+  }, [songViewMode, visibleSongIds]);
+
   // Persisting is `useStoredPreference`'s job, so there is one writer only.
   const changeSongViewMode = setSongViewMode;
 
@@ -672,11 +681,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
         favoriteLabel={(title, fav) => t(fav ? 'home.manageFavoriteCategories' : 'home.addToFavorites', { title })}
         favoritePending={favoritePending.has(song.id)}
         deleteLabel={(title) => t('home.deleteSongLabel', { title })}
-        onPrefetch={() => {
-          if ('connection' in navigator && (navigator as Navigator & { connection?: { saveData?: boolean } }).connection?.saveData !== true) {
-            fetch(`/api/songs/${song.id}`).catch(() => {});
-          }
-        }}
+        onPrefetch={() => precacheSongLyrics(song.id)}
         onToggleFavorite={() => void handleToggleFavorite(song)}
         onShare={() => router.push(`/songs/${song.id}/share`)}
         onDelete={() => handleDelete(song.id, song.title)}
