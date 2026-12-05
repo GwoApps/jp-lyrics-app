@@ -20,6 +20,7 @@ import { useSync } from './useSync';
 import { matchSong, type SongMatchPurpose } from '@/lib/match-song';
 import { updateReadingScheme } from '@/lib/reading-scheme';
 import { createForegroundCoalescer } from '@/lib/foreground-coalescer';
+import { canReuseFirstDetailLoad } from '@/lib/song-detail-load';
 import { usePiP } from './usePiP';
 import { useFurigana } from './useFurigana';
 import { useLyricsEntityRepair } from './useLyricsEntityRepair';
@@ -198,10 +199,17 @@ export function useSongData(id: string): UseSongDataReturn {
 
   const [song, setSong] = useState<SongData | null>(null);
   const [loading, setLoading] = useState(true);
-  // The language the first load actually used (null = unprojected), and the
-  // loader exposed to the one-shot language reproject below (issue #551).
-  const mountLangRef = useRef<string | null | undefined>(undefined);
+  // ISSUE #551/#649: what the mount request asked for, what the server
+  // stamped on that response, and whether it was an offline copy — together
+  // these decide if the resolved language still needs a reproject.
+  const mountLoadRef = useRef<{
+    id: string;
+    requestedLang: string | null;
+    recordedLang: string | null | undefined;
+    offlineCopy: boolean;
+  } | null>(null);
   const loadSongRef = useRef<((background?: boolean, reconnect?: boolean) => void) | null>(null);
+  const reprojectSongRef = useRef<(() => void) | null>(null);
   const initialLangSyncRef = useRef<string | null>(null);
   // Kept in a ref so refreshSong/fetchSong stay stable (useTranslation calls
   // them from its own callbacks; changing identity would restart effects).
@@ -409,6 +417,7 @@ export function useSongData(id: string): UseSongDataReturn {
     let active: AbortController | undefined;
     let initialLoadFinished = false;
     let foregroundPending = false;
+    let reprojectPending = false;
     let reconnectRetry: number | undefined;
     const load = (background = false, reconnect = false) => {
       if (active && !reconnect) {
@@ -420,6 +429,7 @@ export function useSongData(id: string): UseSongDataReturn {
       active?.abort();
       const request = new AbortController();
       active = request;
+      const isMount = !background && !initialLoadFinished;
       const lang = targetLangRef.current;
       // Translation variants have separate cache keys; refresh the default
       // copy too so the next offline entry from the library is up to date.
@@ -429,11 +439,28 @@ export function useSongData(id: string): UseSongDataReturn {
         if (!background || !initialLoadFinished || result.notFound || (result.data && !result.offlineCopy && targetLangRef.current === lang)) {
           applySongResult(result);
         }
+        if (isMount && result.data && mountLoadRef.current?.id === id) {
+          mountLoadRef.current.recordedLang = result.data.lyrics_translation_lang ?? null;
+          mountLoadRef.current.offlineCopy = !!result.offlineCopy;
+        }
         initialLoadFinished = true;
         setLoading(false);
         const defaultResult = await defaultCopy;
         if (active !== request) return;
         active = undefined;
+        if (reprojectPending) {
+          reprojectPending = false;
+          const mount = mountLoadRef.current;
+          if (!mount || mount.id !== id || !canReuseFirstDetailLoad({
+            requestedLang: mount.requestedLang,
+            recordedLang: mount.recordedLang,
+            targetLang: targetLangRef.current,
+            offlineCopy: mount.offlineCopy,
+          })) {
+            load();
+            return;
+          }
+        }
         if (foregroundPending && navigator.onLine) {
           load(true);
           return;
@@ -472,8 +499,23 @@ export function useSongData(id: string): UseSongDataReturn {
     };
     const onPageHide = () => foreground.background();
 
-    mountLangRef.current = targetLangRef.current;
+    mountLoadRef.current = {
+      id,
+      requestedLang: targetLangRef.current,
+      recordedLang: undefined,
+      offlineCopy: false,
+    };
+    // Defer the decision until the in-flight response lands: its stamp can
+    // prove the resolved language was already downloaded.
+    const reproject = () => {
+      if (active) {
+        reprojectPending = true;
+        return;
+      }
+      load();
+    };
     loadSongRef.current = load;
+    reprojectSongRef.current = reproject;
     load();
     window.addEventListener('online', onOnline);
     window.addEventListener('focus', onFocus);
@@ -482,6 +524,7 @@ export function useSongData(id: string): UseSongDataReturn {
     document.addEventListener('visibilitychange', onVisibility);
     return () => {
       if (loadSongRef.current === load) loadSongRef.current = null;
+      if (reprojectSongRef.current === reproject) reprojectSongRef.current = null;
       active?.abort();
       window.clearTimeout(reconnectRetry);
       window.removeEventListener('online', onOnline);
@@ -501,8 +544,14 @@ export function useSongData(id: string): UseSongDataReturn {
   useEffect(() => {
     if (!id || !targetLang || initialLangSyncRef.current === id) return;
     initialLangSyncRef.current = id;
-    if (mountLangRef.current === targetLang) return; // mount fetch already projected
-    loadSongRef.current?.();
+    const mount = mountLoadRef.current;
+    if (mount?.id === id && canReuseFirstDetailLoad({
+      requestedLang: mount.requestedLang,
+      recordedLang: mount.recordedLang,
+      targetLang,
+      offlineCopy: mount.offlineCopy,
+    })) return;
+    reprojectSongRef.current?.();
   }, [id, targetLang]);
 
   const handleDelete = useCallback(() => {
