@@ -125,6 +125,12 @@ function worker(options: {
             if (url === '/__identity__') identityValues.set(url, await response.text());
             store!.set(url, saved);
           },
+          keys: async () => [...store!.keys()].map((url) => ({ url })),
+          delete: async (request: Request | string) => {
+            const url = typeof request === 'string' ? request : request.url;
+            identityValues.delete(url);
+            return store!.delete(url);
+          },
           match: async (request: Request | string) => {
             const url = typeof request === 'string' ? request : request.url;
             const saved = store!.get(url);

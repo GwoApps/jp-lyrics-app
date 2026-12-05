@@ -3,6 +3,10 @@
 // logout; v8 copies are discarded on activation.
 const CACHE_NAME = 'jplrc-v9';
 const SONG_CACHE = 'jplrc-songs-v1';
+// Issue #594: search/filter snapshots and song bodies used to accumulate in
+// SONG_CACHE without any limit until the account changed. Keep the newest
+// entries and evict the oldest list snapshots first; song bodies are kept.
+const SONG_CACHE_MAX_ENTRIES = 80;
 const IMMUTABLE_CACHE = 'jplrc-immutable-v1';
 const KUROMOJI_CACHE = 'jplrc-kuromoji-v1';
 // Keep in sync with src/lib/app-icon.ts and public/manifest.json.
@@ -48,7 +52,64 @@ function pageCacheKey(request, identity) {
 
 /** Drop every previously cached song payload — used on identity change. */
 async function clearSongCache() {
+  songCacheRecency.clear();
   await caches.delete(SONG_CACHE);
+}
+
+/**
+ * In-memory access order for song-cache keys. A worker can be restarted at any
+ * time, so this is only a hint: after a restart eviction falls back to the
+ * order Cache Storage returns keys in (oldest write first). It needs no extra
+ * cache entry, so the identity marker and the offline-copy listing stay clean.
+ */
+const songCacheRecency = new Map();
+let songCacheClock = 0;
+
+function touchSongCacheKey(key) {
+  const url = typeof key === 'string' ? key : key.url;
+  songCacheClock += 1;
+  songCacheRecency.set(url, songCacheClock);
+}
+
+/**
+ * Bound SONG_CACHE after a write. List snapshots (`/api/songs` with `?q=`,
+ * `?mine=`, `?favorites=`, …) are evicted before song bodies
+ * (`/api/songs/<id>`), and within each group the oldest / least recently used
+ * goes first. The internal `/__identity__` marker has no `__offline` param and
+ * is never counted or deleted. A song just saved offline has the highest
+ * recency, so the "don't delete a freshly saved song" case is preserved.
+ */
+async function trimSongCache(cache) {
+  const requests = await cache.keys();
+  const entries = requests.map((request, index) => ({
+    request,
+    url: typeof request === 'string' ? request : request.url,
+    index,
+  }));
+  const cached = entries.filter((entry) => {
+    try {
+      return new URL(entry.url, 'https://offline.invalid').searchParams.has('__offline');
+    } catch {
+      return false;
+    }
+  });
+  const excess = cached.length - SONG_CACHE_MAX_ENTRIES;
+  if (excess <= 0) return;
+
+  const ranked = cached.map((entry) => ({
+    ...entry,
+    isSong: songIdFromKey(entry.url) !== null,
+    recency: songCacheRecency.get(entry.url) ?? 0,
+  }));
+  ranked.sort((a, b) =>
+    (Number(a.isSong) - Number(b.isSong)) || (a.recency - b.recency) || (a.index - b.index));
+  const doomed = ranked.slice(0, excess);
+  await Promise.all(doomed.map((entry) => cache.delete(entry.request)));
+
+  const doomedUrls = new Set(doomed.map((entry) => entry.url));
+  for (const key of songCacheRecency.keys()) {
+    if (doomedUrls.has(key)) songCacheRecency.delete(key);
+  }
 }
 
 /** Original URL of an identity-scoped copy; the `__offline` suffix is internal. */
@@ -295,7 +356,11 @@ self.addEventListener('fetch', (event) => {
               if (identity === serverIdentity) {
                 const key = songCacheKey(request, serverIdentity);
                 const clone = response.clone();
-                caches.open(SONG_CACHE).then((c) => c.put(key, clone));
+                touchSongCacheKey(key);
+                caches.open(SONG_CACHE).then(async (c) => {
+                  await c.put(key, clone);
+                  await trimSongCache(c);
+                });
               }
             }
             return response;
@@ -303,6 +368,7 @@ self.addEventListener('fetch', (event) => {
             if (!identity) throw error;
             const cached = await caches.match(songCacheKey(request, identity));
             if (cached) {
+              touchSongCacheKey(songCacheKey(request, identity));
               // A 200 from the offline copy is not a successful revalidation.
               const headers = new Headers(cached.headers);
               headers.set('X-Offline-Copy', '1');
