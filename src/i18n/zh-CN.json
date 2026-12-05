@@ -675,6 +675,7 @@
   },
   "new": {
     "title": "添加新歌曲",
+    "loginRequired": "请先登录再添加歌曲",
     "songTitle": "歌曲名",
     "titlePlaceholder": "例如：残酷天使的行动纲领",
     "artist": "歌手",

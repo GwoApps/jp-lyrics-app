@@ -675,6 +675,7 @@
   },
   "new": {
     "title": "Add New Song",
+    "loginRequired": "Please sign in before adding a song",
     "songTitle": "Title",
     "titlePlaceholder": "e.g. A Cruel Angel's Thesis",
     "artist": "Artist",

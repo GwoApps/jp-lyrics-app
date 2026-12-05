@@ -675,6 +675,7 @@
   },
   "new": {
     "title": "新しい曲を追加",
+    "loginRequired": "曲を追加するにはログインしてください",
     "songTitle": "曲名",
     "titlePlaceholder": "例：残酷な天使のテーゼ",
     "artist": "アーティスト",

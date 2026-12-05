@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
-import { Eraser, Info, RefreshCw, ArrowLeft } from 'lucide-react';
+import { AlertTriangle, Eraser, Info, RefreshCw, ArrowLeft } from 'lucide-react';
+import SpotifyLoginButton from '@/components/SpotifyLoginButton';
 import SongForm from '@/components/SongForm';
 import Toast from '@/components/Toast';
 import GlossaryPanel from '@/components/song/GlossaryPanel';
@@ -35,6 +36,7 @@ export default function EditSongPage() {
   const [song, setSong] = useState<SongData | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
+  const [forbidden, setForbidden] = useState(false);
   const [clearingKey, setClearingKey] = useState<SubDataKey | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -81,56 +83,63 @@ export default function EditSongPage() {
     if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
   }, []);
 
-  useEffect(() => {
-    if (!id) return;
-    fetch(`/api/songs/${id}`)
-      .then(async (response) => {
-        if (response.status === 404) {
-          setLoadError(false);
-          throw new Error('song_load_failed');
-        }
-        if (!response.ok) {
-          setLoadError(true);
-          throw new Error('song_load_failed');
-        }
-        return response.json() as Promise<SongData>;
-      })
-      .then((data) => {
-        setLoadError(false);
-        setSong(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        setLoading(false);
-      });
+  // Pure fetch — no setState — so the effect can apply the result inside a
+  // promise `.then` callback (avoids synchronous setState in an effect).
+  const fetchSong = useCallback(async (): Promise<
+    | { data: SongData }
+    | { forbidden: true }
+    | { failed: boolean; notFound?: boolean }
+  > => {
+    if (!id) return { failed: true, notFound: true };
+    try {
+      const response = await fetch(`/api/songs/${id}`);
+      if (response.status === 404) return { failed: true, notFound: true };
+      if (response.status === 401 || response.status === 403) return { forbidden: true };
+      if (!response.ok) return { failed: true };
+      const data = await response.json() as SongData;
+      // The detail endpoint is public; it reports edit rights per viewer.
+      if (data.permissions?.can_edit !== true) return { forbidden: true };
+      return { data };
+    } catch {
+      return { failed: true };
+    }
   }, [id]);
 
+  const applySongResult = useCallback((result:
+    | { data: SongData }
+    | { forbidden: true }
+    | { failed: boolean; notFound?: boolean }
+  ) => {
+    if ('data' in result) {
+      setForbidden(false);
+      setLoadError(false);
+      setSong(result.data);
+      return;
+    }
+    if ('forbidden' in result) {
+      setForbidden(true);
+      setLoadError(false);
+      return;
+    }
+    setForbidden(false);
+    setLoadError(!result.notFound);
+  }, []);
+
+  useEffect(() => {
+    void fetchSong().then((result) => {
+      applySongResult(result);
+      setLoading(false);
+    });
+  }, [fetchSong, applySongResult]);
+
   const retryLoad = () => {
-    setLoadError(false);
     setSong(null);
     setLoading(true);
-    fetch(`/api/songs/${id}`)
-      .then(async (response) => {
-        if (response.status === 404) {
-          setLoadError(false);
-          throw new Error('song_load_failed');
-        }
-        if (!response.ok) {
-          setLoadError(true);
-          throw new Error('song_load_failed');
-        }
-        return response.json() as Promise<SongData>;
-      })
-      .then((data) => {
-        setLoadError(false);
-        setSong(data);
-        setLoading(false);
-      })
-      .catch(() => {
-        setLoading(false);
-      });
+    void fetchSong().then((result) => {
+      applySongResult(result);
+      setLoading(false);
+    });
   };
-
   const handleSave = async (body: Record<string, string | boolean>) => {
     const res = await fetch(`/api/songs/${id}`, {
       method: 'PUT',
@@ -182,6 +191,31 @@ export default function EditSongPage() {
     );
   }
 
+  if (forbidden) {
+    return (
+      <div className="fade-in max-w-2xl">
+        <div className="mb-6 flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+          <Link href="/" className="hover:text-[var(--foreground)] transition-colors">{t('common.list')}</Link>
+          <span className="opacity-40">/</span>
+          <span className="text-[var(--foreground)]">{t('edit.editBreadcrumb')}</span>
+        </div>
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-6 text-center">
+          <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[var(--warning)]" />
+          <p className="text-sm text-[var(--muted-foreground)]">{t('apiErrors.forbidden')}</p>
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <SpotifyLoginButton
+              className="song-editor-primary-button inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+            >
+              {t('song.spotify')}
+            </SpotifyLoginButton>
+            <Link href={`/songs/${id}`} className="inline-flex items-center gap-1 text-xs text-[var(--song-accent-text)] hover:underline">
+              <ArrowLeft className="h-3 w-3" /> {t('song.backToList')}
+            </Link>
+          </div>
+        </div>
+      </div>
+    );
+  }
   if (!song) {
     if (loadError) {
       return (
@@ -223,6 +257,7 @@ export default function EditSongPage() {
   // The column also holds a 'null' retry marker when the last extraction
   // failed (issue #341) — that is not a glossary to clear.
   const hasGlossary = hasGlossaryEntries(song.lyrics_glossary);
+  const canEdit = song.permissions?.can_edit === true;
 
   const subDataItems: { key: SubDataKey; present: boolean; label: string }[] = [
     { key: 'furigana', present: hasFurigana, label: t('song.clearFurigana') },
@@ -328,7 +363,8 @@ export default function EditSongPage() {
         />
       </section>
 
-      {/* 歌词相关子数据清除区 — 不需要调试模式，编辑页默认展示 */}
+      {/* 歌词相关子数据清除区 — 仅编辑者可见 */}
+      {canEdit && (
       <section className="mt-8 rounded-lg border border-[var(--border)] bg-[var(--card)]/50 p-4 sm:p-5">
         <div className="mb-1.5 flex items-center gap-2">
           <Eraser className="h-4 w-4 text-[var(--muted-foreground)]" />
@@ -359,6 +395,7 @@ export default function EditSongPage() {
           ))}
         </div>
       </section>
+      )}
 
       {toast && <Toast type={toast.type} message={toast.msg} />}
       {unsavedDialog}

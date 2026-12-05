@@ -675,6 +675,7 @@
   },
   "new": {
     "title": "新增歌曲",
+    "loginRequired": "請先登入再新增歌曲",
     "songTitle": "歌曲名",
     "titlePlaceholder": "例如：殘酷天使的行動綱領",
     "artist": "歌手",
