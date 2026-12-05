@@ -22,6 +22,7 @@ export const VERIFIED_ARTIST_READINGS: ReadonlyMap<string, string> = new Map([
   ['初星学園', 'はつぼしがくえん'], // https://gakuen-label.idolmaster-official.jp/news/duetsongcollection
   ['氷渡香名江', 'ひわたりかなえ'], // https://www.vip-times.co.jp/advanceinfo/tomorrow-x-together%e3%80%817%e4%bd%8d%e3%81%ab%e5%88%9d%e7%99%bb%e5%a0%b4/
   ['現実みろ', 'りあるみろ'], // https://shiritaikun.jp/9571/
+  ['HACHI', 'はち'], // https://hachi-official.jp/about/ (HACHI（ハチ）)
 ]);
 
 /** Strip decorative wrappers and spacing so a credit can reach its verified reading. */
@@ -33,9 +34,24 @@ export function bareArtistName(name: string): string {
     .replace(/\s+/g, '');
 }
 
-/** Verified kana reading for a credit, or `undefined` for Latin/unknown names. */
+/**
+ * Does this credit start with Han? A verified reading only decides the index
+ * row of a Han credit; a Latin credit keeps its own initial (ISSUE #608).
+ */
+export function readingDrivesSort(displayName: string): boolean {
+  return /^\p{Script=Han}/u.test(bareArtistName(displayName));
+}
+
+/**
+ * Verified kana reading for a credit, or `undefined` for unknown names.
+ *
+ * Han credits get their reading for sorting and search. A Latin credit that the
+ * official source also publishes in kana (HACHI（ハチ）, ISSUE #608) gets it as a
+ * search alias only — callers must pair this with `readingDrivesSort` before
+ * letting it change a visible row.
+ */
 export function verifiedArtistReading(displayName: string): string | undefined {
   const bare = bareArtistName(displayName);
-  if (!/^\p{Script=Han}/u.test(bare)) return undefined;
+  if (!/^[\p{Script=Han}\p{Script=Latin}]/u.test(bare)) return undefined;
   return VERIFIED_ARTIST_READINGS.get(bare);
 }

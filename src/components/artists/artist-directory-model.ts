@@ -1,6 +1,6 @@
 import { compareArtistNames } from '@/lib/artists';
 import { foldKatakanaToHiragana } from '@/lib/japanese-fold';
-import { verifiedArtistReading } from '@/lib/artist-readings';
+import { readingDrivesSort, verifiedArtistReading } from '@/lib/artist-readings';
 import { romanizeJapanese } from '@/lib/romaji';
 import { matchesSearchTerms, normalizeSearchText, searchTerms } from '@/lib/search-normalize';
 import type { LibraryArtist } from './types';
@@ -73,7 +73,10 @@ export function buildArtistDirectory(artists: readonly LibraryArtist[], query: s
     const bareName = displayKey.replace(/^[^\p{L}\p{N}]+/u, '');
     const reading = verifiedArtistReading(artist.name);
     if (!matchesArtistSearch(displayKey, reading, terms)) return [];
-    const rawKey = reading ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
+    // A verified reading only orders Han credits; a Latin credit keeps its own
+    // initial so its kana alias never moves it into the kana rows.
+    const rawKey = (reading && readingDrivesSort(bareName) ? reading : undefined)
+      ?? (bareName || displayKey).toLowerCase().replace(/\s+/g, ' ');
     // Decompose before folding so ヷ becomes voiced わ, not the search approximation ゔ.
     const sortKey = foldKatakanaToHiragana(rawKey.normalize('NFD')).normalize('NFC');
     const label = indexLabel(sortKey);
