@@ -8,7 +8,7 @@ import { cleanupSongCover } from '@/lib/song-cover-cleanup';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { findLrcConflicts, resolveTimelineSave } from '@/lib/lrc';
 import { buildSongUpdateSet } from '@/lib/song-update';
-import { GLOSSARY_LANG, applyManualPins, validateGlossaryInput } from '@/lib/lyrics-glossary';
+import { applyManualPins, glossaryLangOf, validateGlossaryInput } from '@/lib/lyrics-glossary';
 import { clearSongTranslations, listSongTranslationLangs, readSongTranslation } from '@/lib/song-translations';
 
 /** Strip internal email while exposing server-authoritative capabilities. */
@@ -159,14 +159,6 @@ export async function PUT(
   const { id } = await params;
   const body = await request.json();
   const { title, artist, lyrics_raw, lyrics_synced, reading_scheme, reading_scheme_confirmed, clear_furigana, clear_translation, clear_reasoning, clear_glossary, cover_palette, source_lyrics, lyrics_glossary, glossary_lang } = body;
-  const requestedGlossaryLang = typeof glossary_lang === 'string' ? glossary_lang.trim() : '';
-  // Reject garbage rather than silently writing the wrong language's table.
-  // The empty string is kept as "caller did not specify" so existing clients
-  // (the song editor) keep using the default Chinese table.
-  if (requestedGlossaryLang && !/^[A-Za-z0-9_-]{1,30}$/.test(requestedGlossaryLang)) {
-    return NextResponse.json({ error: 'invalid_glossary_lang' }, { status: 400 });
-  }
-  const glossaryLang = requestedGlossaryLang || GLOSSARY_LANG;
 
   if (cover_palette !== undefined && cover_palette !== null && !isCoverPaletteShape(cover_palette)) {
     return NextResponse.json({ error: 'invalid_cover_palette' }, { status: 400 });
@@ -174,12 +166,21 @@ export async function PUT(
 
   // Hand-edited terminology table (issue #341). The column feeds the system
   // prompt of EVERY later translation, so it is validated here: entry shape,
-  // count cap, per-field length and duplicate `original` values.
-  let glossaryPatch: { lyrics_glossary?: { original: string; translation: string }[] | null } = {};
+  // count cap, per-field length and duplicate `original` values. Each target
+  // language owns its own table (issue #605); edits never cross languages.
+  const requestedGlossaryLang = typeof glossary_lang === 'string' ? glossary_lang.trim() : undefined;
+  if (lyrics_glossary !== undefined && requestedGlossaryLang && !glossaryLangOf(requestedGlossaryLang)) {
+    return NextResponse.json({ error: 'glossary_language_unsupported' }, { status: 400 });
+  }
+  const glossaryTarget = glossaryLangOf(requestedGlossaryLang) ?? 'zh-CN';
+  let glossaryPatch: {
+    lyrics_glossary?: { original: string; translation: string }[] | null;
+    glossary_lang?: string;
+  } = {};
   let submittedGlossary: { original: string; translation: string }[] | null = null;
   if (lyrics_glossary !== undefined) {
     if (lyrics_glossary === null) {
-      glossaryPatch = { lyrics_glossary: null };
+      glossaryPatch = { lyrics_glossary: null, glossary_lang: glossaryTarget };
     } else {
       const validation = validateGlossaryInput(lyrics_glossary);
       if (!validation.ok) {
@@ -187,7 +188,7 @@ export async function PUT(
       }
       // Pinning is resolved against the stored table (only new/changed terms
       // are the user's own correction), which needs the existing row.
-      glossaryPatch = { lyrics_glossary: validation.entries };
+      glossaryPatch = { lyrics_glossary: validation.entries, glossary_lang: glossaryTarget };
       submittedGlossary = validation.entries;
     }
   }
@@ -233,7 +234,10 @@ export async function PUT(
   }
 
   if (submittedGlossary) {
-    glossaryPatch = { lyrics_glossary: applyManualPins(submittedGlossary, existing.lyrics_glossary, glossaryLang) };
+    glossaryPatch = {
+      lyrics_glossary: applyManualPins(submittedGlossary, existing.lyrics_glossary, glossaryPatch.glossary_lang),
+      glossary_lang: glossaryPatch.glossary_lang,
+    };
   }
 
   // Minimal-set UPDATE: only fields present in the payload are written, with
@@ -242,8 +246,9 @@ export async function PUT(
   const set = buildSongUpdateSet(existing, {
     title, artist, cover_palette, reading_scheme, reading_scheme_confirmed,
     lyrics_raw, lyrics_synced, clear_furigana, clear_translation, clear_reasoning, clear_glossary,
+    glossary_lang: glossaryTarget,
     ...glossaryPatch,
-  }, { glossaryLang });
+  });
 
   const updatedRow = await db.update(schema.songs)
     .set(set)

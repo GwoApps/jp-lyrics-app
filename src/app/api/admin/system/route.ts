@@ -28,7 +28,10 @@ export async function GET(request: NextRequest) {
   const effective = resolveTranslationConfig(stored, envConfig);
   const hasStored = stored !== null && Object.keys(stored).length > 0;
 
-  // 2. Today's AI usage (UTC day).
+  // 2. Today's Workers AI quota usage (UTC day). This ledger only covers
+  // calls this instance made through the Workers AI budget guard — it is NOT
+  // an account bill or a count for external providers (ISSUE #630).
+  const workersAiEnabled = effective?.provider === 'workers-ai';
   const usage = await getAiUsage();
 
   // 3. Playlist-import jobs: running, failed, or stuck (long-unupdated).
@@ -59,6 +62,15 @@ export async function GET(request: NextRequest) {
         : null,
     },
     ai_usage: {
+      scope: 'workers-ai',
+      // Four distinguishable states (ISSUE #630): enabled with records / no
+      // records, external-only provider, and a failed ledger lookup.
+      status: !usage.ok
+        ? 'unavailable'
+        : !workersAiEnabled
+          ? 'not-applicable'
+          : 'ok',
+      date: usage.date,
       used: usage.neurons,
       requests: usage.requests,
       limit: dailyLimit(),

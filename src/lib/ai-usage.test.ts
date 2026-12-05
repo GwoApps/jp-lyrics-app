@@ -197,3 +197,24 @@ test('token/neuron estimation helpers stay conservative', () => {
   const n2 = neuronsForTokens(0, 1_000_000);
   assert.equal(n2, 40000); // default rate out
 });
+
+test('getAiUsage reports lookup failures instead of silently claiming zero usage', async (ctx) => {
+  const t = makeTestDb(ctx, 'ai-usage-lookup');
+  await createTables(t);
+  // A missing ledger table mirrors a fresh/unmigrated deploy: the admin panel
+  // must show "unavailable", not "0 / limit" (ISSUE #630).
+  const brokenDb = {
+    get: async () => { throw new Error('no such table: ai_usage'); },
+  };
+  const failed = await getAiUsage(DAY, { db: brokenDb });
+  assert.equal(failed.ok, false);
+  assert.equal(failed.date, DAY);
+  assert.equal(failed.neurons, 0);
+  assert.equal(failed.requests, 0);
+
+  const ok = await getAiUsage(DAY, { db: t.db });
+  assert.equal(ok.ok, true);
+  assert.equal(ok.date, DAY);
+  assert.equal(ok.neurons, 0);
+  assert.equal(ok.requests, 0);
+});

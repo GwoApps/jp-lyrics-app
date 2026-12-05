@@ -106,6 +106,7 @@ export default function TranslationEditPage() {
   // The server hands the table back on each response; we keep the latest and
   // send it along, and the server reuses it instead of extracting again.
   const sessionGlossaryRef = useRef<GlossaryEntry[] | null>(null);
+  const sessionGlossaryLangRef = useRef<string | null>(null);
   const auth: AuthState | null = session === null ? null : {
     authenticated: session.user !== null,
     isAdmin: session.user?.isAdmin === true,
@@ -117,15 +118,21 @@ export default function TranslationEditPage() {
   }, []);
 
   /**
-   * Keep the loaded row and the AI session cache in sync after a glossary edit.
-   * sessionGlossaryRef would otherwise keep handing the OLD terms back to the
-   * translate endpoint, so a correction made here would never reach the next
-   * 「AI 补全缺失行」/「重新翻译此行」run. Resetting it makes the next slice
-   * re-read the stored table (issue #597).
+   * `onRawSaved` stores the whole language-keyed column so editing one language
+   * never wipes the others (issue #605). Separately, an edit must drop the AI
+   * session cache — otherwise the next 「AI 补全缺失行」/「重新翻译此行」run
+   * keeps feeding the OLD terms back and the correction never takes effect
+   * (issue #597).
    */
-  const applyGlossary = useCallback((entries: GlossaryEntry[]) => {
-    setSong((prev) => prev ? { ...prev, lyrics_glossary: JSON.stringify(entries) } : prev);
-    if (glossaryEditable) sessionGlossaryRef.current = null;
+  const applyGlossaryRaw = useCallback((raw: string | null) => {
+    setSong((prev) => prev ? { ...prev, lyrics_glossary: raw } : prev);
+  }, []);
+
+  const applyGlossary = useCallback(() => {
+    if (glossaryEditable) {
+      sessionGlossaryRef.current = null;
+      sessionGlossaryLangRef.current = null;
+    }
   }, [glossaryEditable]);
 
   const loadSong = useCallback(async () => {
@@ -279,6 +286,14 @@ export default function TranslationEditPage() {
    * cache for the next one.
    */
   const runAiSlice = useCallback(async (start: number, count: number): Promise<string[]> => {
+    // Issue #605: the session cache is only reusable for the SAME target
+    // language. Switching languages must not feed one language's terms into
+    // another language's prompt (the server also ignores a mismatched table).
+    const sessionLang = sessionGlossaryLangRef.current;
+    if (sessionLang && targetLang && sessionLang !== targetLang) {
+      sessionGlossaryRef.current = null;
+      sessionGlossaryLangRef.current = null;
+    }
     const res = await fetch(`/api/songs/${id}/translate`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -298,13 +313,15 @@ export default function TranslationEditPage() {
       const key = TRANSLATION_ERROR_KEYS[code];
       throw new Error(key ? t(key) : t('song.translationFailed'));
     }
-    const data = (await res.json()) as { translations?: string[]; glossary?: unknown };
+    const data = (await res.json()) as { translations?: string[]; glossary?: unknown; glossary_lang?: string | null };
     // Cache whatever table the run used (extracted now, or the stored one) —
     // the next slice hands it straight back. A run with no terms caches the
-    // empty state as null, so nothing useless is sent.
+    // empty state as null, so nothing useless is sent. Remember the language
+    // so a user switching targets cannot cross-contaminate the tables.
     sessionGlossaryRef.current = sessionGlossaryOf(data.glossary);
+    sessionGlossaryLangRef.current = data.glossary_lang ?? targetLang ?? null;
     return Array.isArray(data.translations) ? data.translations : [];
-  }, [id, t]);
+  }, [id, t, targetLang]);
 
   /** One-click「AI 补全缺失行」: translate every blank draft line in place. */
   const handleAiFillMissing = useCallback(async () => {
@@ -525,6 +542,7 @@ export default function TranslationEditPage() {
               lang={targetLang ?? undefined}
               editable={song.permissions?.can_edit === true && glossaryEditable}
               onSaved={applyGlossary}
+              onRawSaved={applyGlossaryRaw}
               onNotify={showToast}
             />
           </div>

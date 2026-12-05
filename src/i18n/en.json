@@ -485,7 +485,7 @@
     "clearGlossary": "Clear glossary",
     "glossaryCleared": "Glossary cleared",
     "glossaryTitle": "Terminology",
-    "glossaryHint": "The glossary applies only when translating into Simplified Chinese; it is never injected into other target languages. These entries are injected into every later Chinese translation as \"use exactly these translations\". If the model keeps mistranslating a name, delete or correct the entry here.",
+    "glossaryHint": "The glossary is stored separately for each target language and injected only when translating into that same language (Simplified / Traditional Chinese, English).",
     "glossaryCount": "{count} terms",
     "glossaryEmpty": "No terms",
     "glossaryNotExtracted": "Not extracted yet",
@@ -947,7 +947,7 @@
     "systemTranslationHint": "View the effective status; edit service parameters and the system prompt when needed",
     "translationEditConfig": "Edit config",
     "translationConfigTitle": "Translation service config",
-    "systemAiUsage": "Today's AI usage",
+    "systemAiUsage": "Workers AI usage (this instance)",
     "aiUsedToday": "Used / limit",
     "aiRequestsToday": "Requests",
     "systemImports": "Playlist import jobs",
@@ -1067,7 +1067,14 @@
     "restorePreviewButton": "Preview changes",
     "restoreConfirmButton": "Confirm restore",
     "restoreInvalidBackup": "Invalid backup file or options.",
-    "restoreFailed": "Restore failed. No changes were applied."
+    "restoreFailed": "Restore failed. No changes were applied.",
+    "aiUsageScopeWorkersAi": "Workers AI · this instance",
+    "aiUsageScopeHint": "Local Workers AI quota ledger only — excludes external providers and your Cloudflare account bill.",
+    "aiUsageNotApplicable": "Workers AI is not the active translation provider; this instance has no local Workers AI quota ledger.",
+    "aiUsageUnavailable": "Usage ledger could not be read — no data shown (not zero usage).",
+    "aiUsageNoRecords": "No billable Workers AI records for this UTC day so far.",
+    "aiUsageUnit": "Neurons",
+    "aiUsagePeriod": "UTC day {date} (00:00–24:00 UTC) · counted on this instance only"
   },
   "translation": {
     "title": "Edit translation",

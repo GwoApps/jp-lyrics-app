@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
 import { Eraser, Info, RefreshCw, ArrowLeft } from 'lucide-react';
@@ -14,7 +14,9 @@ import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import type { SongData } from '@/lib/types';
 import { LYRICS_SOURCE_KEYS } from '@/lib/lyrics-source';
 import { formatDbDateTime } from '@/lib/db-time';
-import { hasGlossaryEntries, type GlossaryEntry } from '@/lib/lyrics-glossary';
+import { glossaryLangOf, hasGlossaryEntries } from '@/lib/lyrics-glossary';
+import { fetchMeSettings } from '@/lib/sync-settings';
+import { useAuthSession } from '@/lib/auth-session';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
 
 type SubDataKey = 'furigana' | 'translation' | 'reasoning' | 'glossary';
@@ -36,6 +38,20 @@ export default function EditSongPage() {
   const [clearingKey, setClearingKey] = useState<SubDataKey | null>(null);
   const [toast, setToast] = useState<{ type: 'success' | 'error'; msg: string } | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // The glossary shown here belongs to the user's effective translation target
+  // language (issue #605); guests and unset users see the default zh-CN table.
+  const { session } = useAuthSession();
+  const [glossaryLang, setGlossaryLang] = useState<string | null>(null);
+  useEffect(() => {
+    if (!session?.user) return;
+    let cancelled = false;
+    void fetchMeSettings().then((data) => {
+      if (cancelled) return;
+      const code = data?.effective_target_lang?.trim();
+      if (code && glossaryLangOf(code)) setGlossaryLang(code);
+    });
+    return () => { cancelled = true; };
+  }, [session?.user]);
 
   // Form dirty state, reported by <SongForm>; drives the unsaved-changes guard
   // for breadcrumbs, cancel, browser back/forward and unload. The dialog is
@@ -154,9 +170,9 @@ export default function EditSongPage() {
   };
 
   /** Terms changed server-side: keep the local row in sync (no interaction with the form draft). */
-  const applyGlossary = (entries: GlossaryEntry[]) => {
-    setSong((prev) => prev ? { ...prev, lyrics_glossary: JSON.stringify(entries) } : prev);
-  };
+  const applyGlossaryRaw = useCallback((raw: string | null) => {
+    setSong((prev) => prev ? { ...prev, lyrics_glossary: raw } : prev);
+  }, []);
 
   if (loading) {
     return (
@@ -305,7 +321,9 @@ export default function EditSongPage() {
           songId={id}
           value={song.lyrics_glossary}
           editable={song.permissions?.can_edit === true}
-          onSaved={applyGlossary}
+          onSaved={() => { /* the raw column callback is authoritative */ }}
+          onRawSaved={applyGlossaryRaw}
+          lang={glossaryLang}
           onNotify={showToast}
         />
       </section>

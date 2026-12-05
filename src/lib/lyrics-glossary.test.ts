@@ -9,12 +9,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   GLOSSARY_LANG,
+  GLOSSARY_LANGS,
   GLOSSARY_MAX_ENTRIES,
   GLOSSARY_MAX_LENGTH,
   applyManualPins,
+  glossaryLangOf,
   hasAutoGlossaryEntries,
   hasGlossaryEntries,
   manualGlossaryEntries,
+  manualStoredGlossaries,
   mergeGlossaryEntries,
   needsGlossaryExtraction,
   parseLyricsGlossary,
@@ -259,9 +262,10 @@ test('a flat legacy array is read as the default Chinese table', () => {
   const raw = JSON.stringify(ZH_TERMS);
   assert.deepEqual(parseLyricsGlossary(raw).entries, ZH_TERMS);
   assert.deepEqual(parseStoredGlossaries(raw), { [GLOSSARY_LANG]: ZH_TERMS });
-  // A legacy array is read as-is for any language that asks for it — it was
-  // written before the language dimension existed and cannot be attributed.
-  assert.deepEqual(parseLyricsGlossary(raw, 'en-US').entries, ZH_TERMS);
+  // A legacy array is always the zh-CN table. Another language sees no table
+  // (and extracts its own) instead of inheriting 简中 terms (issue #605).
+  assert.equal(parseLyricsGlossary(raw, 'en-US').state, 'absent');
+  assert.equal(parseLyricsGlossary(raw, 'zh-TW').state, 'absent');
   // A keyed value, by contrast, never leaks its entries to another language.
 });
 
@@ -283,9 +287,9 @@ test('writing one language preserves the others and upgrades legacy arrays', () 
     JSON.parse(serializeLyricsGlossary([{ original: '東京', translation: '东京' }], raw)!),
     { [GLOSSARY_LANG]: [{ original: '東京', translation: '东京' }], 'en-US': EN_TERMS },
   );
-  // Excluding a language keeps its siblings (and the legacy marker when no
-  // other table remains).
-  assert.deepEqual(JSON.parse(writeGlossaryFailure(raw)!), { 'en-US': EN_TERMS });
+  // Excluding a language keeps its siblings; the failed language becomes a
+  // per-language `null` marker (and the legacy marker when no sibling remains).
+  assert.deepEqual(JSON.parse(writeGlossaryFailure(raw)!), { 'zh-CN': null, 'en-US': EN_TERMS });
   assert.equal(writeGlossaryFailure(JSON.stringify({ [GLOSSARY_LANG]: ZH_TERMS })), 'null');
 });
 
@@ -295,4 +299,118 @@ test('a keyed value with a damaged table is damaged only for that language', () 
   assert.equal(parseLyricsGlossary(JSON.stringify({ 'en-US': 'nope' })).state, 'damaged');
   assert.equal(parseLyricsGlossary(JSON.stringify({ '夜': 'night' })).state, 'damaged');
   assert.deepEqual(parseStoredGlossaries(JSON.stringify({ 'en-US': 'nope' })), {});
+});
+
+
+// ── Independent tables per target language (issue #605) ─────────────
+
+test('the four target languages each own a glossary', () => {
+  assert.deepEqual(GLOSSARY_LANGS, ['zh-CN', 'zh-TW', 'zh-HK', 'en-US']);
+  for (const lang of GLOSSARY_LANGS) assert.equal(glossaryLangOf(lang), lang);
+  assert.equal(glossaryLangOf(' zh-TW '), 'zh-TW');
+  assert.equal(glossaryLangOf('ja'), null);
+  assert.equal(glossaryLangOf(null), null);
+});
+
+test('the same source term can hold a different translation per language', () => {
+  const cn = [{ original: '花火', translation: '烟花' }];
+  const tw = [{ original: '花火', translation: '煙火' }];
+  const hk = [{ original: '花火', translation: '煙花' }];
+  const en = [{ original: '花火', translation: 'fireworks' }];
+  const raw = JSON.stringify({ 'zh-CN': cn, 'zh-TW': tw, 'zh-HK': hk, 'en-US': en });
+  assert.deepEqual(parseLyricsGlossary(raw, 'zh-CN').entries, cn);
+  assert.deepEqual(parseLyricsGlossary(raw, 'zh-TW').entries, tw);
+  assert.deepEqual(parseLyricsGlossary(raw, 'zh-HK').entries, hk);
+  assert.deepEqual(parseLyricsGlossary(raw, 'en-US').entries, en);
+  for (const lang of GLOSSARY_LANGS) {
+    assert.equal(parseLyricsGlossary(raw, lang).state, 'ok');
+  }
+  // Editing one language never changes another.
+  const written = JSON.parse(serializeLyricsGlossary(
+    [{ original: '東京', translation: '东京' }], raw, 'zh-CN',
+  )!);
+  assert.deepEqual(written['zh-TW'], tw);
+  assert.deepEqual(written['en-US'], en);
+  assert.deepEqual(written['zh-CN'], [{ original: '東京', translation: '东京' }]);
+});
+
+test('a legacy flat array stays the zh-CN table and is not copied to another language', () => {
+  const legacy = JSON.stringify([{ original: '花火', translation: '烟花' }]);
+  assert.deepEqual(parseStoredGlossaries(legacy), { [GLOSSARY_LANG]: ZH_TERMS });
+  // Reading zh-TW from a legacy column sees no table; it does NOT see the
+  // simplified-Chinese entries, so a language switch cannot borrow them.
+  assert.equal(parseLyricsGlossary(legacy, 'zh-TW').state, 'absent');
+  const afterWrite = JSON.parse(serializeLyricsGlossary(EN_TERMS, legacy, 'en-US')!);
+  assert.deepEqual(afterWrite, { [GLOSSARY_LANG]: ZH_TERMS, 'en-US': EN_TERMS });
+});
+
+test('failure markers and explicit clears are per language', () => {
+  const raw = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }],
+    'zh-TW': [{ original: '花火', translation: '煙火' }],
+    'en-US': [{ original: '花火', translation: 'fireworks' }],
+  });
+  const failed = writeGlossaryFailure(raw, 'zh-TW');
+  assert.equal(parseLyricsGlossary(failed, 'zh-TW').state, 'failed');
+  assert.equal(parseLyricsGlossary(failed, 'zh-CN').state, 'ok');
+  assert.equal(parseLyricsGlossary(failed, 'en-US').state, 'ok');
+  const cleared = serializeLyricsGlossary(null, failed, 'en-US');
+  assert.equal(parseLyricsGlossary(cleared, 'en-US').state, 'absent');
+  assert.equal(parseLyricsGlossary(cleared, 'zh-CN').state, 'ok');
+  // Clearing the last table collapses to NULL.
+  assert.equal(serializeLyricsGlossary(null, JSON.stringify({ 'zh-CN': ZH_TERMS }), 'zh-CN'), null);
+});
+
+test('a lyrics edit keeps hand-pinned entries of every language', () => {
+  const raw = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }, { original: '君', translation: '你', manual: true }],
+    'zh-TW': [{ original: '花火', translation: '煙火', manual: true }],
+    'en-US': [{ original: '君', translation: 'you', manual: true }],
+  });
+  assert.deepEqual(manualStoredGlossaries(raw), {
+    'zh-CN': [{ original: '君', translation: '你', manual: true }],
+    'zh-TW': [{ original: '花火', translation: '煙火', manual: true }],
+    'en-US': [{ original: '君', translation: 'you', manual: true }],
+  });
+  assert.equal(hasAutoGlossaryEntries(raw), true);
+  assert.equal(hasAutoGlossaryEntries(JSON.stringify({
+    'zh-CN': [{ original: '君', translation: '你', manual: true }],
+    'en-US': [{ original: '花火', translation: 'fireworks', manual: true }],
+  })), false);
+  assert.equal(hasGlossaryEntries(raw), true);
+  assert.equal(hasGlossaryEntries(JSON.stringify({ 'zh-TW': null })), false);
+});
+
+test('a lyrics edit keeps manual entries in every language table', () => {
+  const stored = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花' }, { original: '君', translation: '你', manual: true }],
+    'zh-TW': [{ original: '花火', translation: '煙火', manual: true }],
+    'en-US': [{ original: '君', translation: 'you', manual: true }],
+  });
+  const set = buildSongUpdateSet(
+    { lyrics_raw: 'old', lyrics_synced: '', lyrics_glossary: stored },
+    { lyrics_raw: 'new', glossary_lang: 'zh-TW' },
+  );
+  const value = set.lyricsGlossary as { queryChunks?: unknown[] };
+  const serialized = JSON.stringify(value.queryChunks ?? value);
+  // Every language's hand-written terms survive; no auto entry does.
+  assert.match(serialized, /君/);
+  assert.match(serialized, /煙火/);
+  assert.doesNotMatch(serialized, /花火[^\\]*烟花/); // the zh-CN auto entry
+});
+
+test('a hand edit writes only the selected language and keeps the others', () => {
+  const stored = JSON.stringify({
+    'zh-CN': [{ original: '花火', translation: '烟花', manual: true }],
+    'zh-TW': [{ original: '花火', translation: '煙火' }],
+    'en-US': [{ original: '花火', translation: 'fireworks' }],
+  });
+  const set = buildSongUpdateSet(
+    { lyrics_raw: 'old', lyrics_synced: '', lyrics_glossary: stored },
+    { glossary_lang: 'zh-TW', lyrics_glossary: [{ original: '花火', translation: '焰火' }] },
+  );
+  const written = JSON.parse(String(set.lyricsGlossary));
+  assert.deepEqual(written['zh-CN'], [{ original: '花火', translation: '烟花', manual: true }]);
+  assert.deepEqual(written['en-US'], [{ original: '花火', translation: 'fireworks' }]);
+  assert.deepEqual(written['zh-TW'], [{ original: '花火', translation: '焰火' }]);
 });

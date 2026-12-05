@@ -218,9 +218,16 @@ export function renderSystemPrompt(
 export const SYSTEM_PROMPT = (targetLang: string, ctx?: TranslationContext) =>
   renderSystemPrompt(DEFAULT_SYSTEM_PROMPT, targetLang, ctx);
 
-export const GLOSSARY_PROMPT = `You extract terminology for translating song lyrics.
+export const GLOSSARY_PROMPT = `You extract terminology for translating song lyrics into {{targetLang}}.
 Given the song title, artist, and full lyrics, list the proper nouns and
 terms whose translations must stay consistent across the whole song
 (person/place/brand names, work titles, repeated foreign words).
+Write every translation in {{targetLang}} — use its script and regional
+conventions (e.g. 简体中文 vs 繁體中文 vs English), never another language.
 Return ONLY a JSON array of {"original":"...","translation":"..."} objects.
 If there is nothing to extract, return an empty array []. Max 20 entries.`;
+
+/** Render the extraction prompt for the language this table belongs to. */
+export function renderGlossaryPrompt(targetLang: string): string {
+  return GLOSSARY_PROMPT.split('{{targetLang}}').join(targetLang);
+}

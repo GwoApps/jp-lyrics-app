@@ -485,7 +485,7 @@
     "clearGlossary": "用語集をクリア",
     "glossaryCleared": "用語集をクリアしました",
     "glossaryTitle": "用語集",
-    "glossaryHint": "用語集は簡体字中国語への翻訳にのみ使用され、他の目標言語には注入されません。これらの項目はその後の中国語翻訳すべてで「必ずこの訳語を使う」制約としてプロンプトに渡されます。モデルが固有名詞を誤訳し続ける場合は、該当する項目を削除・修正してください。",
+    "glossaryHint": "用語集は目標言語ごとに個別に保存され、同じ言語への翻訳時のみ注入されます（簡体字・繁体字中国語、英語）。",
     "glossaryCount": "{count} 件",
     "glossaryEmpty": "用語なし",
     "glossaryNotExtracted": "未抽出",
@@ -947,7 +947,7 @@
     "systemTranslationHint": "現在の有効状態を確認し、必要に応じてサービス設定とSystem Promptを変更できます",
     "translationEditConfig": "設定を変更",
     "translationConfigTitle": "翻訳サービス設定",
-    "systemAiUsage": "今日のAI使用量",
+    "systemAiUsage": "Workers AI 使用量（このインスタンス）",
     "aiUsedToday": "使用 / 上限",
     "aiRequestsToday": "リクエスト数",
     "systemImports": "プレイリスト取り込みジョブ",
@@ -1067,7 +1067,14 @@
     "restorePreviewButton": "差分をプレビュー",
     "restoreConfirmButton": "復元を確認",
     "restoreInvalidBackup": "バックアップファイルまたはオプションが無効です。",
-    "restoreFailed": "復元に失敗しました。変更は適用されていません。"
+    "restoreFailed": "復元に失敗しました。変更は適用されていません。",
+    "aiUsageScopeWorkersAi": "Workers AI · このインスタンス",
+    "aiUsageScopeHint": "ローカルの Workers AI クォータ記録のみ。外部プロバイダーや Cloudflare アカウントの請求には含まれません。",
+    "aiUsageNotApplicable": "Workers AI が有効な翻訳プロバイダーではないため、このインスタンスにローカルの Workers AI クォータ記録はありません。",
+    "aiUsageUnavailable": "使用量レコードを読み取れませんでした（使用量 0 ではありません）。",
+    "aiUsageNoRecords": "この UTC 日には課金対象の Workers AI 記録がまだありません。",
+    "aiUsageUnit": "Neurons",
+    "aiUsagePeriod": "UTC 日 {date}（00:00–24:00 UTC）· このインスタンスのみ"
   },
   "translation": {
     "title": "翻訳の編集",

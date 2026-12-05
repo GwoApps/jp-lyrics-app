@@ -43,6 +43,11 @@ interface SystemData {
     api_key_masked: string | null;
   };
   ai_usage: {
+    scope: 'workers-ai';
+    /** ok = Workers AI enabled and ledger readable (records or zero). */
+    status: 'ok' | 'not-applicable' | 'unavailable';
+    /** UTC day (YYYY-MM-DD) the counters cover. */
+    date: string;
     used: number;
     requests: number;
     limit: number;
@@ -337,20 +342,43 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
 
       {/* AI usage */}
       <section className={cardCls}>
-        <div className="mb-3 flex items-center gap-2">
+        <div className="mb-3 flex flex-wrap items-center gap-2">
           <Activity className="h-4 w-4 text-[var(--primary)]" />
           <h2 className="text-sm font-semibold">{t('admin.systemAiUsage')}</h2>
+          <span className="rounded-full bg-[var(--muted)] px-2 py-0.5 text-[11px] font-medium text-[var(--muted-foreground)]">
+            {t('admin.aiUsageScopeWorkersAi')}
+          </span>
         </div>
-        <div className="space-y-2 text-sm">
-          <div className="flex items-center gap-2">
-            <span className="w-24 shrink-0 text-xs text-[var(--muted-foreground)]">{t('admin.aiUsedToday')}</span>
-            <span className="font-mono text-xs">{data.ai_usage.used} / {data.ai_usage.limit}</span>
+        <p className="mb-3 text-xs text-[var(--muted-foreground)]">{t('admin.aiUsageScopeHint')}</p>
+        {data.ai_usage.status === 'not-applicable' ? (
+          <div className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 text-xs text-[var(--muted-foreground)]">
+            <CircleAlert className="h-3.5 w-3.5 shrink-0" />
+            <span>{t('admin.aiUsageNotApplicable')}</span>
           </div>
-          <div className="flex items-center gap-2">
-            <span className="w-24 shrink-0 text-xs text-[var(--muted-foreground)]">{t('admin.aiRequestsToday')}</span>
-            <span className="font-mono text-xs">{data.ai_usage.requests}</span>
+        ) : data.ai_usage.status === 'unavailable' ? (
+          <div className="flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--muted)]/30 px-3 py-2 text-xs text-[var(--muted-foreground)]">
+            <CircleAlert className="h-3.5 w-3.5 shrink-0 text-[var(--destructive)]" />
+            <span>{t('admin.aiUsageUnavailable')}</span>
           </div>
-        </div>
+        ) : (
+          <div className="space-y-2 text-sm">
+            <div className="flex items-center gap-2">
+              <span className="w-24 shrink-0 text-xs text-[var(--muted-foreground)]">{t('admin.aiUsedToday')}</span>
+              <span className="font-mono text-xs">{data.ai_usage.used} / {data.ai_usage.limit}</span>
+              <span className="text-[11px] text-[var(--muted-foreground)]">{t('admin.aiUsageUnit')}</span>
+            </div>
+            <div className="flex items-center gap-2">
+              <span className="w-24 shrink-0 text-xs text-[var(--muted-foreground)]">{t('admin.aiRequestsToday')}</span>
+              <span className="font-mono text-xs">{data.ai_usage.requests}</span>
+            </div>
+            {data.ai_usage.used === 0 && data.ai_usage.requests === 0 ? (
+              <p className="text-xs text-[var(--muted-foreground)]">{t('admin.aiUsageNoRecords')}</p>
+            ) : null}
+          </div>
+        )}
+        <p className="mt-3 text-[11px] text-[var(--muted-foreground)]/70">
+          {t('admin.aiUsagePeriod', { date: data.ai_usage.date })}
+        </p>
       </section>
 
       {/* Import jobs */}

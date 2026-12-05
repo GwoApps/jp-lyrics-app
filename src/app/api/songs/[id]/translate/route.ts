@@ -12,6 +12,7 @@ import { parseTranslationCache } from '@/lib/translation/parse';
 import { sourceLangOf } from '@/lib/lyrics-reading';
 import {
   GLOSSARY_LANG,
+  glossaryLangOf,
   manualGlossaryEntries,
   mergeGlossaryEntries,
   needsGlossaryExtraction,
@@ -240,23 +241,21 @@ export async function POST(
   // still get consistent proper-noun constraints when lines are filled/re-
   // translated piecemeal (issue #146).
   //
-  // Only Chinese output is supported (issue #558), so the glossary is stored,
-  // extracted and injected for `zh-CN` alone. A request for another target
-  // language never sees the Chinese table: its prompt stays unconstrained
-  // rather than receiving Chinese terms as if they applied to English output.
+  // Each enabled target language owns an independent glossary (issue #605).
+  // A request in another language never reads, extracts, bills for or injects
+  // any language's table: its prompt stays unconstrained. When the user edits
+  // the settings-language glossary (unauthenticated/default zh-CN), that is
+  // the one the edit page serves.
+  const glossaryLang = glossaryLangOf(config.targetLang) ?? GLOSSARY_LANG;
   //
   // Stored states (issue #341, see lib/lyrics-glossary): 'ok' is reused
   // verbatim, 'absent' / 'failed' / 'damaged' fall through to extraction below,
   // and a table holding ONLY hand-pinned terms is re-extracted too — a lyrics
   // edit drops the auto entries and keeps the pins, so the new text deserves
   // its own extraction.
-  const glossaryEnabled = config.targetLang.trim() === GLOSSARY_LANG;
-  const storedGlossary = glossaryEnabled
-    ? parseLyricsGlossary(existing.lyricsGlossary, GLOSSARY_LANG)
-    : { state: 'absent' as const, entries: [] };
-  const preservedManual = glossaryEnabled
-    ? manualGlossaryEntries(existing.lyricsGlossary, GLOSSARY_LANG)
-    : [];
+  const glossaryEnabled = config.targetLang.trim() === glossaryLang;
+  const storedGlossary = parseLyricsGlossary(existing.lyricsGlossary, glossaryLang);
+  const preservedManual = manualGlossaryEntries(existing.lyricsGlossary, glossaryLang);
   let glossary: GlossaryEntry[] | null = null;
   // Where the table this run uses came from — reported to the client (#405).
   let glossarySource: GlossarySource = 'none';
@@ -311,6 +310,7 @@ export async function POST(
   const glossaryReport = () => ({
     glossary: reusableGlossary(glossary),
     glossary_source: glossarySource,
+    glossary_lang: glossaryEnabled ? glossaryLang : null,
   });
   const ensureGlossary = async (signal?: AbortSignal): Promise<[boolean, string | null, number | null]> => {
     if (glossary !== null || !glossaryEnabled) return [true, null, null];
@@ -332,7 +332,7 @@ export async function POST(
         const glossaryWrite = await writeSongField(db, {
           id,
           sourceLyrics: existing.lyricsRaw,
-          patch: { lyricsGlossary: serializeLyricsGlossary(glossary, existing.lyricsGlossary, GLOSSARY_LANG) },
+          patch: { lyricsGlossary: serializeLyricsGlossary(glossary, existing.lyricsGlossary, glossaryLang) },
         });
         if (!glossaryWrite.ok) {
           // Lyrics were edited while we extracted the glossary — the source the
@@ -362,7 +362,7 @@ export async function POST(
         const markerWrite = await writeSongField(db, {
           id,
           sourceLyrics: existing.lyricsRaw,
-          patch: { lyricsGlossary: writeGlossaryFailure(existing.lyricsGlossary, GLOSSARY_LANG) },
+          patch: { lyricsGlossary: writeGlossaryFailure(existing.lyricsGlossary, glossaryLang) },
         });
         if (!markerWrite.ok) {
           console.warn('[translate] glossary failure marker not persisted (source lyrics changed mid-flight)');

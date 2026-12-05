@@ -41,7 +41,7 @@ import {
   type TranslationContext,
   type TranslationTestResult,
 } from './config.ts';
-import { DEFAULT_SYSTEM_PROMPT, GLOSSARY_PROMPT, renderSystemPrompt } from './prompts.ts';
+import { DEFAULT_SYSTEM_PROMPT, renderGlossaryPrompt, renderSystemPrompt } from './prompts.ts';
 import { GLOSSARY_MAX_ENTRIES } from '../lyrics-glossary.ts';
 import { extractJsonArray, parseTranslationResponse } from './parse.ts';
 
@@ -523,7 +523,7 @@ export async function extractLyricsGlossary(
   try {
     const text = await withRetry(async () => {
       const messages = [
-        { role: 'system', content: GLOSSARY_PROMPT },
+        { role: 'system', content: renderGlossaryPrompt(cfg.targetLang) },
         { role: 'user', content: input },
       ];
       if (cfg.provider === 'anthropic') {

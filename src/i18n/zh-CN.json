@@ -485,7 +485,7 @@
     "clearGlossary": "清除术语表",
     "glossaryCleared": "术语表已清除",
     "glossaryTitle": "术语表",
-    "glossaryHint": "术语表仅用于翻译到简体中文，不会注入其它目标语言的翻译。这些条目会以「必须使用以下译法」的形式进入此后每一次中文翻译。模型把某个专有名词译错时，可以删掉或改掉对应条目。",
+    "glossaryHint": "术语表按目标语言分别保存，仅用于翻译到同一语言（简体/繁体中文、英文）。",
     "glossaryCount": "{count} 条",
     "glossaryEmpty": "无术语",
     "glossaryNotExtracted": "尚未提取",
@@ -947,7 +947,7 @@
     "systemTranslationHint": "查看当前生效状态；服务参数与 System Prompt 可按需修改",
     "translationEditConfig": "修改配置",
     "translationConfigTitle": "翻译服务配置",
-    "systemAiUsage": "今日 AI 用量",
+    "systemAiUsage": "Workers AI 用量（本实例）",
     "aiUsedToday": "已用 / 上限",
     "aiRequestsToday": "请求次数",
     "systemImports": "播放列表导入任务",
@@ -1067,7 +1067,14 @@
     "restorePreviewButton": "预览差异",
     "restoreConfirmButton": "确认恢复",
     "restoreInvalidBackup": "备份文件或选项无效。",
-    "restoreFailed": "恢复失败，未应用任何改动。"
+    "restoreFailed": "恢复失败，未应用任何改动。",
+    "aiUsageScopeWorkersAi": "Workers AI · 本实例",
+    "aiUsageScopeHint": "仅统计本实例记录的 Workers AI 配额，不包含外部提供方或 Cloudflare 账户账单。",
+    "aiUsageNotApplicable": "当前翻译提供方不是 Workers AI，本实例没有本地 Workers AI 配额记录。",
+    "aiUsageUnavailable": "无法读取用量记录，未展示数据（并非用量为 0）。",
+    "aiUsageNoRecords": "本 UTC 日暂无已计费的 Workers AI 记录。",
+    "aiUsageUnit": "Neurons",
+    "aiUsagePeriod": "UTC 日期 {date}（00:00–24:00 UTC）· 仅统计本实例"
   },
   "translation": {
     "title": "翻译校正",

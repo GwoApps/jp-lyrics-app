@@ -118,7 +118,16 @@ function generateRequestId(): string {
 }
 
 /** Daily committed usage, derived from reservation rows plus the legacy ledger. */
-export async function getAiUsage(date = todayKey(), opts: AiReservationOptions = {}): Promise<{ neurons: number; requests: number }> {
+export interface AiUsageSnapshot {
+  neurons: number;
+  requests: number;
+  /** False when the ledger could not be read — never render this as zero usage. */
+  ok: boolean;
+  /** The UTC calendar day the snapshot covers (YYYY-MM-DD). */
+  date: string;
+}
+
+export async function getAiUsage(date = todayKey(), opts: AiReservationOptions = {}): Promise<AiUsageSnapshot> {
   try {
     const db = opts.db ?? (await defaultDB());
     const row = await (db as { get: (q: unknown) => Promise<{ used?: number | null; requests?: number | null }> }).get(sql`
@@ -128,11 +137,12 @@ export async function getAiUsage(date = todayKey(), opts: AiReservationOptions =
         COALESCE((SELECT requests FROM ai_usage WHERE usage_date = ${date}), 0)
         + COALESCE((SELECT COUNT(*) FROM ai_usage_reservations WHERE usage_date = ${date} AND status = 'settled'), 0) AS requests
     `);
-    return { neurons: Number(row?.used ?? 0), requests: Number(row?.requests ?? 0) };
+    return { neurons: Number(row?.used ?? 0), requests: Number(row?.requests ?? 0), ok: true, date };
   } catch (error) {
-    // Table may not exist yet on a fresh deploy; treat as zero usage.
+    // A failed lookup is NOT zero usage. Callers must surface "unavailable"
+    // instead of silently claiming nothing was spent today (ISSUE #630).
     console.warn(`[ai-usage] usage lookup failed — ${error instanceof Error ? error.message : String(error)}`);
-    return { neurons: 0, requests: 0 };
+    return { neurons: 0, requests: 0, ok: false, date };
   }
 }
 

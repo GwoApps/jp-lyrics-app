@@ -151,3 +151,13 @@ test('the error event carries the glossary too, so a failed run stays reusable',
   assert.deepEqual(result.glossary, [{ original: '花火', translation: '烟花' }]);
   assert.equal(result.glossarySource, 'reused');
 });
+
+test('readTranslationStream reports which language the glossary belongs to (issue #605)', async () => {
+  const stream = sseBody([
+    'event: done\ndata: {"start":0,"count":1,"translations":["a"],'
+      + '"glossary":[{"original":"花火","translation":"煙火"}],"glossary_source":"extracted","glossary_lang":"zh-TW"}\n\n',
+  ]);
+  const result = await readTranslationStream(stream, () => {});
+  assert.equal(result.glossaryLang, 'zh-TW');
+  assert.deepEqual(result.glossary, [{ original: '花火', translation: '煙火' }]);
+});
