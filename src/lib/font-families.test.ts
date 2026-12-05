@@ -5,6 +5,7 @@ import {
   fontFamiliesForLocale,
   fontFamiliesForTags,
   googleFontsHref,
+  isCompactFontPage,
   type GoogleFontFamily,
 } from './font-families.ts';
 
@@ -43,4 +44,37 @@ test('googleFontsHref keeps a stable order and only the requested families', () 
   assert.ok(href.endsWith('&display=swap'));
   assert.equal(googleFontsHref(new Set()), '');
   assert.equal(new Set(ALL_FONT_FAMILIES).size, 4);
+});
+
+test('full variant keeps the historical weight set', () => {
+  const href = googleFontsHref(new Set<GoogleFontFamily>(['latin', 'sc', 'jp', 'tc']));
+  assert.match(href, /family=Inter:wght@400;500;600;700/);
+  assert.match(href, /family=Noto\+Sans\+JP:wght@400;500;700/);
+  assert.match(href, /family=Noto\+Sans\+SC:wght@400;500;700/);
+  assert.match(href, /family=Noto\+Sans\+TC:wght@400;500;700/);
+});
+
+test('compact variant drops Inter 600/700 and SC 500 (issue #607)', () => {
+  const href = googleFontsHref(new Set<GoogleFontFamily>(['latin', 'sc']), 'compact');
+  assert.match(href, /family=Inter:wght@400;500/);
+  assert.ok(!href.includes('Inter:wght@400;500;600'));
+  assert.match(href, /family=Noto\+Sans\+SC:wght@400;700/);
+  assert.ok(!href.includes('SC:wght@400;500'));
+});
+
+test('compact variant leaves JP/TC families untouched', () => {
+  const href = googleFontsHref(new Set<GoogleFontFamily>(['latin', 'jp', 'tc']), 'compact');
+  assert.match(href, /family=Noto\+Sans\+JP:wght@400;500;700/);
+  assert.match(href, /family=Noto\+Sans\+TC:wght@400;500;700/);
+});
+
+test('only zh-CN library routes with no song tags are compact', () => {
+  for (const path of ['/', '/albums', '/artists', '/artists/foo', '/collections', '/settings']) {
+    assert.equal(isCompactFontPage('zh-CN', path, null), true, path);
+  }
+  assert.equal(isCompactFontPage('zh-CN', '/songs/abc', null), false);
+  assert.equal(isCompactFontPage('zh-CN', '/', ['zh-CN']), false);
+  assert.equal(isCompactFontPage('zh-TW', '/', null), false);
+  assert.equal(isCompactFontPage('ja', '/', null), false);
+  assert.equal(isCompactFontPage('en', '/albums', null), false);
 });

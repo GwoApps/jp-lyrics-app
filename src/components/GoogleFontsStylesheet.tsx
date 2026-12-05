@@ -1,10 +1,12 @@
 'use client';
 
+import { usePathname } from 'next/navigation';
 import { useSongFontTags } from '@/lib/song-font-tags';
 import {
   fontFamiliesForLocale,
   fontFamiliesForTags,
   googleFontsHref,
+  isCompactFontPage,
   type GoogleFontFamily,
 } from '@/lib/font-families';
 
@@ -28,14 +30,19 @@ const LINK_ID = 'google-fonts-stylesheet';
  * Issue #564: the song's tags come from the data the page already loaded — the
  * stylesheet never re-fetches `/api/songs/[id]`. Google Fonts CSS is cached per
  * URL, so switching between songs reuses sheets.
+ * Issue #607: the zh-CN library routes use a compact weight sheet; the first
+ * song page navigated to (or any locale/route outside the library) switches
+ * back to the full sheet, which the browser caches under its own URL.
  */
 export default function GoogleFontsStylesheet({ locale }: { locale: string }) {
   const songTags = useSongFontTags();
+  const pathname = usePathname();
   const families = new Set<GoogleFontFamily>([
     ...fontFamiliesForLocale(locale),
     ...(songTags ? fontFamiliesForTags(songTags) : []),
   ]);
-  const href = googleFontsHref(families);
+  const compact = isCompactFontPage(locale, pathname, songTags);
+  const href = googleFontsHref(families, compact ? 'compact' : 'full');
 
   if (!href) return null;
 

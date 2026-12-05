@@ -9,6 +9,10 @@ const SONG_CACHE = 'jplrc-songs-v1';
 const SONG_CACHE_MAX_ENTRIES = 80;
 const IMMUTABLE_CACHE = 'jplrc-immutable-v1';
 const KUROMOJI_CACHE = 'jplrc-kuromoji-v1';
+// Issue #607: Google Fonts CSS/woff2 live in their own long-lived cache. The
+// identity-scoped page cache (CACHE_NAME) is purged on account switches, which
+// used to drop every font too and force a full re-download on the next visit.
+const FONTS_CACHE = 'jplrc-fonts-v1';
 // Keep in sync with src/lib/app-icon.ts and public/manifest.json.
 const APP_ICON_REVISION = 'lyrics-v1';
 const ICON_URLS = [
@@ -254,7 +258,7 @@ self.addEventListener('activate', (event) => {
     caches.keys().then((keys) =>
       Promise.all(
         keys
-          .filter((k) => k !== CACHE_NAME && k !== IMMUTABLE_CACHE && k !== KUROMOJI_CACHE && k !== SONG_CACHE)
+          .filter((k) => k !== CACHE_NAME && k !== IMMUTABLE_CACHE && k !== KUROMOJI_CACHE && k !== SONG_CACHE && k !== FONTS_CACHE)
           .map((k) => caches.delete(k))
       )
     ).then(() => self.clients.claim())
@@ -314,7 +318,7 @@ self.addEventListener('fetch', (event) => {
 
   // Skip other cross-origin (Spotify, Google Fonts handled separately)
   if (url.origin !== self.location.origin) {
-    // Google Fonts: cache-first
+    // Google Fonts: cache-first, in a cache that survives identity changes.
     if (url.hostname.includes('fonts.googleapis.com') || url.hostname.includes('fonts.gstatic.com')) {
       event.respondWith(
         caches.match(request).then((cached) => {
@@ -322,7 +326,7 @@ self.addEventListener('fetch', (event) => {
           return fetch(request).then((response) => {
             if (response.ok) {
               const clone = response.clone();
-              caches.open(CACHE_NAME).then((c) => c.put(request, clone));
+              caches.open(FONTS_CACHE).then((c) => c.put(request, clone));
             }
             return response;
           });
