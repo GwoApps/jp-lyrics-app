@@ -41,6 +41,19 @@ export type VisibleLineResolution =
   | { ok: true; sourceLine: number; visibleNumber: number }
   | { ok: false; reason: 'invalid' | 'noLyrics' | 'outOfRange' };
 
+/**
+ * 1-based visible number for every source row; blank separators get `null`.
+ * Single source of truth for the gutter labels, jump-to-line and copy-line-number.
+ */
+export function visibleLineNumbersForSource(lyricsRaw: string | null | undefined): (number | null)[] {
+  let visible = 0;
+  return (lyricsRaw ?? '').split('\n').map((line) => {
+    if (!line.trim()) return null;
+    visible += 1;
+    return visible;
+  });
+}
+
 export function resolveVisibleLineToSource(
   raw: string | null | undefined,
   lyricsRaw: string | null | undefined,
@@ -49,14 +62,10 @@ export function resolveVisibleLineToSource(
   if (!text || !/^\d+$/.test(text)) return { ok: false, reason: 'invalid' };
   const visible = Number(text);
   if (!Number.isSafeInteger(visible) || visible < 1) return { ok: false, reason: 'invalid' };
-  const sourceLines = (lyricsRaw ?? '').split('\n');
-  let seen = 0;
-  for (let i = 0; i < sourceLines.length; i += 1) {
-    if (!sourceLines[i].trim()) continue;
-    seen += 1;
-    if (seen === visible) return { ok: true, sourceLine: i, visibleNumber: visible };
-  }
-  if (seen === 0) return { ok: false, reason: 'noLyrics' };
+  const numbers = visibleLineNumbersForSource(lyricsRaw);
+  const sourceLine = numbers.indexOf(visible);
+  if (sourceLine >= 0) return { ok: true, sourceLine, visibleNumber: visible };
+  if (numbers.every((number) => number === null)) return { ok: false, reason: 'noLyrics' };
   return { ok: false, reason: 'outOfRange' };
 }
 
@@ -66,11 +75,5 @@ export function sourceLineVisibleNumber(
   sourceLine: number,
 ): number | null {
   if (!Number.isInteger(sourceLine) || sourceLine < 0) return null;
-  const sourceLines = (lyricsRaw ?? '').split('\n');
-  if (sourceLine >= sourceLines.length || !sourceLines[sourceLine].trim()) return null;
-  let visible = 0;
-  for (let i = 0; i <= sourceLine; i += 1) {
-    if (sourceLines[i].trim()) visible += 1;
-  }
-  return visible;
+  return visibleLineNumbersForSource(lyricsRaw)[sourceLine] ?? null;
 }

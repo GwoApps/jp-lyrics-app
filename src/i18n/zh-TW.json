@@ -538,6 +538,7 @@
     "translationAvailableLangs": "已有譯文：{langs}",
     "cached": "已快取",
     "goToLineTitle": "跳到指定行",
+    "showLineNumbers": "顯示行號",
     "goToLineHint": "輸入可見行號（1–{total}），空行不計入行號。",
     "goToLinePlaceholder": "行號",
     "goToLineAction": "跳轉",

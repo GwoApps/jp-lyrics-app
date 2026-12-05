@@ -538,6 +538,7 @@
     "translationAvailableLangs": "利用可能な翻訳: {langs}",
     "cached": "キャッシュ済み",
     "goToLineTitle": "行へ移動",
+    "showLineNumbers": "行番号を表示",
     "goToLineHint": "表示されている行番号（1～{total}）を入力してください。空行は数えません。",
     "goToLinePlaceholder": "行番号",
     "goToLineAction": "移動",

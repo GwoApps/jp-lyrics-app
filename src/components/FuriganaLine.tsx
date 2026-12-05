@@ -31,6 +31,7 @@ export default function FuriganaLineView({
   onCopyLineNumber,
   onCopyLineLink,
   onShareLine,
+  visibleLineNumber,
   onSelectRange,
   onCorrectFurigana,
   canCorrectFurigana = true,
@@ -51,6 +52,8 @@ export default function FuriganaLineView({
   onCopyLineNumber?: () => void;
   onCopyLineLink?: () => void;
   onShareLine?: () => void;
+  /** 1-based visible line number shown in optional reading gutter; blank rows omit it. */
+  visibleLineNumber?: number | null;
   onSelectRange?: () => void;
   onCorrectFurigana?: () => void;
   canCorrectFurigana?: boolean;
@@ -118,6 +121,11 @@ export default function FuriganaLineView({
         className={`lyric-line-context-trigger flex items-baseline gap-2 sm:gap-3 ${onSeek && timestamp != null ? 'cursor-pointer' : ''}`}
         onClick={onSeek && timestamp != null ? () => onSeek(timestamp) : undefined}
       >
+        {visibleLineNumber != null && (
+          <span className="lyric-line-number shrink-0 font-mono text-[0.45em] text-[var(--muted-foreground)]/70 tabular-nums" aria-hidden="true">
+            {visibleLineNumber}
+          </span>
+        )}
         {debugTs != null && (
           <span className="shrink-0 w-[60px] sm:w-[72px] text-right font-mono text-[10px] text-[var(--primary)] opacity-70 tabular-nums">
             {fmtMs(debugTs)}

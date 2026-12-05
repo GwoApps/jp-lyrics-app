@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/navigation/ViewTransitions';
 import Link from 'next/link';
-import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, CornerDownRight, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
+import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, CornerDownRight, ListOrdered, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
 import ConfirmDialog, { ARTIST_LINK_MARKER, artistLinkedDialogBody } from '@/components/ConfirmDialog';
 import CoverImage from '@/components/CoverImage';
 import FuriganaLineView from '@/components/FuriganaLine';
@@ -56,13 +56,14 @@ import { useCachedSong } from '@/lib/song-list-cache';
 import { useSongOfflineStatus } from '@/lib/offline-copies';
 import type { FuriganaLine } from '@/lib/types';
 import { useAuthSession } from '@/lib/auth-session';
+import { useStoredPreference } from '@/lib/browser-storage';
 import type { SyncRefs } from '@/hooks/useSpotifySync';
 import { LYRICS_SOURCE_KEYS } from '@/lib/lyrics-source';
 import { copyToClipboard } from '@/lib/clipboard';
 import { glossaryLangOf, parseLyricsGlossary } from '@/lib/lyrics-glossary';
 import { getPiPCapabilities } from '@/lib/pip-support';
 import { formatDbDateTime } from '@/lib/db-time';
-import { resolveSharedLyricLine, sourceLineVisibleNumber } from '@/lib/shared-line';
+import { resolveSharedLyricLine, sourceLineVisibleNumber, visibleLineNumbersForSource } from '@/lib/shared-line';
 import { copySelectedLyrics, lyricSelectionQuery } from '@/lib/lyric-range';
 import {
   clampLineIndex, isLineCopyShortcut, isLineNavigationShortcut,
@@ -70,6 +71,8 @@ import {
 } from '@/lib/lyrics-keyboard-nav';
 import InitialLyrics, { useInitialLyrics } from '@/components/song/InitialLyrics';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
+
+const LYRIC_NUMBERS_STORAGE_KEY = 'jplrc-show-visible-line-numbers';
 
 /** Reusable button class builder */
 function btnCls(active?: boolean, variant?: 'danger') {
@@ -250,6 +253,7 @@ export default function SongViewPage() {
     data.debug, !!sync.isSameSong, immersiveTriggerRef);
   const rawLyrics = data.song?.lyrics_raw ?? '';
   const sourceLines = useMemo(() => rawLyrics.split('\n'), [rawLyrics]);
+  const visibleLineNumbers = useMemo(() => visibleLineNumbersForSource(rawLyrics), [rawLyrics]);
   const canSelectLyrics = !immersive.active && data.furiganaLines.length === sourceLines.length && !!rawLyrics.trim();
   const rangeSelection = useLyricRangeSelection(lyricsRef, `${id}\n${rawLyrics}`, sourceLines, canSelectLyrics);
   const { isSelecting, isDragging, selectedRows, toggle: toggleLyric, clear: clearRange, shouldFollow: shouldFollowRange } = rangeSelection;
@@ -260,6 +264,11 @@ export default function SongViewPage() {
   }, [immersiveActive, shouldFollowImmersive, shouldFollowRange]);
   const [highlightedLine, setHighlightedLine] = useState<number | null>(null);
   const [showGoToLine, setShowGoToLine] = useState(false);
+  // Optional gutter of 1-based visible numbers. Off by default so ordinary
+  // reading layout never changes; selection mode opts in while it is active.
+  const [showLineNumbers, setShowLineNumbers] = useStoredPreference(
+    LYRIC_NUMBERS_STORAGE_KEY, (raw) => raw === 'true',
+  );
   const highlightTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   // One-shot landing: scroll the shared line into view once the lyrics have
   // rendered, without touching playback follow or immersive mode (issue #463).
@@ -1042,6 +1051,12 @@ export default function SongViewPage() {
                 },
               ]}
             />
+            {hasLyrics && furiganaLines.length > 0 && !immersive.active && (
+              <button type="button" onClick={() => setShowLineNumbers((v) => !v)} className={btnCls(showLineNumbers)}
+                aria-label={t('song.showLineNumbers')} aria-pressed={showLineNumbers} title={t('song.showLineNumbers')}>
+                <ListOrdered className="h-4 w-4" />
+              </button>
+            )}
             {hasLyrics && furiganaLines.length > 0 && (
               <button type="button" onClick={() => setShowGoToLine(true)} className={btnCls()}
                 aria-label={t('song.goToLineTitle')} title={t('song.goToLineTitle')}>
@@ -1330,6 +1345,7 @@ export default function SongViewPage() {
             data-follow-paused={immersive.active && immersive.manualBrowsing ? true : undefined}
             data-following-line={isSynced ? true : undefined}
             data-range-mode={isSelecting ? true : undefined}
+            data-line-numbers={showLineNumbers || isSelecting ? true : undefined}
             style={immersive.active ? undefined : { fontSize: `${data.fontSize}px` }}
             tabIndex={0}
             role="region"
@@ -1366,6 +1382,7 @@ export default function SongViewPage() {
                     onCopyLine={immersive.active ? undefined : () => copyLyricLine(line)}
                     onCopyLineNumber={immersive.active ? undefined : () => void copyLineNumber(i)}
                     onCopyLineLink={immersive.active ? undefined : () => void copyLineLink(i)}
+                    visibleLineNumber={visibleLineNumbers[i] ?? null}
                     onCopyTranslation={immersive.active ? undefined : () => copyLyricTranslation(i)}
                     onShareLine={immersive.active ? undefined : () => router.push(`/songs/${id}/share?line=${i}`)}
                     onSelectRange={canSelectLyrics && sourceLines[i]?.trim() ? () => {
@@ -1497,7 +1514,7 @@ export default function SongViewPage() {
         onOpenPiP={handleOpenPiP} onRecolorCover={() => {
           clearCachedSongPalette(id);
           setCoverRefresh((n) => n + 1);
-        }} onToggleDotParams={() => setShowDotParams((v) => !v)} onOpenExperiments={() => setShowExperiments(true)} onOpenDownload={() => setShowDownloadDialog(true)} onOpenCategories={currentUserEmail ? () => setShowFavoriteCategories(true) : undefined} onGoToLine={() => setShowGoToLine(true)} canEdit={canEdit}
+        }} onToggleDotParams={() => setShowDotParams((v) => !v)} onOpenExperiments={() => setShowExperiments(true)} onOpenDownload={() => setShowDownloadDialog(true)} onOpenCategories={currentUserEmail ? () => setShowFavoriteCategories(true) : undefined} onGoToLine={() => setShowGoToLine(true)} showLineNumbers={showLineNumbers} onToggleLineNumbers={() => setShowLineNumbers((v) => !v)} canEdit={canEdit}
       />
 
       <GoToLineDialog

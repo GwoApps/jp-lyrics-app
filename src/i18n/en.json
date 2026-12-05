@@ -538,6 +538,7 @@
     "translationAvailableLangs": "Available translations: {langs}",
     "cached": "Cached",
     "goToLineTitle": "Go to line",
+    "showLineNumbers": "Show line numbers",
     "goToLineHint": "Enter a visible line number (1–{total}). Blank separator rows are skipped.",
     "goToLinePlaceholder": "Line number",
     "goToLineAction": "Go",

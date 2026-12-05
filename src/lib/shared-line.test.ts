@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildSharedSongUrl, parseSharedSourceLine, resolveSharedLyricLine, resolveVisibleLineToSource, sourceLineVisibleNumber } from './shared-line.ts';
+import { buildSharedSongUrl, parseSharedSourceLine, resolveSharedLyricLine, resolveVisibleLineToSource, sourceLineVisibleNumber, visibleLineNumbersForSource } from './shared-line.ts';
 
 test('parseSharedSourceLine ignores invalid and negative values', () => {
   assert.equal(parseSharedSourceLine('12'), 12);
@@ -54,4 +54,17 @@ test('resolveVisibleLineToSource reports invalid, empty and out-of-range input',
   assert.deepEqual(resolveVisibleLineToSource('3', lyrics), { ok: false, reason: 'outOfRange' });
   assert.deepEqual(resolveVisibleLineToSource('1', '\n\n'), { ok: false, reason: 'noLyrics' });
   assert.deepEqual(resolveVisibleLineToSource('1', null), { ok: false, reason: 'noLyrics' });
+});
+
+test('visibleLineNumbersForSource numbers non-blank rows and skips separators', () => {
+  const lyrics = 'First\n\nSecond\n  \nThird';
+  assert.deepEqual(visibleLineNumbersForSource(lyrics), [1, null, 2, null, 3]);
+  assert.deepEqual(visibleLineNumbersForSource(''), [null]);
+  assert.deepEqual(visibleLineNumbersForSource(null), [null]);
+  const numbers = visibleLineNumbersForSource(lyrics);
+  for (let i = 0; i < numbers.length; i += 1) {
+    const n = numbers[i];
+    assert.equal(n === null ? null : sourceLineVisibleNumber(lyrics, i), n);
+    if (n !== null) assert.deepEqual(resolveVisibleLineToSource(String(n), lyrics), { ok: true, sourceLine: i, visibleNumber: n });
+  }
 });
