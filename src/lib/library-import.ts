@@ -22,6 +22,8 @@ export interface LibraryImportOptions {
   /** Restore per-user favorites, collections and cover artwork. */
   includeFavorites: boolean;
   includeCovers: boolean;
+  /** When set, restore only these song ids; omitting it keeps the full-library behaviour. */
+  songIds?: readonly string[];
 }
 
 export type LibraryImportChangeKind =
@@ -33,7 +35,7 @@ export type LibraryImportChangeKind =
 /** Why a preview row is going to be written — or deliberately left alone. */
 export type LibraryImportChangeReason =
   | 'not_in_library' | 'checksum_differs' | 'checksum_same'
-  | 'merge_keep' | 'included' | 'excluded_by_option' | 'invalid_entry';
+  | 'merge_keep' | 'included' | 'excluded_by_option' | 'excluded_by_selection' | 'invalid_entry';
 
 export interface LibraryImportChange {
   kind: LibraryImportChangeKind;
@@ -52,6 +54,7 @@ export interface LibraryImportPlan {
     songs_new: number;
     songs_changed: number;
     songs_skipped: number;
+    songs_excluded: number;
     favorites: number;
     collections: number;
     covers: number;
@@ -389,12 +392,26 @@ export function planLibraryImport(
     throw new LibraryImportError('invalid_mode');
   }
   const { document, dropped } = parsePayload(raw);
+  let selectedIds: Set<string> | null = null;
+  if (options.songIds !== undefined) {
+    if (!Array.isArray(options.songIds) || options.songIds.length === 0 || options.songIds.length > MAX_SONGS) {
+      throw new LibraryImportError('invalid_song_ids');
+    }
+    selectedIds = new Set(options.songIds.filter((id) => id.length > 0 && id.length <= 128));
+    if (selectedIds.size === 0) throw new LibraryImportError('invalid_song_ids');
+  }
   const current = new Map(existing.map((row) => [row.id, row.checksum]));
   const changes: LibraryImportChange[] = [];
   let songsNew = 0;
   let songsChanged = 0;
   let songsSkipped = 0;
+  let songsExcluded = 0;
   for (const song of document.songs) {
+    if (selectedIds && !selectedIds.has(song.id)) {
+      songsExcluded++;
+      changes.push({ kind: 'song_skip', id: song.id, detail: `${song.title} — ${song.artist}`, reason: 'excluded_by_selection' });
+      continue;
+    }
     const before = current.get(song.id);
     const detail = `${song.title} — ${song.artist}`;
     if (before === undefined) {
@@ -410,6 +427,17 @@ export function planLibraryImport(
         reason: options.mode === 'merge' ? 'merge_keep' : 'checksum_same',
       });
     }
+  }
+  if (selectedIds) {
+    const selected = selectedIds;
+    document.songs = document.songs.filter((song) => selected.has(song.id));
+    document.song_count = document.songs.length;
+    document.favorites = document.favorites.filter((fav) => selected.has(fav.song_id));
+    document.collections = document.collections.map((col) => ({
+      ...col,
+      song_ids: col.song_ids.filter((songId) => selected.has(songId)),
+    })).filter((col) => col.song_ids.length > 0);
+    document.covers = document.covers.filter((cover) => selected.has(cover.song_id));
   }
   if (options.includeFavorites) {
     for (const fav of document.favorites) {
@@ -448,6 +476,7 @@ export function planLibraryImport(
       songs_new: songsNew,
       songs_changed: songsChanged,
       songs_skipped: songsSkipped,
+      songs_excluded: songsExcluded,
       favorites: options.includeFavorites ? document.favorites.length : 0,
       collections: options.includeFavorites ? document.collections.length : 0,
       covers: options.includeCovers ? document.covers.length : 0,

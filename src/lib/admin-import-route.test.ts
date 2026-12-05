@@ -153,8 +153,11 @@ test('restore honors include_favorites and include_covers checkboxes', async () 
     },
   }).post();
   assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
-  assert.deepEqual((await res.json() as { counts: { favorites: number; collections: number; covers: number } }).counts, {
-    songs: 1, songs_new: 1, songs_changed: 0, songs_skipped: 0, favorites: 0, collections: 0, covers: 0,
+  const body = await res.json() as {
+    counts: { songs: number; songs_new: number; songs_changed: number; songs_skipped: number; songs_excluded: number; favorites: number; collections: number; covers: number };
+  };
+  assert.deepEqual(body.counts, {
+    songs: 1, songs_new: 1, songs_changed: 0, songs_skipped: 0, songs_excluded: 0, favorites: 0, collections: 0, covers: 0,
   });
   assert.ok(state.executed.some((entry) => entry.sql.startsWith('INSERT INTO songs')));
   assert.ok(state.executed.every((entry) => !entry.sql.startsWith('INSERT INTO favorites')));
@@ -198,4 +201,51 @@ test('ISSUE #595/#586: merge preview loads existing songs and reports them as sk
   const body = await res.json() as { counts: { songs_new: number; songs_skipped: number } };
   assert.equal(body.counts.songs_new, 0);
   assert.equal(body.counts.songs_skipped, 1);
+});
+
+
+test('ISSUE #590: restore writes only the selected songs and related rows', async () => {
+  const song2 = {
+    ...SONG, id: 'song-2', title: 'Song 2',
+    metadata: { ...SONG.metadata },
+  };
+  const raw = JSON.stringify(libraryExport.buildLibraryExport([SONG, song2], new Date(SONG.created_at), {
+    favorites: [
+      { user_email: 'fan@example.com', song_id: SONG.id, in_unclassified: 1, created_at: SONG.created_at },
+      { user_email: 'fan@example.com', song_id: song2.id, in_unclassified: 1, created_at: SONG.created_at },
+    ],
+    collections: [{
+      id: 'col-1', user_email: 'fan@example.com', name: 'Favs',
+      created_at: SONG.created_at, song_ids: [SONG.id, song2.id],
+    }],
+    covers: [
+      { song_id: SONG.id, mime: 'image/png', data: libraryExport.encodeCoverData(new Uint8Array([1])) },
+      { song_id: song2.id, mime: 'image/png', data: libraryExport.encodeCoverData(new Uint8Array([2])) },
+    ],
+  }));
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: raw, mode: 'merge', song_ids: ['song-2'] },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const body = await res.json() as { counts: { songs: number; songs_excluded: number } };
+  assert.equal(body.counts.songs, 1);
+  assert.equal(body.counts.songs_excluded, 1);
+  const inserts = state.executed.filter((entry) => entry.sql.startsWith('INSERT INTO '));
+  assert.ok(inserts.every((entry) => !entry.sql.includes('song-1') && !JSON.stringify(entry.args ?? []).includes('song-1')));
+  assert.ok(inserts.some((entry) => (entry.args ?? []).includes('song-2') || entry.sql.includes('song-2')));
+  assert.equal(state.audits.length, 1);
+});
+
+test('ISSUE #590: invalid song_ids are rejected before any write', async () => {
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: BACKUP, mode: 'merge', song_ids: [''] },
+  }).post();
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'invalid_song_ids' });
+  assert.equal(state.executed.length, 0);
+  assert.equal(state.audits.length, 0);
 });

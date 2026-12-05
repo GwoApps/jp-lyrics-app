@@ -46,6 +46,21 @@ function backup(overrides: Record<string, unknown> = {}): string {
   }));
 }
 
+function multiSongBackup(): string {
+  const second = { ...SONG, id: 'song-2', title: 'Song 2' };
+  return JSON.stringify(buildLibraryExport([SONG, second], new Date(NOW), {
+    favorites: [
+      { user_email: 'fan@example.com', song_id: 'song-1', in_unclassified: 1, created_at: NOW },
+      { user_email: 'fan@example.com', song_id: 'song-2', in_unclassified: 1, created_at: NOW },
+    ],
+    collections: [{ id: 'col-1', user_email: 'fan@example.com', name: 'Favs', created_at: NOW, song_ids: ['song-1', 'song-2'] }],
+    covers: [
+      { song_id: 'song-1', mime: 'image/png', data: encodeCoverData(new Uint8Array([1])) },
+      { song_id: 'song-2', mime: 'image/png', data: encodeCoverData(new Uint8Array([2])) },
+    ],
+  }));
+}
+
 test('export embeds favorites, collections and covers in a v2 document', () => {
   const payload = JSON.parse(backup()) as LibraryExportPayload;
   assert.equal(payload.version, LIBRARY_EXPORT_VERSION);
@@ -236,4 +251,41 @@ test('ISSUE #595/#586: a freshly exported backup compares equal to its raw DB sn
     [{ id: 'song-1', checksum: snapshotChecksum }]);
   assert.equal(plan.counts.songs_changed, 0);
   assert.equal(plan.counts.songs_skipped, 1);
+});
+
+
+test('ISSUE #590: songIds limits the plan to selected songs and their related data', () => {
+  const raw = multiSongBackup();
+  const plan = planLibraryImport(raw,
+    { mode: 'merge', includeFavorites: true, includeCovers: true, songIds: ['song-2'] }, []);
+  assert.equal(plan.counts.songs, 1);
+  assert.equal(plan.counts.songs_new, 1);
+  assert.equal(plan.counts.songs_excluded, 1);
+  assert.equal(plan.counts.favorites, 1);
+  assert.equal(plan.counts.collections, 1);
+  assert.equal(plan.counts.covers, 1);
+  assert.deepEqual(plan.document.songs.map((s) => s.id), ['song-2']);
+  assert.deepEqual(plan.document.favorites.map((f) => f.song_id), ['song-2']);
+  assert.deepEqual(plan.document.collections.map((c) => c.song_ids), [['song-2']]);
+  assert.deepEqual(plan.document.covers.map((c) => c.song_id), ['song-2']);
+  assert.ok(plan.changes.some((c) => c.kind === 'song_skip' && c.id === 'song-1' && c.reason === 'excluded_by_selection'));
+  assert.ok(!plan.changes.some((c) => c.id === 'song-1' && (c.kind === 'song_add' || c.kind === 'favorite_add' || c.kind === 'cover_set')));
+});
+
+test('ISSUE #590: empty or invalid songIds are rejected', () => {
+  const opts = { mode: 'merge' as const, includeFavorites: true, includeCovers: true };
+  const raw = multiSongBackup();
+  for (const songIds of [[], ['']]) {
+    assert.throws(() => planLibraryImport(raw, { ...opts, songIds }, []),
+      (e: unknown) => e instanceof LibraryImportError && e.code === 'invalid_song_ids');
+  }
+});
+
+test('ISSUE #590: full-library behaviour is unchanged when songIds is omitted', () => {
+  const raw = multiSongBackup();
+  const plan = planLibraryImport(raw, { mode: 'merge', includeFavorites: true, includeCovers: true }, []);
+  assert.equal(plan.counts.songs, 2);
+  assert.equal(plan.counts.songs_excluded, 0);
+  assert.equal(plan.counts.favorites, 2);
+  assert.equal(plan.counts.covers, 2);
 });

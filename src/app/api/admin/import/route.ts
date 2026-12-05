@@ -11,7 +11,7 @@ import {
 } from '@/lib/library-import';
 import { putCover } from '@/lib/cover-store';
 
-const ALLOWED_KEYS = new Set(['action', 'backup', 'mode', 'include_favorites', 'include_covers']);
+const ALLOWED_KEYS = new Set(['action', 'backup', 'mode', 'include_favorites', 'include_covers', 'song_ids']);
 
 interface ExistingSong {
   id: string;
@@ -134,8 +134,9 @@ function errorResponse(error: unknown) {
  * POST /api/admin/import — preview or execute a full-library restore.
  *
  * Body: { action: 'preview' | 'restore', backup: string, mode, include_favorites,
- *         include_covers }. Preview only validates and diffs; restore requires
- * the same options again and replays the plan inside a DB transaction.
+ *         include_covers, song_ids? }. When `song_ids` is present, only those
+ * songs (and their favorites / collections / covers) are restored. Preview
+ * only validates and diffs; restore replays the same plan in a transaction.
  */
 export async function POST(request: NextRequest) {
   const user = await getAuthUser(request);
@@ -156,10 +157,19 @@ export async function POST(request: NextRequest) {
   const mode = body.mode === 'replace' ? 'replace' : body.mode === 'merge' ? 'merge' : null;
   if (!mode) return NextResponse.json({ error: 'invalid_mode' }, { status: 400 });
 
+  let songIds: string[] | undefined;
+  if (body.song_ids !== undefined) {
+    if (!Array.isArray(body.song_ids) ||
+        !body.song_ids.every((id) => typeof id === 'string' && id.length > 0 && id.length <= 128)) {
+      return NextResponse.json({ error: 'invalid_song_ids' }, { status: 400 });
+    }
+    songIds = body.song_ids as string[];
+  }
   const options: import('@/lib/library-import').LibraryImportOptions = {
     mode,
     includeFavorites: body.include_favorites !== false,
     includeCovers: body.include_covers !== false,
+    songIds,
   };
 
   const db = getDB();
@@ -182,6 +192,9 @@ export async function POST(request: NextRequest) {
       mode: plan.mode,
       counts: plan.counts,
       changes: plan.changes,
+      availableSongs: plan.changes
+        .filter((change) => change.kind.startsWith('song_'))
+        .map((change) => ({ id: change.id, detail: change.detail })),
     });
   }
 
@@ -212,6 +225,7 @@ export async function POST(request: NextRequest) {
           mode,
           include_favorites: options.includeFavorites,
           include_covers: options.includeCovers,
+          song_ids: options.songIds ?? null,
           counts: plan.counts,
         }),
         reason: `restore v${plan.version} backup`,

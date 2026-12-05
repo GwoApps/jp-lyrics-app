@@ -33,6 +33,7 @@ const RESTORE_REASON_LABEL: Record<string, string> = {
   merge_keep: 'admin.restoreReason_merge_keep',
   included: 'admin.restoreReason_included',
   excluded_by_option: 'admin.restoreReason_excluded_by_option',
+  excluded_by_selection: 'admin.restoreReason_excluded_by_selection',
   invalid_entry: 'admin.restoreReason_invalid_entry',
 };
 
@@ -40,8 +41,9 @@ interface RestorePlan {
   version: number;
   exported_at: string;
   mode: 'merge' | 'replace';
+  availableSongs: Array<{ id: string; detail: string }>;
   counts: {
-    songs: number; songs_new: number; songs_changed: number; songs_skipped: number;
+    songs: number; songs_new: number; songs_changed: number; songs_skipped: number; songs_excluded: number;
     favorites: number; collections: number; covers: number;
   };
   changes: Array<{ kind: string; id: string; detail: string; reason: string }>;
@@ -131,6 +133,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [includeFavorites, setIncludeFavorites] = useState(true);
   const [includeCovers, setIncludeCovers] = useState(true);
+  const [selectedSongIds, setSelectedSongIds] = useState<string[]>([]);
+  const [availableSongs, setAvailableSongs] = useState<Array<{ id: string; detail: string }>>([]);
   const [restorePlan, setRestorePlan] = useState<RestorePlan | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState('');
@@ -206,7 +210,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
     mode: restoreMode,
     include_favorites: includeFavorites,
     include_covers: includeCovers,
-  }), [backupText, restoreMode, includeFavorites, includeCovers]);
+    ...(selectedSongIds.length > 0 ? { song_ids: selectedSongIds } : {}),
+  }), [backupText, restoreMode, includeFavorites, includeCovers, selectedSongIds]);
 
   const handlePreview = useCallback(async () => {
     setRestoreBusy(true);
@@ -223,7 +228,9 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
         setRestoreError(t('admin.restoreInvalidBackup'));
         return;
       }
-      setRestorePlan(data as RestorePlan);
+      const plan = data as RestorePlan;
+      setRestorePlan(plan);
+      setAvailableSongs(plan.availableSongs);
     } catch {
       setRestoreError(t('admin.restoreInvalidBackup'));
     } finally {
@@ -248,6 +255,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       setRestoreOpen(false);
       setRestorePlan(null);
       setBackupText('');
+      setSelectedSongIds([]);
+      setAvailableSongs([]);
       void load(true);
     } catch {
       setRestoreError(t('admin.restoreFailed'));
@@ -456,6 +465,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
             setRestoreOpen(true);
             setRestorePlan(null);
             setRestoreError('');
+            setSelectedSongIds([]);
+            setAvailableSongs([]);
           }}
           className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)]"
         >
@@ -545,6 +556,40 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               onChange={(e) => { setIncludeCovers(e.target.checked); setRestorePlan(null); }} />
             {t('admin.restoreIncludeCovers')}
           </label>
+          <div className="rounded-md border border-[var(--border)] p-2">
+            <p className="mb-1 text-xs font-medium">{t('admin.restoreSelectSongs')}</p>
+            {availableSongs.length ? (
+              <>
+                <div className="max-h-32 space-y-1 overflow-y-auto">
+                  {availableSongs.map((song) => (
+                    <label key={song.id} className="flex items-center gap-2 text-xs">
+                      <input
+                        type="checkbox"
+                        checked={selectedSongIds.includes(song.id)}
+                        onChange={(e) => {
+                          setSelectedSongIds((prev) => e.target.checked
+                            ? [...prev, song.id]
+                            : prev.filter((id) => id !== song.id));
+                          setRestorePlan(null);
+                        }}
+                      />
+                      <span className="truncate">{song.detail}</span>
+                    </label>
+                  ))}
+                </div>
+                <div className="mt-1 flex items-center gap-3 text-[10px] text-[var(--muted-foreground)]">
+                  <button type="button"
+                    onClick={() => { setSelectedSongIds(availableSongs.map((s) => s.id)); setRestorePlan(null); }}
+                    className="underline">{t('admin.restoreSelectAll')}</button>
+                  <button type="button"
+                    onClick={() => { setSelectedSongIds([]); setRestorePlan(null); }}
+                    className="underline">{t('admin.restoreSelectNone')}</button>
+                </div>
+              </>
+            ) : (
+              <p className="text-[10px] text-[var(--muted-foreground)]">{t('admin.restoreSelectHint')}</p>
+            )}
+          </div>
           {restoreError && <p className="text-xs text-[var(--destructive)]">{restoreError}</p>}
           {restorePlan && (
             <div className="rounded-md border border-[var(--border)] p-3 text-xs">
@@ -566,6 +611,11 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
                 {t('admin.restoreCountFavorites')} {restorePlan.counts.favorites} · {t('admin.restoreCountCollections')} {restorePlan.counts.collections} · {t('admin.restoreCountCovers')} {restorePlan.counts.covers}
               </p>
+              {restorePlan.counts.songs_excluded > 0 && (
+                <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
+                  {t('admin.restoreCountExcluded')} {restorePlan.counts.songs_excluded}
+                </p>
+              )}
               <ul className="max-h-32 space-y-1 overflow-y-auto text-[var(--muted-foreground)]">
                 {restorePlan.changes.slice(0, 50).map((change) => (
                   <li key={`${change.kind}-${change.id}`} className="flex items-baseline gap-1.5">
