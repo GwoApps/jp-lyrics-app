@@ -342,7 +342,7 @@ function stableJson(value: unknown): string {
 
 function canonicalGlossary(value: unknown): string {
   const raw = typeof value === 'string' ? value : JSON.stringify(value ?? null);
-  return stableJson(parseStoredGlossaries(raw, GLOSSARY_LANG));
+  return stableJson(parseStoredGlossaries(raw));
 }
 
 function canonicalTranslations(value: unknown): string {
