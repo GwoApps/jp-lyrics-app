@@ -7,7 +7,7 @@ import { getSpotifyTrack } from '@/lib/spotify';
 import { parseJsonBody } from '@/lib/admin';
 import { normalizeLyricsEol } from '@/lib/lyrics-content';
 import { emptyLyricsReason, hasLyricsContent } from '@/lib/empty-lyrics';
-import { buildLyricSearchText } from '@/lib/search-normalize';
+import { buildSongSearchAliases, buildLyricSearchLines, buildLyricSearchText } from '@/lib/search-normalize';
 import { ensureSongTranslations } from '@/lib/song-translations';
 import { songVisibilityWhere, SONGS_S_COLUMNS } from '@/lib/song-visibility';
 import { withOfflineIdentity } from '@/lib/offline-identity';
@@ -91,6 +91,8 @@ export async function GET(request: NextRequest) {
         ...song,
         can_edit: song.can_edit === 1,
         search_text: buildLyricSearchText({ lyrics_furigana, lyrics_translation, all_translations }),
+        search_lines: buildLyricSearchLines({ lyrics_furigana, lyrics_translation, all_translations }),
+        search_aliases: buildSongSearchAliases({ artist: song.artist, lyrics_furigana }),
         ...(hasLyricsContent(lyrics_raw) ? {} : { empty_lyrics_reason: emptyLyricsReason(song) }),
       };
     });
@@ -168,6 +170,7 @@ export async function POST(request: NextRequest) {
     lyrics_synced,
     reading_scheme,
     spotify_track_id,
+    spotify_uri,
   } = body;
 
   if (!title) {
@@ -184,11 +187,21 @@ export async function POST(request: NextRequest) {
 
   const id = uuidv4();
   const requestedSpotifyTrackId = typeof spotify_track_id === 'string'
+    && /^[A-Za-z0-9]{22}$/.test(spotify_track_id.trim())
     ? spotify_track_id.trim()
     : '';
+  const requestedSpotifyUri = typeof spotify_uri === 'string' && /^spotify:track:[A-Za-z0-9]{22}$/.test(spotify_uri.trim())
+    ? spotify_uri.trim()
+    : '';
+  // A share target can hand us only a Spotify URL. If the API lookup is not
+  // authenticated, still keep the track id/URI so the song links back to
+  // Spotify instead of silently dropping the shared track.
   const spotifyTrack = requestedSpotifyTrackId
     ? await getSpotifyTrack(user.email, requestedSpotifyTrackId)
     : null;
+  const fallbackSpotifyUri = requestedSpotifyUri || (requestedSpotifyTrackId
+    ? `spotify:track:${requestedSpotifyTrackId}`
+    : '');
 
   // Every lyric write folds its line terminators to LF, so a hand-pasted CRLF
   // document cannot create another row that no reader can line-index (issue
@@ -214,8 +227,8 @@ export async function POST(request: NextRequest) {
     readingSchemeConfirmed: reading_scheme ? 1 : 0,
     lyricsSynced: syncedLyrics,
     coverUrl: spotifyTrack?.coverUrl ?? null,
-    spotifyTrackId: spotifyTrack?.id ?? null,
-    spotifyUri: spotifyTrack?.uri ?? null,
+    spotifyTrackId: spotifyTrack?.id ?? (requestedSpotifyTrackId || null),
+    spotifyUri: spotifyTrack?.uri ?? (fallbackSpotifyUri || null),
     spotifyAlbum: spotifyTrack?.album ?? null,
     spotifyDurationMs: spotifyTrack?.durationMs ?? null,
     spotifyCanonicalTitle: spotifyTrack?.title ?? null,

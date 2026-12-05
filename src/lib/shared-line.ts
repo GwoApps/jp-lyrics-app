@@ -30,3 +30,47 @@ export function resolveSharedLyricLine(raw: string | null | undefined, lyricsRaw
   if (sourceLine >= sourceLines.length || !sourceLines[sourceLine].trim()) return null;
   return sourceLine;
 }
+
+/**
+ * Resolve a human-facing 1-based visible line number to the source-line index
+ * used by `?line=`. Blank source rows stay in the rendered list but do not get
+ * a number, so a song with paragraph separators still maps "line 2" to the
+ * second non-empty lyric row.
+ */
+export type VisibleLineResolution =
+  | { ok: true; sourceLine: number; visibleNumber: number }
+  | { ok: false; reason: 'invalid' | 'noLyrics' | 'outOfRange' };
+
+export function resolveVisibleLineToSource(
+  raw: string | null | undefined,
+  lyricsRaw: string | null | undefined,
+): VisibleLineResolution {
+  const text = (raw ?? '').trim();
+  if (!text || !/^\d+$/.test(text)) return { ok: false, reason: 'invalid' };
+  const visible = Number(text);
+  if (!Number.isSafeInteger(visible) || visible < 1) return { ok: false, reason: 'invalid' };
+  const sourceLines = (lyricsRaw ?? '').split('\n');
+  let seen = 0;
+  for (let i = 0; i < sourceLines.length; i += 1) {
+    if (!sourceLines[i].trim()) continue;
+    seen += 1;
+    if (seen === visible) return { ok: true, sourceLine: i, visibleNumber: visible };
+  }
+  if (seen === 0) return { ok: false, reason: 'noLyrics' };
+  return { ok: false, reason: 'outOfRange' };
+}
+
+/** Inverse of `resolveVisibleLineToSource`, used to label a copied line. */
+export function sourceLineVisibleNumber(
+  lyricsRaw: string | null | undefined,
+  sourceLine: number,
+): number | null {
+  if (!Number.isInteger(sourceLine) || sourceLine < 0) return null;
+  const sourceLines = (lyricsRaw ?? '').split('\n');
+  if (sourceLine >= sourceLines.length || !sourceLines[sourceLine].trim()) return null;
+  let visible = 0;
+  for (let i = 0; i <= sourceLine; i += 1) {
+    if (sourceLines[i].trim()) visible += 1;
+  }
+  return visible;
+}

@@ -19,7 +19,7 @@ import FavoriteCategoriesDialog, { type FavoriteCategories } from '@/components/
 import PlaylistImportDialog from '@/components/home/PlaylistImportDialog';
 import { findBestMatch, isSongPlaying } from '@/lib/match';
 import { useNowPlaying } from '@/hooks/useNowPlaying';
-import { useAuthSession } from '@/lib/auth-session';
+import { applySignedOutSession, useAuthSession } from '@/lib/auth-session';
 import { cacheSongCovers } from '@/lib/song-cover-cache';
 import { buildManualCreateUrl } from '@/lib/song-prefill';
 import { setCachedSongs, useCachedSongs } from '@/lib/song-list-cache';
@@ -28,7 +28,7 @@ import { useStoredPreference } from '@/lib/browser-storage';
 import { requestSongList } from '@/lib/song-list-fetch';
 import { buildAlbumList, type AlbumList } from '@/lib/song-albums';
 import { noResultsMessage } from '@/lib/search-filter-a11y';
-import { matchesSearchTerms, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { matchesSongSearch, searchTerms } from '@/lib/search-normalize';
 import { buildSearchSnippet } from '@/lib/search-snippet';
 import { clearCollectionFilterLabel } from '@/lib/song-card-a11y';
 
@@ -90,7 +90,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
-  const { session, updateSession } = useAuthSession();
+  const { session } = useAuthSession();
   // A cached session renders immediately; the hook revalidates it on every page entry.
   const spotify = session?.spotify ?? null;
   const currentUser = session?.user ?? null;
@@ -336,7 +336,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const handleDisconnect = async () => {
     const response = await fetch('/api/spotify/status', { method: 'DELETE' });
-    if (response.ok) updateSession({ user: null, spotify: { connected: false } });
+    if (response.ok) applySignedOutSession();
   };
 
   const handleImport = async () => {
@@ -572,7 +572,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const filteredSongs = songs.filter((s) => {
     if (currentUser && favoritesOnly && !visibleFavorites.has(s.id)) return false;
     if (visibleCollection && !visibleCollectionSongs.has(s.id)) return false;
-    if (searchTermList.length > 0) return matchesSearchTerms(songSearchText(s), searchTermList);
+    if (searchTermList.length > 0) return matchesSongSearch(s, searchTermList);
     return true;
   });
   const toggleAlbumCollapse = useCallback((key: string) => {
@@ -646,7 +646,7 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
 
   const renderSongCard = (song: SongItem, variant: 'list' | 'grid', hideCover = false) => {
     const isPlaying = nowPlaying?.is_playing && isSongPlaying(song, nowPlaying.track, currentUser?.email);
-    const searchSnippet = buildSearchSnippet(song.search_text, searchTermList);
+    const searchSnippet = buildSearchSnippet(song.search_lines, searchTermList);
     return (
       <SongItemCard
         key={song.id}

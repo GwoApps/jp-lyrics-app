@@ -1,7 +1,7 @@
 'use client';
 
-import { useCallback, useEffect, useId, useState } from 'react';
-import { Loader2, LogIn, Save, Check } from 'lucide-react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { Loader2, LogIn, Save, Check, RotateCcw } from 'lucide-react';
 import { useI18n, LOCALE_META, type Locale } from '@/lib/i18n';
 import { useAuthSession } from '@/lib/auth-session';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
@@ -12,10 +12,11 @@ import {
 import { PIP_THEME_EVENT } from '@/lib/pip-theme';
 import {
   isSyncEnabled,
+  resolveSyncSetting,
   syncSettingsToLocalStorage,
   mergeSettingsWithLocal,
   setSyncEnabled,
-  fetchMeSettings,
+  fetchMeSettingsResult,
   SYNCABLE_KEYS,
   type SettingsPayload,
 } from '@/lib/sync-settings';
@@ -77,8 +78,17 @@ export default function SettingsPage() {
   const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const [dirty, setDirty] = useState(false);
+  const dirtyRef = useRef(false);
+  useEffect(() => { dirtyRef.current = dirty; }, [dirty]);
+  // Only fields actually touched this session are uploaded when the remote
+  // payload was never read — a full map would overwrite unknown server values.
+  const [touchedKeys, setTouchedKeys] = useState<Set<keyof SettingsMap>>(new Set());
   const [syncEnabled, setSyncEnabledState] = useState<boolean>(() => isSyncEnabled());
   const [pipCapabilities, setPiPCapabilities] = useState<PiPCapabilities | null>(null);
+  // Distinct from a confirmed logout: a 5xx / timeout / offline read leaves
+  // this set while the page keeps showing local preferences (issue #625).
+  const [remoteError, setRemoteError] = useState(false);
+  const [retryCount, setRetryCount] = useState(0);
 
   // Stable ids linking each Row's visible label to its control. Rendering the
   // controls through ids (instead of aria-label) means the label text is also a
@@ -133,29 +143,52 @@ export default function SettingsPage() {
       // seed the form from it so the page reflects the local-only preferences.
       // This effect intentionally synchronizes the form with an external store
       // when the persisted master switch changes after saving.
+      const merged = mergeSettingsWithLocal({}, (lsKey) => localStorage.getItem(lsKey)) as SettingsMap;
+      // No fetch happens here, but the form must still show the local master
+      // switch instead of treating a missing sync_settings key as off.
+      merged.sync_settings = resolveSyncSetting({});
       // eslint-disable-next-line react-hooks/set-state-in-effect
-      setSettings(mergeSettingsWithLocal({}, (lsKey) => localStorage.getItem(lsKey)) as SettingsMap);
+      setSettings(merged);
+      setRemoteError(false);
       setLoading(false);
       return;
     }
-    void fetchMeSettings()
-      .then((data) => {
+    // Retry must not discard unsaved edits: keep the form as-is until a fresh
+    // payload arrives, and only then re-union it with localStorage.
+    void fetchMeSettingsResult()
+      .then((outcome) => {
+        if (!outcome.ok) {
+          // A confirmed 401 is the session's job to surface; a transient
+          // failure must not look like a logout. Seed the form from local
+          // preferences so the reader still sees their own values.
+          setRemoteError(outcome.reason === 'unavailable');
+          const local = mergeSettingsWithLocal({}, (lsKey) => localStorage.getItem(lsKey)) as SettingsMap;
+          local.sync_settings = resolveSyncSetting(local);
+          setSettings((prev) => (dirtyRef.current ? prev : local));
+          return;
+        }
+        setRemoteError(false);
         // Union with the browser's current values: a local preference is real
         // state even when the server has never seen it (issue #519). Never
         // copy the server map into localStorage here — the reader may have
-        // changed a preference on the song page after the last upload. On a
-        // transient failure we still seed from localStorage alone.
+        // changed a preference on the song page after the last upload.
         const merged = mergeSettingsWithLocal(
-          data?.settings ?? {},
+          outcome.data.settings ?? {},
           (lsKey) => localStorage.getItem(lsKey),
         ) as SettingsMap;
-        setSettings(merged);
+        // mergeSettingsWithLocal may copy a local `false`, but when neither
+        // side has a value the form must reflect the effective default (on).
+        merged.sync_settings = resolveSyncSetting(merged);
+        // A retry must not throw away edits made while the read was failing.
+        // Local edits win; untouched keys take the freshly loaded value.
+        setSettings((prev) => (dirtyRef.current ? { ...merged, ...prev } : merged));
       })
       .finally(() => setLoading(false));
-  }, [user, syncEnabled]);
+  }, [user, syncEnabled, retryCount]);
 
   const setField = useCallback((key: keyof SettingsMap, value: string) => {
     setSettings((prev) => ({ ...prev, [key]: value }));
+    setTouchedKeys((prev) => new Set(prev).add(key));
     setDirty(true);
   }, []);
 
@@ -186,12 +219,15 @@ export default function SettingsPage() {
     try {
       // The sync switch always rides along so it survives a device change. When
       // sync is off, only the switch itself is sent; everything else stays local.
-      const syncOn = settings.sync_settings === 'true';
+      const syncOn = resolveSyncSetting(settings) === 'true';
       const payload: SettingsPayload = { sync_settings: String(syncOn) };
       if (syncOn) {
-        // The form is the local ∪ server union, so sending the whole patch
-        // seeds an account that has never saved anything before.
+        // Normally the form is the local ∪ server union, so sending the whole
+        // patch seeds an account that has never saved anything before. When the
+        // read failed we never saw the server map: send only the fields the
+        // reader actually edited so an unknown remote value is not overwritten.
         for (const key of SYNCABLE_KEYS) {
+          if (remoteError && !touchedKeys.has(key as keyof SettingsMap)) continue;
           const value = settings[key as keyof SettingsMap];
           if (value !== undefined) payload[key] = value;
         }
@@ -214,6 +250,8 @@ export default function SettingsPage() {
       // gets to overwrite a local choice made outside this page.
       setSettings((prev) => ({ ...prev, sync_settings: String(syncOn) }));
       setDirty(false);
+      setTouchedKeys(new Set());
+      setRemoteError(false);
       showToast('success', t('settings.saved'));
     } catch {
       showToast('error', t('settings.saveFailed'));
@@ -224,6 +262,7 @@ export default function SettingsPage() {
 
   const handleSyncToggle = (value: boolean) => {
     setSettings((prev) => ({ ...prev, sync_settings: String(value) }));
+    setTouchedKeys((prev) => new Set(prev).add('sync_settings'));
     setDirty(true);
   };
 
@@ -297,6 +336,21 @@ export default function SettingsPage() {
           <span>{t('settings.save')}</span>
         </button>
       </div>
+
+      {remoteError && (
+        <div role="status" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-lg border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs">
+          <p className="text-[var(--foreground)]">{t('settings.syncUnavailable')}</p>
+          <button
+            type="button"
+            onClick={() => setRetryCount((n) => n + 1)}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-2.5 py-1.5 font-medium transition-colors hover:bg-[var(--muted)] disabled:opacity-50"
+          >
+            <RotateCcw className="h-3.5 w-3.5" />
+            {t('settings.syncRetry')}
+          </button>
+        </div>
+      )}
 
       {/* 同步与账户 */}
       <section className="mb-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">

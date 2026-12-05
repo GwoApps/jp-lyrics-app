@@ -2,10 +2,12 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   matchesSearchTerms,
+  matchesSongSearch,
   normalizeSearchText,
   searchTerms,
   songSearchText,
   buildLyricSearchText,
+  buildSongSearchAliases,
 } from './search-normalize.ts';
 
 test('katakana queries fold onto the hiragana spelling of the same reading', () => {
@@ -95,4 +97,63 @@ test('ISSUE #538: search text indexes every stored translation language', () => 
   assert.match(text, /落花/);
   // SQLite json_group_array returns a JSON string in raw SQL projections.
   assert.match(buildLyricSearchText({ all_translations: '[["one"],["two"]]' }), /one two/);
+});
+
+test('ISSUE #628: verified artist readings become search-only romaji aliases', () => {
+  const song = {
+    title: '歌',
+    artist: '花譜, 現実みろ, 未知名義, Aimer',
+    search_aliases: buildSongSearchAliases({
+      artist: '花譜, 現実みろ, 未知名義, Aimer',
+      lyrics_furigana: null,
+    }),
+  };
+  // Verified readings (#608/#611): 花譜→kafu, 現実みろ→riarumiro.
+  for (const query of ['kafu', 'KAFU', 'ｋａｆｕ', 'riaru', 'riarumiro']) {
+    assert.ok(matchesSongSearch(song, searchTerms(query)), query);
+  }
+  // Unknown kanji and ordinary Latin names are not guessed or fuzzed.
+  for (const query of ['michishimegi', 'aimeru', 'kahu', 'kafuX']) {
+    assert.equal(matchesSongSearch(song, searchTerms(query)), false, query);
+  }
+  // Formal credits and visible romanization are untouched.
+  assert.equal(songSearchText(song), '歌 花譜, 現実みろ, 未知名義, aimer');
+  assert.equal(song.search_aliases.length > 0, true);
+});
+
+test('ISSUE #628: long vowels, geminates and n variants of verified kana readings match', () => {
+  const lyrics_furigana = JSON.stringify([
+    { segments: [{ text: '東京', reading: 'とうきょう' }] },
+    { segments: [{ text: '特急', reading: 'とっきゅう' }] },
+    { segments: [{ text: '権現', reading: 'ごんげん' }] },
+    { segments: [{ text: '京', reading: 'きょう' }] },
+  ]);
+  const song = { title: '曲', artist: '未知', search_aliases: buildSongSearchAliases({ artist: '未知', lyrics_furigana }) };
+  const hit = (query: string) => matchesSongSearch(song, searchTerms(query));
+  // Long vowel: Hepburn ou/oo, macron and compact o all spell the same reading.
+  for (const query of ['toukyou', 'tookyoo', 'tōkyō', 'tokyo']) assert.ok(hit(query), query);
+  // Geminate っ: doubled or single consonant.
+  for (const query of ['tokkyuu', 'tokkyu']) assert.ok(hit(query), query);
+  // 拨音 ん: gongen / gonngen and the n' boundary.
+  for (const query of ['gongen', 'gonngen']) assert.ok(hit(query), query);
+  // Negative fixtures: plausible but wrong spellings never match.
+  for (const query of ['kahu', 'tokiyou', 'gonnenn', 'swagga', 'wong', 'kyoko']) {
+    assert.equal(hit(query), false, query);
+  }
+});
+
+test('ISSUE #628: only trusted kana readings alias; Latin, kanji and damaged caches stay literal', () => {
+  const song = (lyrics_furigana: string, artist = 'Unknown') => ({
+    title: '曲', artist, search_aliases: buildSongSearchAliases({ artist, lyrics_furigana }),
+  });
+  // Latin and unread kanji have no verified reading: no alias is invented.
+  const plain = { ...song(JSON.stringify([{ segments: [{ text: '未知名義', reading: '未知名義' }] }])), search_text: 'seaglass' };
+  assert.deepEqual(plain.search_aliases, []);
+  assert.equal(matchesSongSearch(plain, searchTerms('seaglass')), true); // literal haystack still works
+  assert.equal(matchesSongSearch(plain, searchTerms('mizukimei')), false);
+  // A damaged cache yields no aliases and never throws.
+  assert.deepEqual(song('{broken').search_aliases, []);
+  assert.deepEqual(song('').search_aliases, []);
+  // Formal display text is unaffected by whether aliases were built.
+  assert.equal(songSearchText({ ...plain, spotify_album: 'Dive iN' }), '曲 unknown dive in seaglass');
 });

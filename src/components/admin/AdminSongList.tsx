@@ -92,7 +92,7 @@ export default function AdminSongList({
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <select value={status} onChange={(e) => onStatusChange(e.target.value as SongStatusFilter)} className={inputCls} aria-label={t('admin.filterStatus')}>
-            <option value="all">{t('admin.filterAll')}</option>
+            <option value="all">{t('admin.filterStatusAll')}</option>
             <option value="public">{t('admin.public')}</option>
             <option value="private">{t('admin.private')}</option>
           </select>

@@ -1434,6 +1434,58 @@ body {
   opacity: 1;
 }
 .lyric-line rt { color: currentColor; opacity: 0.65; }
+.lyrics-panel { --lyrics-gutter: 1rem; }
+.lyrics-scroll { padding: var(--lyrics-gutter); }
+.lyrics-scroll[data-range-mode] { padding-block-end: 9.5rem; }
+.lyrics-scroll[data-range-dragging] { -webkit-user-select: none; user-select: none; }
+.lyrics-scroll > [data-lyric-row] {
+  position: relative;
+  isolation: isolate;
+}
+.lyrics-scroll > [data-lyric-row]::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset-block: 0;
+  inset-inline: calc(-1 * var(--lyrics-gutter));
+  background: color-mix(in srgb, var(--foreground) 11%, transparent);
+  border-inline-start: 2px solid currentColor;
+  opacity: 0;
+  pointer-events: none;
+}
+.lyrics-scroll > [data-range-selected]::before { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  .lyrics-scroll > [data-lyric-row]::before { transition: opacity 140ms cubic-bezier(0.23, 1, 0.32, 1); }
+}
+.lyrics-scroll > [role="checkbox"] { cursor: pointer; }
+.lyrics-scroll [data-range-selected] .lyric-line { opacity: 1; }
+.lyrics-range-actions {
+  position: absolute;
+  z-index: 20;
+  inset-inline: 0.5rem;
+  inset-block-end: 0.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0.625rem 0.75rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: var(--background);
+}
+.lyrics-scroll[data-range-dragging] + .lyrics-range-actions { pointer-events: none; }
+@media (min-width: 640px) {
+  .lyrics-panel { --lyrics-gutter: 1.5rem; }
+  .lyrics-scroll[data-range-mode] { padding-block-end: 6.5rem; }
+  .lyrics-range-actions {
+    inset-inline: 0;
+    padding: 0.75rem var(--lyrics-gutter);
+  }
+}
+@media (pointer: coarse) {
+  .lyrics-range-actions button { min-height: 2.75rem; min-width: 2.75rem; }
+}
 /* Keyboard line navigation (issue #473): one roving row is highlighted without
    making every lyric line a Tab stop; :focus-visible keeps mouse clicks quiet. */
 .lyrics-scroll > [data-keyboard-focused] {

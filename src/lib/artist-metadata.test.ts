@@ -284,3 +284,14 @@ test('app token cooldown is shared by visitors but never blocks user tokens', as
   assert.equal(appTokenCalls, 1);
   assert.equal((await resolve('A', userTrack, 'me')).source, 'Spotify');
 });
+
+
+test('metadata resolver exposes only cached public portrait hints without provider calls', async () => {
+  let calls = 0;
+  const resolve = createArtistMetadataResolver({ fetch: async () => { calls++; return response({ data: [exact] }); } });
+  assert.equal(resolve.getCachedPortrait?.('YOASOBI'), null);
+  await resolve(' YOASOBI ');
+  calls = 0;
+  assert.deepEqual(resolve.getCachedPortrait?.('yoasobi'), { imageUrl: exact.picture_xl });
+  assert.equal(calls, 0);
+});

@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { deriveOfflineIdentity, OFFLINE_IDENTITY_HEADER, SONG_CACHE_NAME } from '@/lib/offline-identity';
-import { offlineSongIdsFromKeys } from '@/lib/offline-copies';
+import { groupBySong, offlineSongIdsFromKeys } from '@/lib/offline-copies';
 
 test('anonymous requests share one non-reversible identity', async () => {
   assert.equal(await deriveOfflineIdentity(undefined), 'anon');
@@ -42,4 +43,46 @@ test('offline badge keys match the identity-scoped song copies only', () => {
   assert.deepEqual([...alice].sort(), ['song-1', 'song-2']);
   assert.deepEqual([...offlineSongIdsFromKeys(keys, 'anon')], []);
   assert.deepEqual([...offlineSongIdsFromKeys(keys, 'u-alice', { defaultRequestOnly: true })], ['song-1']);
+});
+
+/** Read the worker source once for the tests that execute its real helpers. */
+function readSw(): string {
+  return readFileSync(new URL('../../public/sw.js', import.meta.url), 'utf8');
+}
+
+/** Run the real `listOfflineCopies()` from sw.js against a fake Cache Storage. */
+function loadListOfflineCopies(caches: unknown): () => Promise<Array<{ id: string | null; url: string; bytes: number }>> {
+  const sw = readSw();
+  const start = sw.indexOf('function songUrlFromKey(key)');
+  const end = sw.indexOf('/**\n * Delete one');
+  assert.ok(start >= 0 && end > start, 'sw.js must define the offline-copy helpers');
+  const cacheName = /const SONG_CACHE = '([^']+)'/.exec(sw)?.[1];
+  assert.ok(cacheName, 'sw.js must declare SONG_CACHE');
+  const source = `const SONG_CACHE = '${cacheName}';\n${sw.slice(start, end)}\nreturn listOfflineCopies;`;
+  const load = new Function('caches', source) as (caches: unknown) => () => Promise<Array<{ id: string | null; url: string; bytes: number }>>;
+  return load(caches);
+}
+
+test('sw.js LIST_OFFLINE_COPIES replies with a song id when cache keys are Request objects', async () => {
+  const songUrl = 'https://lyrics.example/api/songs/9a169390-1eb0-4de5-88e9-9baf04f08ee4?translation_lang=zh-CN&__offline=u-1af8';
+  // cache.keys() yields Request objects; only .url is a parseable string.
+  const key = { url: songUrl } as const;
+  const caches = {
+    open: async (name: string) => {
+      assert.equal(name, 'jplrc-songs-v1');
+      return {
+        keys: async () => [key],
+        match: async () => ({ headers: { get: () => null } }),
+      };
+    },
+  };
+
+  const entries = await loadListOfflineCopies(caches)();
+  assert.deepEqual(entries, [{
+    url: 'https://lyrics.example/api/songs/9a169390-1eb0-4de5-88e9-9baf04f08ee4?translation_lang=zh-CN',
+    id: '9a169390-1eb0-4de5-88e9-9baf04f08ee4',
+    bytes: 0,
+  }]);
+  // The panel groups by id and drops empty ids; a null id would hide the copy.
+  assert.equal(groupBySong(entries as Array<{ id: string; url: string; bytes: number }>).length, 1);
 });

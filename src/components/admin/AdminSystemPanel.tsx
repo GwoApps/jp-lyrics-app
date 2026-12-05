@@ -12,6 +12,7 @@ import { localeToBCP47 } from './admin-types';
 import { formatDbDateTime } from '@/lib/db-time';
 import TranslationConfigPanel from './TranslationConfigPanel';
 import LyricsProvidersPanel from './LyricsProvidersPanel';
+import { ADMIN_SYSTEM_SECTION_TARGET, type AdminSystemSection } from '@/lib/admin-routing';
 
 const RESTORE_CHANGE_LABEL: Record<string, string> = {
   song_add: 'admin.restoreChange_song_add',
@@ -78,12 +79,26 @@ const IMPORT_STATUS_LABEL: Record<string, string> = {
   cancelled: 'admin.importCancelled',
 };
 
+/** How long the section highlight stays after a deep link lands on it. */
+const SECTION_FLASH_MS = 1200;
+
+interface AdminSystemPanelProps {
+  /**
+   * Bookmarkable entry to focus (ISSUE #609): `/admin/translation` and
+   * `/admin/lyrics-providers` scroll to their block, flash it, and open the
+   * configuration dialog that block owns.
+   */
+  openSection?: AdminSystemSection | null;
+  /** The section landed on was handled; the caller drops it from the URL. */
+  onSectionHandled?: (section: AdminSystemSection) => void;
+}
+
 /**
  * Admin "系统" view (ISSUE #82): translation-service health, today's AI
  * budget, running/failed/stuck playlist imports, and the most recent admin
  * activity (from the append-only audit log).
  */
-export default function AdminSystemPanel() {
+export default function AdminSystemPanel({ openSection = null, onSectionHandled }: AdminSystemPanelProps = {}) {
   const { t, locale } = useI18n();
   const bcp47 = localeToBCP47(locale);
   const [data, setData] = useState<SystemData | null>(null);
@@ -92,6 +107,7 @@ export default function AdminSystemPanel() {
   const [configOpen, setConfigOpen] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
+  const [lyricsProvidersOpen, setLyricsProvidersOpen] = useState(false);
   const [backupText, setBackupText] = useState('');
   const [restoreMode, setRestoreMode] = useState<'merge' | 'replace'>('merge');
   const [includeFavorites, setIncludeFavorites] = useState(true);
@@ -101,6 +117,8 @@ export default function AdminSystemPanel() {
   const [restoreError, setRestoreError] = useState('');
   const configCloseRef = useRef<HTMLButtonElement>(null);
   const restoreCloseRef = useRef<HTMLButtonElement>(null);
+  // Section a deep link asked for (ISSUE #609): scrolled to + flashed once.
+  const [flashSection, setFlashSection] = useState<AdminSystemSection | null>(null);
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -121,6 +139,23 @@ export default function AdminSystemPanel() {
   useEffect(() => {
     void load();
   }, [load]);
+
+  // Deep link → block: open what the section owns once the panel has data, so
+  // the dialog is not torn down by the loading placeholders above.
+  useEffect(() => {
+    if (!openSection || loading || !data) return;
+    if (openSection === 'translation') setConfigOpen(true);
+    if (openSection === 'lyrics-providers') setLyricsProvidersOpen(true);
+    setFlashSection(openSection);
+    document.getElementById(ADMIN_SYSTEM_SECTION_TARGET[openSection])
+      ?.scrollIntoView({ block: 'start', behavior: 'smooth' });
+  }, [openSection, loading, data]);
+
+  useEffect(() => {
+    if (!flashSection) return;
+    const timer = setTimeout(() => setFlashSection(null), SECTION_FLASH_MS);
+    return () => clearTimeout(timer);
+  }, [flashSection]);
 
   const handleExport = useCallback(async () => {
     setExporting(true);
@@ -242,11 +277,16 @@ export default function AdminSystemPanel() {
         : '—';
 
   const cardCls = 'rounded-lg border border-[var(--border)] bg-[var(--card)] p-5';
+  const sectionCls = (section: AdminSystemSection) =>
+    `${cardCls} scroll-mt-4 transition-shadow ${flashSection === section ? 'ring-2 ring-[var(--primary)]/40' : ''}`;
 
   return (
     <div className="space-y-4">
       {/* Translation service */}
-      <section className={cardCls}>
+      <section
+        id={ADMIN_SYSTEM_SECTION_TARGET.translation}
+        className={sectionCls('translation')}
+      >
         <div className="mb-3 flex flex-wrap items-center gap-2">
           <Plug className="h-4 w-4 text-[var(--primary)]" />
           <h2 className="text-sm font-semibold">{t('admin.systemTranslation')}</h2>
@@ -289,7 +329,11 @@ export default function AdminSystemPanel() {
       </section>
 
       {/* Lyrics sources (ISSUE #148 Phase 2) */}
-      <LyricsProvidersPanel />
+      <div id={ADMIN_SYSTEM_SECTION_TARGET['lyrics-providers']} className={`rounded-lg scroll-mt-4 transition-shadow ${
+        flashSection === 'lyrics-providers' ? 'ring-2 ring-[var(--primary)]/40' : ''
+      }`}>
+        <LyricsProvidersPanel editOpen={lyricsProvidersOpen} onEditOpenChange={setLyricsProvidersOpen} />
+      </div>
 
       {/* AI usage */}
       <section className={cardCls}>
@@ -497,7 +541,10 @@ export default function AdminSystemPanel() {
 
       <Dialog
         open={configOpen}
-        onClose={() => setConfigOpen(false)}
+        onClose={() => {
+          setConfigOpen(false);
+          onSectionHandled?.('translation');
+        }}
         title={t('admin.translationConfigTitle')}
         initialFocusRef={configCloseRef}
         className="flex max-h-[calc(100dvh-2rem)] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--background)] shadow-2xl"

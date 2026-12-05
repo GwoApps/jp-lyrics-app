@@ -3,9 +3,9 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 import { createTestDb, createSongsTable } from './test-db.ts';
 import * as schema from './schema.ts';
-import { getArtistProfileOverride, setArtistProfileOverride, deleteArtistProfileOverride } from './artist-profile-store.ts';
+import { getArtistProfileOverride, setArtistProfileOverride, deleteArtistProfileOverride, readArtistPortraits } from './artist-profile-store.ts';
 import { createArtistProfileAdminHandlers } from './artist-profile-admin.ts';
-import { createManagedArtistProfileResolver, mergeArtistProfile } from './artist-profile-managed.ts';
+import { createManagedArtistProfileResolver, mergeArtistProfile, readCachedArtistProfiles } from './artist-profile-managed.ts';
 import { createArtistApiHandlers } from './artist-library.ts';
 import { emptyManagedArtistProfile } from './artist-profile-lookup.ts';
 import type { ArtistProfile } from './artists.ts';
@@ -190,4 +190,26 @@ test('real SQLite public membership denies private artist BEFORE managed overrid
   const h = createArtistApiHandlers({ getDB: () => db, getUser: async () => null, getProfile: (name, songs, viewer) => managed(name, songs, viewer?.email) });
   assert.equal((await h.profile(req(), 'Hidden')).status, 404); assert.equal(reads, 0);
   const r = await h.profile(req(), 'Queen'); assert.equal(r.status, 200); assert.equal((await r.json()).profile.description, 'Admin correction'); assert.equal(reads, 1);
+});
+
+
+test('directory portrait read is one bounded query of only cached public image URLs', async (t) => {
+  const { db, client } = await fixture(t);
+  await setArtistProfileOverride(db, 'Queen', { imageUrl: 'https://i.scdn.co/image/queen', descriptions: { en: 'SECRET' }, genres: ['rock'] });
+  await setArtistProfileOverride(db, 'Aimer', { imageUrl: null });
+  await client.execute({ sql: 'INSERT INTO settings(key,value) VALUES (?,?)', args: ['artist_profile:corrupt', '{'] });
+  const portraits = await readArtistPortraits(db, [' queen ', 'Aimer', 'Missing']);
+  assert.deepEqual(Object.fromEntries(portraits), { queen: { imageUrl: 'https://i.scdn.co/image/queen' }, aimer: { imageUrl: null } });
+  assert.equal([...portraits.values()].some((value) => 'descriptions' in value || 'genres' in value), false);
+});
+
+
+test('managed portrait hints reuse a supplied resolver cache and never call it', async () => {
+  let calls = 0;
+  const resolver = Object.assign(async () => { calls++; return emptyManagedArtistProfile('unused'); }, {
+    getCachedPortrait: (name: string) => name === 'Queen' ? { imageUrl: 'https://i.scdn.co/image/queen' } : null,
+  });
+  const portraits = await readCachedArtistProfiles(['Queen', 'Aimer'], async () => new Map(), resolver);
+  assert.deepEqual([...portraits], [['queen', { imageUrl: 'https://i.scdn.co/image/queen' }]]);
+  assert.equal(calls, 0);
 });

@@ -6,6 +6,13 @@ export interface ArtistSummary {
   albumCount: number;
 }
 
+/** Directory-only public portrait hint; never a biography, genre or user field. */
+export interface ArtistPortrait {
+  imageUrl: string | null;
+}
+
+export type ArtistDirectoryArtist = ArtistSummary & { portrait?: ArtistPortrait };
+
 export interface ArtistProfile {
   name: string;
   imageUrl: string | null;

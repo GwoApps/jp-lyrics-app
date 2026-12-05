@@ -1,5 +1,5 @@
 import { groupArtistAlbums, splitArtists } from '@/lib/artists';
-import { matchesSearchTerms, searchTerms, songSearchText } from '@/lib/search-normalize';
+import { matchesSongSearch, searchTerms } from '@/lib/search-normalize';
 import { formatDbDate, parseDbTimestamp } from '@/lib/db-time';
 import type { SongItem } from '@/lib/types';
 
@@ -15,6 +15,8 @@ export type ArtistLibrarySong = SongItem & {
   favorited?: boolean | null;
   /** ISSUE #475: derived romanized/translated lyric text for search only. */
   search_text?: string | null;
+  /** ISSUE #610: original lyric lines for display snippets. */
+  search_lines?: Array<{ text: string; folded: string }> | null;
 };
 export type QualityFilter = 'all' | 'available' | 'missing' | 'unknown';
 export type LibraryView = {
@@ -50,7 +52,7 @@ export function filterArtistSongs(songs: readonly ArtistLibrarySong[], view: Lib
     if (view.credit === 'collab' && credits.length <= 1) return false;
     if (view.review === 'needsReview' && song.lyrics_needs_review !== 1) return false;
     if (qualityKinds.some((kind) => view[kind] !== 'all' && qualityState(song[qualityFields[kind]]) !== view[kind])) return false;
-    return matchesSearchTerms(songSearchText(song), terms);
+    return matchesSongSearch(song, terms);
   }).sort((a, b) => {
     if (view.sort !== 'name') {
       const field = view.sort === 'created' ? 'created_at' : 'updated_at';

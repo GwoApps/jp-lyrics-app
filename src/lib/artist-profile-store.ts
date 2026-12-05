@@ -1,8 +1,9 @@
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import type { BaseSQLiteDatabase } from 'drizzle-orm/sqlite-core';
 import * as schema from './schema.ts';
 import type { ArtistProfileOverride } from './artist-profile-types.ts';
 import { artistOverrideKey, ArtistProfileError, MAX_ARTIST_PROFILE_BYTES, validateArtistProfileOverride } from './artist-profile-validation.ts';
+import { artistKey, type ArtistPortrait } from './artists.ts';
 
 type ProfileDB = Pick<BaseSQLiteDatabase<'async', unknown, typeof schema>, 'select' | 'insert' | 'delete'>;
 
@@ -43,4 +44,33 @@ export async function deleteArtistProfileOverride(db: ProfileDB, name: string): 
   // row), not a promise that another writer cannot subsequently recreate it.
   await db.delete(schema.settings).where(eq(schema.settings.key, key))
     .returning({ key: schema.settings.key }).all();
+}
+
+const PORTRAIT_PREFIX = 'artist_profile:';
+
+type PortraitDB = Pick<BaseSQLiteDatabase<'async', unknown, typeof schema>, 'select'>;
+
+/**
+ * One bounded read of cached public overrides for a directory page. No upstream
+ * lookup, no user data, and only the image URL leaves this function. Malformed
+ * or unrelated rows are ignored so a bad override cannot break the directory.
+ */
+export async function readArtistPortraits(db: PortraitDB, names: readonly string[]): Promise<Map<string, ArtistPortrait>> {
+  const portraits = new Map<string, ArtistPortrait>();
+  const keys = [...new Set(names.map(artistKey).filter(Boolean).map((key) => `${PORTRAIT_PREFIX}${key}`))];
+  if (keys.length === 0) return portraits;
+  const rows = await db.select({ key: schema.settings.key, value: schema.settings.value })
+    .from(schema.settings)
+    // One bind even for large libraries: D1's parameter limit is far below
+    // the number of artists a local library can contain.
+    .where(sql`${schema.settings.key} IN (SELECT value FROM json_each(${JSON.stringify(keys)}))`);
+  for (const row of rows) {
+    const name = typeof row.key === 'string' && row.key.startsWith(PORTRAIT_PREFIX) ? row.key.slice(PORTRAIT_PREFIX.length) : '';
+    if (!artistKey(name)) continue;
+    try {
+      const override = validateArtistProfileOverride(JSON.parse(row.value));
+      if (override.imageUrl !== undefined) portraits.set(artistKey(name), { imageUrl: override.imageUrl ?? null });
+    } catch { /* A corrupt override is simply not a usable portrait hint. */ }
+  }
+  return portraits;
 }

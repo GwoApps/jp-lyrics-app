@@ -25,7 +25,12 @@ import {
 } from '@/components/admin/admin-types';
 import { useI18n } from '@/lib/i18n';
 import { useAuthSession } from '@/lib/auth-session';
-import { ADMIN_VIEW_SLUG, buildAdminUrl, viewFromAdminPathname } from '@/lib/admin-routing';
+import {
+  ADMIN_VIEW_SLUG,
+  adminLocationFromPathname,
+  buildAdminUrl,
+  type AdminSystemSection,
+} from '@/lib/admin-routing';
 
 const PAGE_LIMIT = 25;
 
@@ -52,7 +57,13 @@ export default function AdminPage() {
   const router = useRouter();
   const routePathname = usePathname();
   const routeSearchParams = useSearchParams();
-  const [view, setActiveView] = useState<AdminView>(() => viewFromAdminPathname(routePathname));
+  const [view, setActiveView] = useState<AdminView>(() => adminLocationFromPathname(routePathname).view);
+  // Bookmarkable system block from the path (/admin/translation, ISSUE #609).
+  // Route state, not panel state: it is derived from the URL, consumed once by
+  // AdminSystemPanel, and dropped from the URL when the matching UI closes.
+  const [systemSection, setSystemSection] = useState<AdminSystemSection | null>(
+    () => adminLocationFromPathname(routePathname).section,
+  );
   const [queryString, setQueryString] = useState(() => {
     const params = new URLSearchParams(routeSearchParams.toString());
     params.delete('view');
@@ -145,12 +156,14 @@ export default function AdminPage() {
     nextView: AdminView,
     params: URLSearchParams,
     mode: 'push' | 'replace' = 'replace',
+    section: AdminSystemSection | null = null,
   ) => {
     const query = params.toString();
     setActiveView(nextView);
     setQueryString(query);
+    setSystemSection(nextView === 'system' ? section : null);
     const method = mode === 'push' ? 'pushState' : 'replaceState';
-    window.history[method](window.history.state, '', buildAdminUrl(nextView, params));
+    window.history[method](window.history.state, '', buildAdminUrl(nextView, params, section));
   }, []);
 
   const setParam = useCallback((updates: Record<string, string | null>) => {
@@ -168,11 +181,27 @@ export default function AdminPage() {
     updateAdminLocation(next, new URLSearchParams(), 'push');
   }, [updateAdminLocation]);
 
+  // A deep link has been consumed (its dialog closed): the canonical /admin/system
+  // path takes over so the next refresh opens the 系统 tab, not the dialog again.
+  const handleSystemSectionHandled = useCallback((section: AdminSystemSection) => {
+    setSystemSection((current) => {
+      if (current !== section) return current;
+      const canonicalPath = `/admin/${ADMIN_VIEW_SLUG.system}`;
+      if (window.location.pathname !== canonicalPath) {
+        const params = new URLSearchParams(window.location.search);
+        window.history.replaceState(window.history.state, '', buildAdminUrl('system', params));
+      }
+      return null;
+    });
+  }, []);
+
   useEffect(() => {
     const syncFromLocation = () => {
       const params = new URLSearchParams(window.location.search);
       params.delete('view');
-      setActiveView(viewFromAdminPathname(window.location.pathname));
+      const location = adminLocationFromPathname(window.location.pathname);
+      setActiveView(location.view);
+      setSystemSection(location.section);
       setQueryString(params.toString());
     };
     window.addEventListener('popstate', syncFromLocation);
@@ -180,16 +209,19 @@ export default function AdminPage() {
   }, []);
 
   useEffect(() => {
-    const canonicalView = viewFromAdminPathname(routePathname);
-    const canonicalPath = `/admin/${ADMIN_VIEW_SLUG[canonicalView]}`;
+    const location = adminLocationFromPathname(routePathname);
+    const canonicalPath = location.section
+      ? buildAdminUrl(location.view, new URLSearchParams(), location.section).split('?')[0]!
+      : `/admin/${ADMIN_VIEW_SLUG[location.view]}`;
     const params = new URLSearchParams(window.location.search);
     params.delete('view');
-    setActiveView(canonicalView);
+    setActiveView(location.view);
+    setSystemSection(location.section);
     if (routePathname !== canonicalPath || window.location.search.includes('view=')) {
       window.history.replaceState(
         window.history.state,
         '',
-        buildAdminUrl(canonicalView, params),
+        buildAdminUrl(location.view, params, location.section),
       );
     }
   }, [routePathname]);
@@ -744,7 +776,7 @@ export default function AdminPage() {
           loaded status and an open configuration dialog without another request. */}
       {(view === 'system' || systemVisited) && (
         <div hidden={view !== 'system'}>
-          <AdminSystemPanel />
+          <AdminSystemPanel openSection={systemSection} onSectionHandled={handleSystemSectionHandled} />
         </div>
       )}
 

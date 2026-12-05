@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTestDb, createSongsTable } from './test-db.ts';
 import * as schema from './schema.ts';
-import { createArtistApiHandlers, getArtistLibrary, listVisibleArtistSongs } from './artist-library.ts';
+import { createArtistApiHandlers, getArtistLibrary, listVisibleArtistSongs, withArtistPortraits } from './artist-library.ts';
 import type { ArtistProfile } from './artists.ts';
 import { drizzle } from 'drizzle-orm/libsql';
 
@@ -223,7 +223,26 @@ test('ISSUE #475: artist detail songs carry derived romanized/translated search 
   assert.ok(song);
   assert.match(song.search_text ?? '', /rakuka/);
   assert.match(song.search_text ?? '', /falling blossoms/);
+  assert.deepEqual(song.search_lines, [
+    { text: 'Falling blossoms', folded: 'falling blossoms' },
+    { text: 'rakuka', folded: 'rakuka' },
+  ]);
   for (const column of ['lyrics_raw', 'lyrics_synced', 'lyrics_furigana', 'lyrics_translation']) {
     assert.equal(Object.hasOwn(song, column), false, `${column} must not leak`);
   }
+});
+
+
+test('directory portrait attachment stays public, bounded and free of biography/user fields', () => {
+  const artists = [
+    { name: 'Queen', songCount: 4, albumCount: 2 },
+    { name: 'Aimer', songCount: 2, albumCount: 1 },
+  ];
+  const portraits = new Map([['queen', { imageUrl: 'https://i.scdn.co/image/queen' }]]);
+  const result = withArtistPortraits(artists, portraits);
+  assert.deepEqual(result, [
+    { name: 'Queen', songCount: 4, albumCount: 2, portrait: { imageUrl: 'https://i.scdn.co/image/queen' } },
+    { name: 'Aimer', songCount: 2, albumCount: 1 },
+  ]);
+  assert.deepEqual(artists, [{ name: 'Queen', songCount: 4, albumCount: 2 }, { name: 'Aimer', songCount: 2, albumCount: 1 }]);
 });

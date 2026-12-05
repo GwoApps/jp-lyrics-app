@@ -104,7 +104,7 @@ async function listOfflineCopies() {
       if (!Number.isFinite(bytes) || bytes < 0) bytes = 0;
       entries.push({
         url: songUrlFromKey(url),
-        id: songIdFromKey(key),
+        id: songIdFromKey(url),
         bytes,
       });
     }

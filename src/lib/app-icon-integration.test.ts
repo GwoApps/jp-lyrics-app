@@ -14,6 +14,11 @@ const manifest = JSON.parse(read('public/manifest.json')) as {
   id: string;
   start_url: string;
   scope: string;
+  share_target?: {
+    action: string;
+    method: string;
+    params: Record<string, string>;
+  };
   icons: { src: string; sizes: string; type: string; purpose: string }[];
 };
 const versioned = (path: string) => `${path}?v=${APP_ICON_REVISION}`;
@@ -227,6 +232,16 @@ test('PWA manifest contains only install-size any/maskable assets and preserves 
     { src: versioned('/icon-512x512.png'), sizes: '512x512', type: 'image/png', purpose: 'any' },
     { src: versioned('/icon-maskable-512x512.png'), sizes: '512x512', type: 'image/png', purpose: 'maskable' },
   ]);
+});
+
+test('PWA manifest exposes a GET share target to the new-song page', () => {
+  assert.deepEqual(manifest.share_target, {
+    action: '/songs/new',
+    method: 'GET',
+    params: { title: 'title', text: 'text', url: 'url' },
+  });
+  // The target must stay inside the manifest scope or the browser refuses it.
+  assert.ok(manifest.share_target!.action.startsWith(manifest.scope));
 });
 
 test('SW precaches base icons, favicon and every versioned integration URL', async () => {

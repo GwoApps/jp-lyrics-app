@@ -268,7 +268,7 @@ export function buildReviewCsvExport(
         readingMode,
       );
     rows.push([
-      String(index),
+      String(index + 1),
       rawLine,
       reading,
       ...(includeTranslation

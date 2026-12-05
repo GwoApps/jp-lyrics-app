@@ -122,7 +122,8 @@ test('finds a verified kana reading of a Latin credit under either script withou
   const hachi = { sort: 'name', count: 1, groups: [{ label: 'H', artists: [artists[0]] }] };
   const search = (query: string) => buildArtistDirectory(artists, query, 'name');
   for (const query of ['hachi', 'ﾊﾁ', 'ハチ', 'HACHI']) assert.deepEqual(search(query), hachi, query);
-  assert.equal(search('ハチ').groups[0].artists[0].name, 'HACHI');
+  const found = search('ハチ');
+  assert.deepEqual(found.sort === 'name' ? found.groups : [], [{ label: 'H', artists: [artists[0]] }]);
   // The reading is a search alias only: it never relabels the row or invents matches.
   assert.deepEqual(groupsFor(['HACHI']), [['H', ['HACHI']]]);
   assert.deepEqual(search('absent'), { sort: 'name', count: 0, groups: [] });

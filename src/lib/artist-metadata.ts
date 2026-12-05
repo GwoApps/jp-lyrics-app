@@ -1,4 +1,9 @@
-import { artistKey, type ArtistProfile } from './artists.ts';
+import { artistKey, type ArtistPortrait, type ArtistProfile } from './artists.ts';
+
+export interface ArtistProfileResolver {
+  (name: string, songs?: readonly { spotify_track_id?: string | null }[], userEmail?: string | null): Promise<ArtistProfile>;
+  getCachedPortrait?: (name: string) => ArtistPortrait | null;
+}
 
 interface MetadataSong { spotify_track_id?: string | null }
 interface MetadataOptions {
@@ -209,13 +214,35 @@ export function createArtistMetadataResolver(options: MetadataOptions = {}) {
     } catch { return null; }
   }
 
-  return async function resolve(name: string, songs: readonly MetadataSong[] = [], userEmail?: string | null): Promise<ArtistProfile> {
+  // Process-local public portrait hints, never biographies or user data. The
+  // directory reads these instead of issuing one upstream lookup per card.
+  const portraits = new Map<string, { portrait: ArtistPortrait; expires: number }>();
+  function rememberPortrait(name: string, profile: ArtistProfile) {
+    const key = artistKey(name);
+    if (!key || typeof profile.imageUrl !== 'string' || !profile.imageUrl) return;
+    portraits.delete(key);
+    while (portraits.size >= limit) portraits.delete(portraits.keys().next().value!);
+    portraits.set(key, { portrait: { imageUrl: profile.imageUrl }, expires: now() + successTtl });
+  }
+  function cachedPortrait(name: string): ArtistPortrait | null {
+    const key = artistKey(name);
+    const entry = portraits.get(key);
+    if (!entry) return null;
+    if (entry.expires <= now()) { portraits.delete(key); return null; }
+    portraits.delete(key); portraits.set(key, entry);
+    return entry.portrait;
+  }
+
+  const resolve = async function resolve(name: string, songs: readonly MetadataSong[] = [], userEmail?: string | null): Promise<ArtistProfile> {
     if (!artistKey(name)) return neutral(name);
     const verified = await spotify(name, songs, userEmail);
-    if (verified) return verified;
+    if (verified) { rememberPortrait(name, verified); return verified; }
     const profile = await deezer(name);
-    return profile.source ? profile : neutral(name);
+    const result = profile.source ? profile : neutral(name);
+    rememberPortrait(name, result);
+    return result;
   };
+  return Object.assign(resolve, { getCachedPortrait: cachedPortrait });
 }
 
 export const getArtistProfile = createArtistMetadataResolver({

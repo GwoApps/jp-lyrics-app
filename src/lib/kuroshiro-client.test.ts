@@ -92,6 +92,43 @@ test('a retry cleared by resetTokenizer drops even a successful memoized tokeniz
   assert.equal(attempts, 2);
 });
 
+test('issue #606: Chinese credit lines stay plain while Japanese lyrics keep their readings', async () => {
+  useLoader(async () => ({
+    tokenize: (line: string) => [{ surface_form: line, reading: line ? 'サクシ' : '' }],
+  }));
+
+  const source = [
+    '作词：周杰伦',
+    '作曲：林俊杰',
+    '桜が舞う',
+    '',
+    '作詞：秋元康',
+  ].join('\n');
+  const lines = await convertToFuriganaClient(source);
+
+  // Credit lines we are confident are non-Japanese: original text only, no ruby.
+  assert.deepEqual(lines[0], { segments: [{ text: '作词：周杰伦', reading: '' }] });
+  assert.deepEqual(lines[1], { segments: [{ text: '作曲：林俊杰', reading: '' }] });
+  // Japanese / ambiguous credit rows are untouched — they still get readings.
+  assert.ok(lines[2].segments.some((segment) => segment.reading), 'body keeps generated ruby');
+  assert.ok(lines[4].segments.some((segment) => segment.reading), 'Japanese credit keeps ruby');
+
+  assert.equal(validateFuriganaPayload(lines, source).ok, true, 'line/segment reconstruction unchanged');
+});
+
+test('issue #606: credit word in body text and no-colon credit-like rows are not suppressed', async () => {
+  useLoader(async () => ({
+    tokenize: (line: string) => [{ surface_form: line, reading: line ? 'サクシ' : '' }],
+  }));
+
+  const source = ['歌词里写着作词', '作词 周杰伦', '作词和作曲：A'].join('\n');
+  const lines = await convertToFuriganaClient(source);
+  for (const line of lines) {
+    assert.ok(line.segments.some((segment) => segment.reading), 'tokenizer path still ran');
+  }
+  assert.equal(validateFuriganaPayload(lines, source).ok, true);
+});
+
 test('CRLF and whitespace-only lyric rows reconstruct the exact source on save', async () => {
   useLoader(async () => ({
     tokenize: (line: string) => [{ surface_form: line, reading: '' }],

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   ALBUMS_DESCRIPTION, ARTISTS_DESCRIPTION, DEFAULT_DESCRIPTION, SITE_NAME,
-  artistDetailDescription, buildSongMetadata, songDescription, songTitle,
+  artistDetailDescription, buildArtistMetadata, buildSongMetadata, songDescription, songTitle,
 } from './route-metadata.ts';
 
 const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8');
@@ -196,6 +196,61 @@ test('albums and artists pages generate their description from the request local
     assert.doesNotMatch(source, /歌詞ノートの/);
   }
   assert.match(artistDetailPage, /readRequestLocaleForMetadata\(\)/);
-  assert.match(artistDetailPage, /artistDetailDescription\(name, locale\)/);
+  assert.match(artistDetailPage, /buildArtistMetadata\(\{/);
+  assert.match(artistDetailPage, /loadArtistPageData\(/);
   assert.doesNotMatch(artistDetailPage, /の歌詞・アルバム一覧/);
+});
+
+
+test('artist metadata carries the verbatim name, localized copy, canonical URL and OG/Twitter cards', () => {
+  const name = 'HACHI';
+  const meta = buildArtistMetadata({
+    name, locale: 'en', imageUrl: 'https://cdn-images.dzcdn.net/images/artist/42/500x500.jpg',
+    siteOrigin: 'https://lyrics.example', visible: true,
+  }) as TestMetadata;
+  assert.equal(meta.title, 'HACHI');
+  assert.equal(meta.description, artistDetailDescription(name, 'en'));
+  assert.equal(meta.alternates.canonical, 'https://lyrics.example/artists/HACHI');
+  assert.equal(meta.openGraph.type, 'profile');
+  assert.equal(meta.openGraph.locale, 'en_US');
+  assert.equal(meta.openGraph.url, 'https://lyrics.example/artists/HACHI');
+  assert.deepEqual(meta.openGraph.images, ['https://cdn-images.dzcdn.net/images/artist/42/500x500.jpg']);
+  assert.equal(meta.twitter.card, 'summary_large_image');
+  assert.deepEqual(meta.twitter.images, meta.openGraph.images);
+});
+
+test('artist names keep original spelling and percent-encode only in the URL', () => {
+  const name = '稀羽 すう';
+  const meta = buildArtistMetadata({ name, locale: 'ja', visible: true, siteOrigin: 'https://lyrics.example' }) as TestMetadata;
+  assert.equal(meta.title, name);
+  assert.ok(meta.description.startsWith(name));
+  assert.equal(meta.alternates.canonical, `https://lyrics.example/artists/${encodeURIComponent(name)}`);
+});
+
+test('artist metadata falls back to the site icon when no safe portrait exists', () => {
+  const meta = buildArtistMetadata({ name: 'HACHI', visible: true, siteOrigin: 'https://lyrics.example' }) as TestMetadata;
+  assert.deepEqual(meta.openGraph.images, ['https://lyrics.example/icon-512x512.png']);
+  assert.equal(meta.twitter.card, 'summary');
+  const unsafe = buildArtistMetadata({ name: 'HACHI', visible: true, imageUrl: 'javascript:alert(1)' }) as TestMetadata;
+  assert.deepEqual(unsafe.openGraph.images, ['/icon-512x512.png']);
+});
+
+test('empty or invisible artists get generic metadata and no misleading share card', () => {
+  for (const input of [{ name: '', visible: true }, { name: '   ', visible: true }, { name: 'HACHI', visible: false }]) {
+    const meta = buildArtistMetadata({ ...input, locale: 'en' }) as TestMetadata;
+    assert.equal(JSON.stringify(meta).includes('HACHI'), false);
+    assert.deepEqual(meta.title, { absolute: '歌詞ノート · Lyrics Note' });
+    assert.equal(templateTitle(meta.title), '歌詞ノート · Lyrics Note');
+    assert.equal(meta.openGraph, undefined);
+    assert.equal(meta.twitter, undefined);
+  }
+});
+
+test('artist OG locale follows all four dialects', () => {
+  const expected = { ja: 'ja_JP', en: 'en_US', 'zh-CN': 'zh_CN', 'zh-TW': 'zh_TW' } as const;
+  for (const [locale, og] of Object.entries(expected)) {
+    const meta = buildArtistMetadata({ name: 'X', locale, visible: true }) as TestMetadata;
+    assert.equal(meta.openGraph.locale, og);
+    assert.ok(meta.description.length > 0);
+  }
 });

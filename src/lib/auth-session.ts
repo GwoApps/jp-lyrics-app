@@ -1,16 +1,11 @@
 'use client';
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { refreshCurrentAccount, setSignedOutAccount, type CurrentUser } from './current-account';
 
 export type SpotifyLoginStatus = {
   connected: boolean;
   display_name?: string;
-};
-
-export type CurrentUser = {
-  email: string;
-  name: string;
-  isAdmin: boolean;
 };
 
 export type AuthSession = {
@@ -66,17 +61,16 @@ export function setCachedAuthSession(session: AuthSession) {
 export function refreshAuthSession(): Promise<AuthSession> {
   if (refreshInFlight) return refreshInFlight;
 
-  refreshInFlight = Promise.all([
-    fetch('/api/me', { cache: 'no-store' }),
+  const request = Promise.all([
+    refreshCurrentAccount(),
     fetch('/api/spotify/status', { cache: 'no-store' }),
   ])
-    .then(async ([meResponse, spotifyResponse]) => {
-      if (!meResponse.ok || !spotifyResponse.ok) throw new Error('auth_status_unavailable');
-      const [me, spotify] = await Promise.all([meResponse.json(), spotifyResponse.json()]);
+    .then(async ([account, spotifyResponse]) => {
+      if (!spotifyResponse.ok) throw new Error('auth_status_unavailable');
+      const spotify = await spotifyResponse.json();
+      if (refreshInFlight !== request) throw new Error('auth_refresh_superseded');
       const session: AuthSession = {
-        user: me.authenticated
-          ? { email: String(me.email || ''), name: String(me.name || ''), isAdmin: me.isAdmin === true }
-          : null,
+        user: account.user,
         spotify: {
           connected: spotify.connected === true,
           ...(typeof spotify.display_name === 'string' ? { display_name: spotify.display_name } : {}),
@@ -85,9 +79,17 @@ export function refreshAuthSession(): Promise<AuthSession> {
       setCachedAuthSession(session);
       return session;
     })
-    .finally(() => { refreshInFlight = null; });
+    .finally(() => { if (refreshInFlight === request) refreshInFlight = null; });
 
-  return refreshInFlight;
+  refreshInFlight = request;
+  return request;
+}
+
+/** Apply the server-confirmed logout without a redundant verification request. */
+export function applySignedOutSession() {
+  refreshInFlight = null;
+  setSignedOutAccount();
+  setCachedAuthSession({ user: null, spotify: { connected: false } });
 }
 
 /** Nothing ever changes, so React re-reads the snapshot once, after hydration. */
@@ -124,10 +126,5 @@ export function useAuthSession() {
     return () => window.removeEventListener(SESSION_EVENT, sync);
   }, []);
 
-  const updateSession = useCallback((next: AuthSession) => {
-    setCachedAuthSession(next);
-    setSession((previous) => sessionsEqual(previous, next) ? previous : next);
-  }, []);
-
-  return { session: resolved, updateSession };
+  return { session: resolved };
 }

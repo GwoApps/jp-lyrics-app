@@ -27,13 +27,14 @@ function textOf(node: Element): string {
     .join('');
 }
 
-function render(mode: 'create' | 'edit'): Element {
+function render(mode: 'create' | 'edit', props: Record<string, unknown> = {}): Element {
   const exports: { default?: (props: Record<string, unknown>) => React.ReactNode } = {};
   const code = ts.transpileModule(source, {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX, esModuleInterop: true },
   }).outputText;
   runInNewContext(code, {
     exports,
+    setTimeout: () => 0,
     require: (specifier: string) => {
       if (specifier === 'react') return {
         ...React,
@@ -64,6 +65,8 @@ function render(mode: 'create' | 'edit'): Element {
     canManageCover: true,
     onSave: async () => ({ id: 'song-1' }),
     cancelHref: '/',
+    setTimeout: () => 0,
+    ...props,
   }) as Element;
 }
 
@@ -87,4 +90,24 @@ test('edit page keeps the change-cover button', () => {
   const tree = render('edit');
   assert.equal(coverLabel(tree), 'song.coverSection');
   assert.equal(coverButton(tree), 'song.uploadCover');
+});
+
+
+test('create mode submits the Spotify id and URI from a share-target prefill', async () => {
+  const id = '4uLU6hMCjMI75M1A2tKUQC';
+  let submitted: Record<string, unknown> | undefined;
+  const tree = render('create', {
+    spotifyTrackId: id,
+    spotifyUri: `spotify:track:${id}`,
+    onSave: async (body: Record<string, unknown>) => {
+      submitted = body;
+      return { id: 'song-1' };
+    },
+  });
+  const saveButton = nodes(tree).find((node) => node.type === 'button' && textOf(node) === 'common.save')!;
+  if (typeof saveButton.props.onClick !== 'function') throw new Error('save button has no click handler');
+  await saveButton.props.onClick();
+  assert.equal(submitted?.spotify_track_id, id);
+  assert.equal(submitted?.spotify_uri, `spotify:track:${id}`);
+  assert.equal(submitted?.title, 'Song');
 });

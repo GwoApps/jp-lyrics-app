@@ -1,6 +1,8 @@
+import { verifiedArtistReading } from './artist-readings.ts';
 import { foldKatakanaToHiragana } from './japanese-fold.ts';
 import { parseTranslationCache } from './translation/parse.ts';
-import { romanizeLyricsReading } from './romaji.ts';
+import { romanizeJapanese, romanizeLyricsReading } from './romaji.ts';
+import { splitArtists } from './artists.ts';
 import type { FuriganaLine } from './types.ts';
 
 /**
@@ -34,19 +36,27 @@ export function searchTerms(query: string): string[] {
   return normalizeSearchText(query).split(' ').filter(Boolean);
 }
 
+/** One displayable line indexed for search, paired with its comparison form. */
+export interface LyricSearchLine {
+  /** Original spelling (case, kana script, punctuation) for the card snippet. */
+  text: string;
+  /** Folded form of `text` used only for matching the query. */
+  folded: string;
+}
+
 /**
- * Readable lyric text appended to the search haystack (ISSUE #475).
+ * Readable lyric lines derived from the searchable caches (ISSUES #475/#610).
  *
- * The list endpoints deliberately don't publish lyric bodies, so they send a
- * small derived string instead: translations (already stored as plain text)
- * plus the furigana readings romanized by the existing shared helper. On the
- * client only this derived string is normalized, never a cached raw body.
+ * The list endpoints deliberately don't publish lyric bodies, so they send small
+ * derived lines instead: translations (stored as plain text) plus the furigana
+ * readings romanized by the shared helper. Only string translations are used;
+ * a damaged slot stays empty and can never shift the other lines. Stored text
+ * is searchable regardless of the reader's locale.
  *
- * Only string translations are used; a damaged/malformed slot stays empty and
- * can never shift the other lines. The stored translation (whatever its
- * language) is searchable regardless of the reader's locale.
+ * Each line keeps its original spelling for display; a separate folded copy is
+ * what the search compares against. The two arrays are index-aligned.
  */
-export function buildLyricSearchText({
+export function buildLyricSearchLines({
   lyrics_furigana,
   lyrics_translation,
   all_translations,
@@ -55,7 +65,7 @@ export function buildLyricSearchText({
   lyrics_translation?: string | null;
   /** Other stored language caches; each `lines` value is a JSON string array. */
   all_translations?: string | ReadonlyArray<string | null | undefined> | null;
-}): string {
+}): LyricSearchLine[] {
   let extraCaches: unknown = all_translations;
   if (typeof extraCaches === 'string') {
     try { extraCaches = JSON.parse(extraCaches); } catch { extraCaches = []; }
@@ -86,7 +96,24 @@ export function buildLyricSearchText({
     const resolved = reading || text;
     return resolved ? [romanizeLyricsReading(resolved)] : [];
   }));
-  return normalizeSearchText([...translations, ...readings].filter(Boolean).join(' '));
+  return [...translations, ...readings]
+    .filter((line) => typeof line === 'string' && normalizeSearchText(line) !== '')
+    .map((line) => ({ text: line, folded: normalizeSearchText(line) }));
+}
+
+/**
+ * Readable lyric text appended to the search haystack (ISSUE #475).
+ *
+ * Kept as the normalized join of `buildLyricSearchLines` so the indexed form
+ * (and every existing caller/test) stays exactly the same; ISSUE #610 adds the
+ * per-line original spelling for display without changing this contract.
+ */
+export function buildLyricSearchText(input: {
+  lyrics_furigana?: string | null;
+  lyrics_translation?: string | null;
+  all_translations?: string | ReadonlyArray<string | null | undefined> | null;
+}): string {
+  return buildLyricSearchLines(input).map((line) => line.folded).join(' ');
 }
 
 /**
@@ -115,4 +142,112 @@ export function songSearchText(song: {
 /** Every term must appear in the (already normalized) haystack. */
 export function matchesSearchTerms(haystack: string, terms: readonly string[]): boolean {
   return terms.every((term) => haystack.includes(term));
+}
+
+/**
+ * ISSUE #628 — search-only romaji aliases for trusted Japanese readings.
+ *
+ * Song search folds case/kana script (#426) and indexes romanized lyric
+ * readings (#475), but a reader who types `kafu` for 「花譜」 or `toukyou` for
+ * a 「とうきょう」 reading still finds nothing. These helpers add a small,
+ * closed set of accepted spellings for readings we can stand behind: the
+ * artist directory's verified credits and kana readings stored in furigana.
+ *
+ * Aliases are compared by a dedicated matcher that mirrors the artist
+ * directory's latin alias rule. They never enter the literal haystack or
+ * display data, so titles,
+ * credits, romanization shown on cards and snippet highlights are untouched,
+ * and arbitrary Latin/CJK text is never fuzzed.
+ */
+
+/** Upper bound on distinct readings expanded per song, to bound the list payload. */
+const MAX_ALIAS_READINGS = 120;
+
+/** NFD folds a macron onto its vowel; keep only the plain base letter. */
+function plainVowel(value: string): string {
+  return value.normalize('NFD').replace(/[\u0302\u0304]/g, '');
+}
+
+/**
+ * Accepted spellings of one verified kana reading, all folded to plain roman.
+ *
+ * romanizeJapanese gives the canonical Hepburn form (long vowels as ou/oo,
+ * geminates doubled). We also accept the compact long-vowel spelling (ō→o),
+ * the alternate ou↔oo spelling, and the doubled n; all are deterministic
+ * variants of the same reading, not guesses about unknown text.
+ */
+export function romajiSearchAliases(reading: string): string[] {
+  const base = plainVowel(romanizeJapanese(reading)).replace(/[^a-z0-9]/g, '');
+  if (!base) return [];
+  const variants = new Set<string>();
+  for (const form of [base, base.replace(/ou/g, 'oo')]) {
+    variants.add(form);
+    variants.add(form.replace(/ou|oo/g, (pair) => pair[0]));
+    // ん before another consonant is often written nn (gonngen/gongen);
+    // before a vowel Hepburn uses n', which folds onto plain n here.
+    variants.add(form.replace(/n(?=[bcdfghjklmnpqrstvwxyz])/g, 'nn'));
+  }
+  return [...variants];
+}
+
+/** Build the search-only alias list once, from trusted readings on the server. */
+export function buildSongSearchAliases(input: {
+  artist?: string | null;
+  lyrics_furigana?: string | null;
+}): string[] {
+  const verifiedArtists = splitArtists(input.artist).flatMap((credit) => {
+    const reading = verifiedArtistReading(credit);
+    return reading ? [reading] : [];
+  });
+  let parsed: unknown;
+  try { parsed = input.lyrics_furigana ? JSON.parse(input.lyrics_furigana) : []; } catch { parsed = []; }
+  const kanaLyrics = Array.isArray(parsed) ? (parsed as FuriganaLine[]).flatMap((line) => {
+    if (!line || typeof line !== 'object' || !Array.isArray(line.segments)) return [];
+    return line.segments.flatMap((segment) => {
+      if (!segment || typeof segment !== 'object') return [];
+      const reading = typeof segment.reading === 'string' ? segment.reading : '';
+      // Only kana readings are trustworthy. Kanji/mixed text would need a
+      // general dictionary, which this feature deliberately avoids. Single
+      // kana give overly generic roman (ka/no) and are skipped.
+      return /^[ぁ-ゖァ-ヺー]{2,}$/.test(reading) ? [reading] : [];
+    });
+  }) : [];
+  // Readings repeat heavily across a song, so dedupe before expanding to
+  // variants and cap the list to keep the list payload bounded.
+  const readings = [...new Set([...verifiedArtists, ...kanaLyrics])].slice(0, MAX_ALIAS_READINGS);
+  return [...new Set(readings.flatMap(romajiSearchAliases))];
+}
+
+/**
+ * Does a latin term match one concrete alias? Every accepted spelling is
+ * generated up front (romajiSearchAliases), so the query only needs its
+ * combining macron stripped — no fuzzy relaxation of the user's own text.
+ * Wrong spellings such as `kahu` are rejected; like the artist directory a
+ * term may be a prefix, so `riaru` finds `りあるみろ`.
+ */
+function romajiTermMatches(term: string, alias: string): boolean {
+  const plain = plainVowel(term);
+  if (!/^[a-z0-9]+$/.test(plain)) return false;
+  return alias.includes(plain);
+}
+
+/**
+ * Term search over a song's literal haystack plus its trusted romaji aliases.
+ *
+ * The literal check is unchanged; the alias path only accepts latin terms and
+ * only compares against verified readings, so ordinary English, Cantonese
+ * jyutping and unrelated near-words cannot gain new matches.
+ */
+export function matchesSongSearch(song: {
+  title: string;
+  artist?: string | null;
+  spotify_album?: string | null;
+  search_text?: string | null;
+  search_aliases?: ReadonlyArray<string> | null;
+}, terms: readonly string[]): boolean {
+  if (terms.length === 0) return true;
+  if (matchesSearchTerms(songSearchText(song), terms)) return true;
+  const aliases = song.search_aliases ?? [];
+  if (aliases.length === 0) return false;
+  return terms.every((term) => aliases.some((alias) => romajiTermMatches(term, alias)));
 }

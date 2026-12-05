@@ -17,6 +17,8 @@
  * so the shape can be unit-tested in isolation.
  */
 
+import { parseStoredGlossaries, type StoredGlossaries } from './lyrics-glossary.ts';
+
 /** Bump when the JSON shape changes incompatibly. */
 export const LIBRARY_EXPORT_VERSION = 3;
 
@@ -102,7 +104,8 @@ export interface LibraryExportSong {
   synced_lyrics: string;
   translation: string[];
   translation_lang: string | null;
-  glossary: unknown[];
+  /** Language-keyed terminology tables; legacy flat arrays are migrated to zh-CN on read. */
+  glossary: StoredGlossaries;
   metadata: {
     lyrics_source: string;
     lyrics_confidence: number;
@@ -179,7 +182,7 @@ export function toLibraryExportSong(row: LibraryExportRow): LibraryExportSong {
     synced_lyrics: asString(row.lyrics_synced),
     translation: parseTranslationArray(row.lyrics_translation),
     translation_lang: asNullableString(row.lyrics_translation_lang),
-    glossary: parseJsonArray(row.lyrics_glossary),
+    glossary: parseStoredGlossaries(asNullableString(row.lyrics_glossary)),
     metadata: {
       lyrics_source: asString(row.lyrics_source),
       lyrics_confidence: asNumber(row.lyrics_confidence, 100),

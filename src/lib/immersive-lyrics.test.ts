@@ -44,7 +44,8 @@ test('shared-line landing borrows the manual deadline without the manual UI', ()
   assert.match(hook, /if \(debugRef\.current \|\| !followEnabledRef\.current \|\| !shouldFollow\(\)\) return;/);
   assert.match(hook, /if \(!active \|\| !shouldFollow\(\)\) return;/);
   assert.match(page, /immersive\.pauseFollowingForSharedLine\(\);/);
-  assert.match(page, /syncRefs\.current\.shouldFollowLyrics = immersive\.shouldFollow;/);
+  assert.match(page, /\{ active: immersiveActive, shouldFollow: shouldFollowImmersive \} = immersive/);
+  assert.match(page, /syncRefs\.current\.shouldFollowLyrics = \(\) => shouldFollowRange\(\) && shouldFollowImmersive\(\);/);
 });
 
 test('stored fullscreen size is independent, bounded, and every step changes the rendered size', () => {
@@ -85,7 +86,9 @@ test('the page only wires the entry controls, without duplicating the behaviour'
   const triggers = page.match(/ref=\{immersiveTriggerRef\}/g) ?? [];
   assert.equal(triggers.length, 2);
   assert.match(page, /useImmersiveLyrics\(lyricsRef, lineRefs, sync\.activeLine,\s*data\.debug, !!sync\.isSameSong, immersiveTriggerRef\)/);
-  // Behaviour stays in the hook: no page-level Escape handling or immersive focus call.
-  assert.doesNotMatch(page, /'Escape'/);
+  // The page only handles Escape for a lyric range, not for immersive mode.
+  const escapeChecks = page.match(/[^\n]*'Escape'[^\n]*/g) ?? [];
+  assert.equal(escapeChecks.length, 1);
+  assert.match(escapeChecks[0], /!isSelecting \|\| event\.key !== 'Escape'/);
   assert.doesNotMatch(page, /immersiveTriggerRef\.current\?\.focus/);
 });
