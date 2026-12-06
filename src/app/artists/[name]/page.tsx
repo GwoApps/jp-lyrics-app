@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import ArtistDetailPage from '@/components/artists/ArtistDetailPage';
 import { InitialArtistProvider } from '@/components/artists/InitialArtistLibrary';
 import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/app/layout';
@@ -35,6 +36,10 @@ export async function generateMetadata(
 export default async function Page({ params }: { params: Promise<{ name: string }> }) {
   const name = await resolveName(params);
   const data = await loadArtistPageData(name);
+  // No viewer-visible songs means there is no library to render: a 404, not an
+  // empty 200 page. `loadArtistPageData` already scopes songs to the public
+  // viewer, so this never depends on the session.
+  if (!data.ssr) notFound();
   return (
     <InitialArtistProvider value={data.ssr}>
       <ArtistDetailPage key={name} name={name} />

@@ -18,7 +18,7 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
     // that the raw page segment is decoded exactly once.
     if (specifier === '@/app/layout') return { readRequestLocaleForMetadata: async () => 'ja', resolveSiteOrigin: async () => null };
     if (specifier === '@/lib/route-metadata') return { buildArtistMetadata: () => ({}) };
-    if (specifier === '@/lib/artist-page-data') return { loadArtistPageData: async (value: string) => ({ name: value, imageUrl: null, ssr: null }) };
+    if (specifier === '@/lib/artist-page-data') return { loadArtistPageData: async (value: string) => ({ name: value, imageUrl: null, ssr: { name: value, songCount: 0, songs: [], truncated: false } }) };
     return require(specifier);
   },
 });

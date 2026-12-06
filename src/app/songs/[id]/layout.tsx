@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { notFound } from 'next/navigation';
 import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/app/layout';
 import { getDB, schema } from '@/lib/db';
 import { getAuthUserFromCookies } from '@/lib/auth';
@@ -84,7 +85,12 @@ export default async function SongsLayout({
       .get(),
   ]);
   const visible = isSongVisibleToUser(song, user);
-  const payload = visible && song && hasLyricsContent(song.lyricsRaw)
+  // A missing song or one the viewer may not read is indistinguishable from a
+  // nonexistent route: render the app 404 instead of a 200 empty shell. This
+  // mirrors GET /api/songs/[id], which returns 404 for both cases, so a private
+  // song's existence is never disclosed through the status code.
+  if (!song || !visible) notFound();
+  const payload = hasLyricsContent(song.lyricsRaw)
     ? buildSsrLyrics({ songId: id, lyricsRaw: song.lyricsRaw, readingScheme: song.readingScheme })
     : null;
   return <InitialLyricsProvider value={payload}>{children}</InitialLyricsProvider>;

@@ -11,6 +11,7 @@ const songLayout = readFileSync(new URL('../app/songs/[id]/layout.tsx', import.m
 const albumsPage = readFileSync(new URL('../app/albums/page.tsx', import.meta.url), 'utf8');
 const artistsPage = readFileSync(new URL('../app/artists/page.tsx', import.meta.url), 'utf8');
 const artistDetailPage = readFileSync(new URL('../app/artists/[name]/page.tsx', import.meta.url), 'utf8');
+const notFoundPage = readFileSync(new URL('../app/not-found.tsx', import.meta.url), 'utf8');
 
 /** Mimic the root layout template to catch duplicated site names. */
 function templateTitle(title: unknown): string {
@@ -253,4 +254,27 @@ test('artist OG locale follows all four dialects', () => {
     assert.equal(meta.openGraph.locale, og);
     assert.ok(meta.description.length > 0);
   }
+});
+
+
+// --- 404 status for missing / invisible resources (issue #484) --------------
+// The title fix (PR #516) left these routes returning 200 + an empty shell.
+// Both route files are Server Components, so the status is decided by calling
+// notFound() when the ACL/data read finds nothing to show.
+
+test('app exposes a route-level not-found page for notFound() to render', () => {
+  assert.match(notFoundPage, /export default function NotFound\(\)/);
+});
+
+test('song layout returns 404 for missing or invisible songs', () => {
+  assert.match(songLayout, /import \{ notFound \} from 'next\/navigation'/);
+  assert.match(songLayout, /if \(!song \|\| !visible\) notFound\(\);/);
+  // notFound() must run before any children/payload are rendered.
+  assert.ok(songLayout.indexOf('notFound()') < songLayout.indexOf('return <InitialLyricsProvider'));
+});
+
+test('artist detail page returns 404 when there are no viewer-visible songs', () => {
+  assert.match(artistDetailPage, /import \{ notFound \} from 'next\/navigation'/);
+  assert.match(artistDetailPage, /if \(!data\.ssr\) notFound\(\);/);
+  assert.ok(artistDetailPage.indexOf('notFound()') < artistDetailPage.indexOf('return (\n    <InitialArtistProvider'));
 });
