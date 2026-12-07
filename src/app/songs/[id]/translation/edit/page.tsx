@@ -5,7 +5,7 @@
 import { useEffect, useState, useCallback, useMemo, useRef } from 'react';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
-import { ArrowLeft, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, RefreshCw, RotateCcw, Sparkles } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import Toast from '@/components/Toast';
 import ConfirmDialog from '@/components/ConfirmDialog';
@@ -453,6 +453,37 @@ export default function TranslationEditPage() {
           >
             {t('song.spotify')}
           </SpotifyLoginButton>
+        </div>
+      </div>
+    );
+  }
+
+  // Server-authoritative edit right (`permissions.can_edit`) already accounts
+  // for the admin exception. An authenticated non-editor must not reach the form.
+  const canEdit = song.permissions?.can_edit === true;
+  if (!canEdit) {
+    return (
+      <div className="fade-in max-w-2xl">
+        <div className="mb-6 flex items-center gap-1.5 text-xs text-[var(--muted-foreground)]">
+          <Link href="/" className="hover:text-[var(--foreground)] transition-colors">{t('common.list')}</Link>
+          <span className="opacity-40">/</span>
+          <Link href={`/songs/${id}`} className="hover:text-[var(--foreground)] transition-colors truncate max-w-[180px]">{song.title}</Link>
+          <span className="opacity-40">/</span>
+          <span className="text-[var(--foreground)]">{t('translation.editBreadcrumb')}</span>
+        </div>
+        <div className="rounded-lg border border-[var(--border)] bg-[var(--card)] p-6 text-center">
+          <AlertTriangle className="mx-auto mb-3 h-8 w-8 text-[var(--warning)]" />
+          <p className="text-sm text-[var(--muted-foreground)]">{t('translation.forbidden')}</p>
+          <div className="mt-4 flex items-center justify-center gap-3">
+            <SpotifyLoginButton
+              className="song-editor-primary-button inline-flex items-center gap-1.5 rounded-md px-4 py-2 text-sm font-medium transition-opacity hover:opacity-90"
+            >
+              {t('song.spotify')}
+            </SpotifyLoginButton>
+            <Link href={`/songs/${id}`} className="inline-flex items-center gap-1 text-xs text-[var(--song-accent-text)] hover:underline">
+              <ArrowLeft className="h-3 w-3" /> {t('song.backToList')}
+            </Link>
+          </div>
         </div>
       </div>
     );
