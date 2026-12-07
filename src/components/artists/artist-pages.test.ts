@@ -128,7 +128,8 @@ test('artist directory is a linked grid without a grid/list switch or album thum
   // select would bring the OS picker chrome and no room for the switch motion.
   assert.doesNotMatch(html, /<select\b/);
   assert.doesNotMatch(html, /<option\b/);
-  assert.match(html, /class="artists-sort-trigger"[^>]*aria-label="Sort artists"/);
+  assert.doesNotMatch(html, /class="artists-sort-trigger"[^>]*aria-label=/, 'the visible label is the accessible name');
+  assert.match(html, /class="artists-sort-trigger"[^>]*title="By artist name"/);
   assert.match(html, /class="artists-sort-label">By artist name</);
   assert.match(html, /artists-sort-chevron/);
   assert.match(html, /class="artists-directory-swap"/);

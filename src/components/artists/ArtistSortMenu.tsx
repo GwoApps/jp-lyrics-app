@@ -27,7 +27,7 @@ export default function ArtistSortMenu({ value, onChange }: {
   const current = sortOptions.find((option) => option.value === value) ?? sortOptions[0];
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger className="artists-sort-trigger" aria-label={t('artists.sort')} title={t('artists.sort')}>
+      <DropdownMenuTrigger className="artists-sort-trigger" title={t(current.labelKey)}>
         <span className="artists-sort-label">{t(current.labelKey)}</span>
         <ChevronDown size={14} aria-hidden="true" className="artists-sort-chevron" />
       </DropdownMenuTrigger>
