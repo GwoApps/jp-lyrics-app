@@ -6,13 +6,30 @@
  * inline styles, or PiP/share canvases; it only tells the browser to report
  * violations to /api/csp-report while we observe real traffic.
  *
- * frame-ancestors 'self' blocks clickjacking but still allows same-origin
- * embedding; no third-party embedding is used today (issue #495).
+ * frame-ancestors 'self' reports cross-origin framing; X-Frame-Options
+ * enforces same-origin embedding (issue #495).
  */
 export type ResponseHeaderEntry = { key: string; value: string };
 
-export const CSP_REPORT_ONLY_VALUE =
-  "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; img-src 'self' data: blob: https:; font-src 'self' data: https:; connect-src 'self' https:; frame-ancestors 'self'; base-uri 'self'; form-action 'self'; report-uri /api/csp-report";
+// Keep the lazy-loaded kuromoji-es module tree and its two external imports
+// path-scoped. Dictionary downloads are data fetches covered by connect-src.
+export const CSP_REPORT_ONLY_VALUE = [
+  "default-src 'self'",
+  [
+    "script-src 'self' 'unsafe-inline'",
+    'https://code4fukui.github.io/kuromoji-es/',
+    'https://code4fukui.github.io/doublearray-es/doublearray.js',
+    'https://taisukef.github.io/zlib.js/es/gunzip.js',
+  ].join(' '),
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "img-src 'self' data: blob: https:",
+  "font-src 'self' data: https:",
+  "connect-src 'self' https:",
+  "frame-ancestors 'self'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  'report-uri /api/csp-report',
+].join('; ');
 
 export const SECURITY_HEADERS: ResponseHeaderEntry[] = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },

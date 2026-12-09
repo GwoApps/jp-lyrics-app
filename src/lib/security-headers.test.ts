@@ -23,13 +23,20 @@ test('baseline security headers cover nosniff, referrer, framing and report-only
   assert.ok(!('content-security-policy' in byKey), 'CSP must stay report-only');
 });
 
-test('report-only CSP keeps inline scripts/styles and allows fonts/images but blocks framing', () => {
-  assert.match(CSP_REPORT_ONLY_VALUE, /script-src[^;]*'unsafe-inline'/);
+test('report-only CSP preserves inline styles, font/image sources, framing and reporting', () => {
   assert.match(CSP_REPORT_ONLY_VALUE, /style-src[^;]*'unsafe-inline'/);
   assert.match(CSP_REPORT_ONLY_VALUE, /img-src[^;]*blob:/);
   assert.match(CSP_REPORT_ONLY_VALUE, /font-src[^;]*https:/);
   assert.match(CSP_REPORT_ONLY_VALUE, /frame-ancestors 'self'/);
   assert.match(CSP_REPORT_ONLY_VALUE, /report-uri \/api\/csp-report/);
+});
+
+test('report-only script-src allows only the existing sources and the tokenizer module paths', () => {
+  const scriptRules = CSP_REPORT_ONLY_VALUE.split(';').map((rule) => rule.trim())
+    .filter((rule) => /^script-src(?:-\S+)?\s/.test(rule));
+  assert.deepEqual(scriptRules, [
+    "script-src 'self' 'unsafe-inline' https://code4fukui.github.io/kuromoji-es/ https://code4fukui.github.io/doublearray-es/doublearray.js https://taisukef.github.io/zlib.js/es/gunzip.js",
+  ]);
 });
 
 test('report-only CSP allows the Google Fonts stylesheet actually loaded by the page', () => {
@@ -57,6 +64,12 @@ test('public/_headers applies security headers to static assets and all pages', 
   for (const { key, value } of SECURITY_HEADERS) {
     assert.ok(staticRule!.includes(`  ${key}: ${value}`), `static rule missing ${key}`);
     assert.ok(allRule!.includes(`  ${key}: ${value}`), '/* rule missing ' + key);
+  }
+  for (const rule of [staticRule, allRule]) {
+    assert.deepEqual(rule.split('\n').map((line) => line.trim())
+      .filter((line) => /^Content-Security-Policy(?:-Report-Only)?:/i.test(line)), [
+      `Content-Security-Policy-Report-Only: ${CSP_REPORT_ONLY_VALUE}`,
+    ]);
   }
 });
 
