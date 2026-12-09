@@ -1902,8 +1902,11 @@ body {
   }
 
   .song-detail-header button,
-  .song-detail-header a,
   .song-detail-header [role="button"] {
+    display: none !important;
+  }
+
+  .song-detail-header .song-detail-toolbar a {
     display: none !important;
   }
 
