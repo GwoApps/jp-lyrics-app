@@ -8,7 +8,7 @@
  */
 
 import type { FuriganaLine, FuriganaSegment, ReadingScheme } from './types.ts';
-import { normalizeFuriganaSegments, resolveFuriganaReading } from './romaji.ts';
+import { applyParticleReadings, normalizeFuriganaSegments, resolveFuriganaReading, romanizeLyricsReading } from './romaji.ts';
 import { parseTranslationCache } from './translation/parse.ts';
 import { LRC_LEADING_TIMESTAMPS_REGEX, extractLrcMetadata, isLrcMetadataLine, stripLrcTimestampsFromLine } from './lrc.ts';
 import { sourceLyricsLang } from './lyrics-reading.ts';
@@ -218,6 +218,36 @@ export function joinReadingParts(
     .trim();
 }
 
+/** Resolve complete phonetic words before romanizing split ruby and okurigana. */
+function romanizeExportSegments(segments: readonly FuriganaSegment[], scheme: ReadingScheme): string {
+  if (scheme === 'yue-jyutping') {
+    return joinReadingParts(segments.map(({ text, reading }) => reading || text), scheme, 'romaji');
+  }
+  const words: string[] = [];
+  for (const seg of segments) {
+    const particle = applyParticleReadings(seg.text, seg.reading, seg);
+    const value = particle.reading || particle.text;
+    // A legacy standalone long mark borrows its preceding vowel, but must
+    // never cause a following independent word to join this one.
+    const legacyLongMark = seg.joinPrev === undefined && /^ー+$/u.test(value);
+    if (words.length && (seg.joinPrev || legacyLongMark)) words[words.length - 1] += value;
+    else words.push(value);
+  }
+  // Punctuation separates phonetic runs, even inside a continuation; keep
+  // the punctuation itself rather than transliterating it or restoring kana.
+  const parts = words.map((word) => word.split(/([\p{P}\p{S}\s]+)/u)
+    .map((part, index) => index % 2 ? part : romanizeLyricsReading(part)).join(''));
+  return joinReadingParts(parts.filter(Boolean), scheme, 'romaji');
+}
+
+function exportAnnotatedSegments(segments: readonly FuriganaSegment[], scheme: ReadingScheme): string {
+  return joinReadingParts(normalizeFuriganaSegments(segments, scheme).map((seg) => segmentToAnnotatedText(
+    seg,
+    resolveFuriganaReading(seg.text, seg.reading, false, scheme, seg),
+    scheme,
+  )), scheme, 'furigana');
+}
+
 /**
  * Quote one CSV field per RFC 4180 and neutralise spreadsheet formulas.
  *
@@ -250,23 +280,12 @@ export function buildReviewCsvExport(
   rawLines.forEach((rawLine, index) => {
     // Issue #501: one row per source line, blank separators included. Dropping
     // them would hide the stanza structure the source deliberately encodes.
-    const line = furiganaLines[index];
-    const segments = line && readingMode === 'furigana'
-      ? normalizeFuriganaSegments(line.segments, song.reading_scheme)
-      : line?.segments ?? [];
+    const segments = furiganaLines[index]?.segments ?? [];
     const reading = segments.length === 0 || readingMode === 'none'
       ? ''
-      : joinReadingParts(
-        segments.map((seg) => readingMode === 'romaji'
-          ? resolveFuriganaReading(seg.text, seg.reading, true, song.reading_scheme, seg) || seg.text
-          : segmentToAnnotatedText(
-            seg,
-            resolveFuriganaReading(seg.text, seg.reading, false, song.reading_scheme, seg),
-            song.reading_scheme,
-          )),
-        song.reading_scheme,
-        readingMode,
-      );
+      : readingMode === 'romaji'
+        ? romanizeExportSegments(segments, song.reading_scheme) || rawLine
+        : exportAnnotatedSegments(segments, song.reading_scheme);
     rows.push([
       String(index + 1),
       rawLine,
@@ -319,35 +338,14 @@ export function buildTextExport(
   const rawLines = song.lyrics_raw.split('\n');
 
   rawLines.forEach((rawLine, index) => {
-    const furiganaLine = furiganaLines[index];
-    const source = furiganaLine && furiganaLine.segments.length > 0 && readingMode !== 'none'
-      ? (() => {
-          const parts: string[] = [];
-          // Furigana annotates the original segments, so it follows the same
-          // normalized segmentation as the `.html`/PiP ruby rendering.
-          const segments: FuriganaSegment[] = readingMode === 'furigana'
-            ? normalizeFuriganaSegments(furiganaLine.segments, song.reading_scheme)
-            : furiganaLine.segments;
-          for (const seg of segments) {
-            const part = readingMode === 'furigana'
-              ? segmentToAnnotatedText(
-                  seg,
-                  resolveFuriganaReading(seg.text, seg.reading, false, song.reading_scheme, seg),
-                  song.reading_scheme,
-                )
-              : resolveFuriganaReading(seg.text, seg.reading, true, song.reading_scheme, seg) || seg.text;
-            // A kanji token split into ruby/plain okurigana is still one word.
-            // Keep its romanization together without changing the existing
-            // spaces between independently tokenized Japanese words.
-            if (readingMode === 'romaji' && song.reading_scheme === 'ja-kana'
-              && seg.joinPrev && parts.length) parts[parts.length - 1] += part;
-            else parts.push(part);
-          }
-          return joinReadingParts(parts, song.reading_scheme, readingMode);
-        })()
+    const segments = furiganaLines[index]?.segments;
+    const source = segments?.length && readingMode !== 'none'
+      ? readingMode === 'romaji'
+        ? romanizeExportSegments(segments, song.reading_scheme) || rawLine
+        : exportAnnotatedSegments(segments, song.reading_scheme)
       : rawLine;
     lines.push(source);
-    if (includeTranslation && source.trim()) {
+    if (includeTranslation && rawLine.trim()) {
       const translation = translations[index]?.trim();
       if (translation) lines.push(translation);
     }

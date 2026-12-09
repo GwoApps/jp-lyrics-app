@@ -12,6 +12,7 @@ import {
   parseTranslations,
   renderFuriganaLineToHtml,
 } from './lyrics-export.ts';
+import type { FuriganaSegment } from './types.ts';
 
 const SONG = {
   title: '桜',
@@ -97,6 +98,81 @@ test('buildTextExport falls back to raw text when no furigana line exists', () =
   const song = { ...SONG, lyrics_furigana: '[]' };
   assert.equal(buildTextExport(song, false, 'furigana'), SONG.lyrics_raw);
   assert.equal(buildTextExport(song, false, 'romaji'), SONG.lyrics_raw);
+});
+
+test('TXT and CSV romanize split Japanese words without changing source or translation rows', () => {
+  const song = {
+    ...SONG,
+    lyrics_raw: '笑って\n\nマッチ！コーヒー',
+    lyrics_synced: '[00:01.000]笑って\n[00:05.000]マッチ！コーヒー',
+    lyrics_furigana: JSON.stringify([
+      { segments: [
+        { text: '笑', reading: 'わら' }, { text: 'っ', reading: '', joinPrev: true },
+        { text: 'て', reading: '', joinPrev: true },
+      ] },
+      { segments: [] },
+      { segments: [
+        { text: 'マ', reading: '' }, { text: 'ッ', reading: 'ッ', joinPrev: true },
+        { text: 'チ', reading: '', joinPrev: true }, { text: '！', reading: '' },
+        { text: 'コ', reading: '' }, { text: 'ー', reading: '', joinPrev: true },
+        { text: 'ヒ', reading: '', joinPrev: true }, { text: 'ー', reading: '', joinPrev: true },
+      ] },
+    ]),
+    lyrics_translation: JSON.stringify(['Smile', '', 'Match and coffee']),
+  };
+  const options = { reading: 'romaji', includeTranslation: true } as const;
+  assert.equal(buildExport(song, { ...options, format: 'text' }).body, 'waratte\nSmile\n\nmatchi！ koohii\nMatch and coffee');
+  assert.equal(buildExport(song, { ...options, format: 'csv' }).body, [
+    '\ufeff"Line","Original","Romaji","Translation"',
+    '"1","笑って","waratte","Smile"',
+    '"2","","",""',
+    '"3","マッチ！コーヒー","matchi！ koohii","Match and coffee"',
+    '',
+  ].join('\r\n'));
+  assert.equal(buildExport(song, { ...options, format: 'lrc' }).body,
+    '[ti:桜]\n[ar:Example]\n[00:01.000]笑って\n[00:01.000]Smile\n[00:05.000]マッチ！コーヒー\n[00:05.000]Match and coffee');
+});
+
+test('TXT and CSV stop Japanese romanization context at word, punctuation and line boundaries', () => {
+  const rows: { segments: FuriganaSegment[]; expected: string }[] = [
+    { segments: [{ text: 'あっ', reading: '' }, { text: 'て', reading: '' }], expected: 'a te' },
+    { segments: [{ text: 'あ', reading: '' }, { text: 'っ', reading: '', joinPrev: true }, { text: 'そう', reading: '', joinPrev: false }], expected: 'a sou' },
+    { segments: [{ text: 'あ', reading: '' }, { text: 'っ', reading: '', joinPrev: true }, { text: 'そう', reading: '' }], expected: 'a sou' },
+    { segments: [{ text: 'あっ', reading: '' }, { text: 'あ', reading: '', joinPrev: true }, { text: 'て', reading: '', joinPrev: true }], expected: 'aate' },
+    { segments: [{ text: 'あ', reading: '' }, { text: 'っ', reading: '', joinPrev: true }, { text: '、', reading: '' }, { text: 'て', reading: '' }], expected: 'a、 te' },
+    { segments: [{ text: 'あっ', reading: '' }, { text: '・', reading: '', joinPrev: true }, { text: 'て', reading: '', joinPrev: true }], expected: 'a・te' },
+    { segments: [{ text: 'あ', reading: '' }, { text: 'っ', reading: '', joinPrev: true }], expected: 'a' },
+    { segments: [{ text: 'て', reading: '', joinPrev: true }], expected: 'te' },
+  ];
+  const originals = rows.map(({ segments }) => segments.map(({ text }) => text).join(''));
+  const song = { ...SONG, lyrics_raw: originals.join('\n'), lyrics_furigana: JSON.stringify(rows.map(({ segments }) => ({ segments }))) };
+  assert.equal(buildTextExport(song, false, 'romaji'), rows.map(({ expected }) => expected).join('\n'));
+  assert.deepEqual(buildReviewCsvExport(song, false, 'romaji').trimEnd().split('\r\n').slice(1),
+    rows.map(({ expected }, index) => `"${index + 1}","${originals[index]}","${expected}"`));
+});
+
+test('Romaji exports retain particle pronunciation, Hangul, Latin text and missing readings', () => {
+  const song = {
+    ...SONG,
+    lyrics_raw: 'これは 사랑 Latin 未\nNo reading cache',
+    lyrics_furigana: JSON.stringify([
+      { segments: [
+        { text: 'これ', reading: '' }, { text: 'は', reading: '', pos: '助詞' },
+        { text: '사랑', reading: '' }, { text: 'Latin', reading: '' }, { text: '未', reading: '' },
+      ] },
+    ]),
+  };
+  assert.equal(buildTextExport(song, false, 'romaji'), 'kore wa sarang Latin 未\nNo reading cache');
+  assert.match(buildReviewCsvExport(song, false, 'romaji'), /"1","これは 사랑 Latin 未","kore wa sarang Latin 未"\r\n"2","No reading cache",""/);
+});
+
+test('Romaji exports preserve a source line and its translation if the entire reading is silent', () => {
+  const song = {
+    ...SONG, lyrics_raw: 'っ', lyrics_translation: '["Translation"]',
+    lyrics_furigana: '[{"segments":[{"text":"っ","reading":""}]}]',
+  };
+  assert.equal(buildTextExport(song, true, 'romaji'), 'っ\nTranslation');
+  assert.match(buildReviewCsvExport(song, true, 'romaji'), /"1","っ","っ","Translation"/);
 });
 
 /**
