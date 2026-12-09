@@ -53,32 +53,32 @@ function Nav() {
     <nav className="app-topbar sticky top-0 z-50 border-b border-[var(--border)] bg-[var(--background)]/80 backdrop-blur-sm">
       <div className="mx-auto flex h-11 max-w-[860px] items-center px-4 sm:px-6">
         <Link href="/" aria-label={t('common.appName')} title={t('common.appName')} className="shrink-0 whitespace-nowrap text-sm font-bold tracking-tight text-[var(--primary)]">
-          <AppIcon className="h-4 w-4 min-[390px]:hidden" aria-hidden="true" />
-          <span className="hidden min-[390px]:inline">{t('common.appName')}</span>
+          <AppIcon className="h-4 w-4 hidden" aria-hidden="true" />
+          <span className="hidden min-[422px]:inline">{t('common.appName')}</span>
         </Link>
         <span className="ml-2.5 hidden text-xs text-[var(--muted-foreground)] lg:inline">
           {t('common.appDesc')}
         </span>
-        <div className="ml-3 flex shrink-0 items-center gap-0.5 sm:ml-5">
+        <div className="ml-1 flex min-w-0 shrink-0 items-center gap-0 min-[422px]:ml-3 min-[422px]:gap-0.5 sm:ml-5">
           {([
             { href: '/', label: t('home.navSongs'), active: pathname === '/' },
             { href: '/albums', label: t('home.navAlbums'), active: pathname === '/albums' },
             { href: '/artists', label: t('home.navArtists'), active: pathname.startsWith('/artists') },
           ] as const).map(({ href, label, active }) => (
             <TransitionLink key={href} href={href} aria-current={active ? 'page' : undefined}
-              className={`whitespace-nowrap rounded-md px-2 py-1.5 text-xs font-medium transition-colors sm:px-2.5 ${active
+              className={`whitespace-nowrap rounded-md px-1 py-1.5 text-xs font-medium transition-colors min-[422px]:px-2 sm:px-2.5 ${active
                 ? 'bg-[var(--accent)] text-[var(--foreground)]'
                 : 'text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]'}`}>
               {label}
             </TransitionLink>
           ))}
         </div>
-        <div className="flex-1" />
-        <div className="flex items-center gap-1 sm:gap-2">
+        <div className="min-w-2 flex-1 min-[422px]:min-w-0" />
+        <div className="flex shrink-0 items-center gap-0 min-[422px]:shrink min-[422px]:gap-1 sm:gap-2">
           {showAdmin && (
             <Link
               href="/admin/todo"
-              className="relative rounded-md px-2.5 sm:px-3 py-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] hover:bg-[var(--accent)]"
+              className="relative whitespace-nowrap rounded-md px-1 py-1.5 text-xs text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)] hover:bg-[var(--accent)] min-[422px]:px-2.5 sm:px-3"
             >
               {t('admin.title')}
               {todoCount !== null && todoCount > 0 && (
