@@ -7,6 +7,7 @@ import { Link as TransitionLink } from '@/components/navigation/ViewTransitions'
 import './navigation/library-navigation.css';
 import { I18nProvider, useI18n } from '@/lib/i18n';
 import type { Locale } from '@/lib/locale';
+import type { Dictionary } from '@/lib/i18n-dictionaries';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 import { useAuthSession } from '@/lib/auth-session';
 import { fetchAndSyncSettings } from '@/lib/sync-settings';
@@ -133,10 +134,12 @@ function Nav() {
 export default function AppShell({
   children,
   initialLocale,
+  initialDictionary,
 }: {
   children: React.ReactNode;
   /** Locale the server rendered with, from the `jplrc-locale` cookie (issue #419). */
-  initialLocale?: Locale;
+  initialLocale: Locale;
+  initialDictionary: Dictionary;
 }) {
   const pathname = usePathname();
   // The share page owns its responsive gutters; avoid nesting the global page padding.
@@ -144,7 +147,7 @@ export default function AppShell({
 
   return (
     <ThemeProvider>
-      <I18nProvider initialLocale={initialLocale}>
+      <I18nProvider initialLocale={initialLocale} initialDictionary={initialDictionary}>
         <AppMetadataSync />
         <BootstrapSettingsSync />
         <ServiceWorkerUpdate />

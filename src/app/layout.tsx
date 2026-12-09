@@ -7,6 +7,7 @@ import { APP_ICON_REVISION } from '@/lib/app-icon';
 import { APP_NAME_NEUTRAL, APP_NAME_SHORT, APP_DESCRIPTION } from '@/lib/app-identity';
 import GoogleFontsStylesheet from '@/components/GoogleFontsStylesheet';
 import { asLocale, LOCALE_COOKIE, localeFromLanguages, type Locale } from '@/lib/locale';
+import { loadDictionary } from '@/lib/i18n-dictionaries';
 
 /**
  * Language-neutral shell metadata. `metadata` cannot await the request, so it
@@ -121,6 +122,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }) {
   const locale = await readRequestLocale();
+  const dictionary = await loadDictionary(locale);
   return (
     <html lang={locale}>
       <head>
@@ -143,7 +145,7 @@ export default async function RootLayout({
       </head>
       <body>
         <ViewTransitions>
-          <AppShell initialLocale={locale}>{children}</AppShell>
+          <AppShell initialLocale={locale} initialDictionary={dictionary}>{children}</AppShell>
         </ViewTransitions>
       </body>
     </html>

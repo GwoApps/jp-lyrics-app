@@ -55,6 +55,7 @@
     "lightMode": "Light mode",
     "darkMode": "Dark mode",
     "language": "Language",
+    "languageLoadFailed": "Could not load this language. Check your connection and try again.",
     "notNow": "Not now",
     "unsavedTitle": "Discard unsaved changes?",
     "unsavedBody": "Your unsaved changes will be lost.",

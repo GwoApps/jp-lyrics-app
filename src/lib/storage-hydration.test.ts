@@ -62,7 +62,8 @@ test('I18nProvider renders on the server instead of waiting for hydration', () =
   // It starts from the locale the server resolved, so the first client render
   // reproduces the server markup byte for byte.
   assert.match(i18n, /initialLocale/);
-  assert.match(i18n, /useState<Locale \| null>\(null\)/);
+  assert.match(i18n, /useState\(\{ locale: initialLocale, dictionary: initialDictionary \}\)/);
+  assert.match(i18n, /useEffect\(\(\) => \{[^}]*readStoredLocale\(\)/);
 });
 
 test('the locale in the cookie is the same key the client writes', () => {

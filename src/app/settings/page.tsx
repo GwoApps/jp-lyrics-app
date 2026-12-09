@@ -70,12 +70,13 @@ function Row({ label, hint, control, controlId }: { label: string; hint?: string
 }
 
 export default function SettingsPage() {
-  const { t, setLocale } = useI18n();
+  const { t, locale, setLocale } = useI18n();
   const { setTheme } = useTheme();
   const { session } = useAuthSession();
   const [settings, setSettings] = useState<SettingsMap>({});
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [localePending, setLocalePending] = useState(false);
   const [toast, setToast] = useState<ToastState>(null);
   const [dirty, setDirty] = useState(false);
   const dirtyRef = useRef(false);
@@ -192,13 +193,10 @@ export default function SettingsPage() {
     setDirty(true);
   }, []);
 
-  // Live-apply immediate preferences (theme / locale) so the page reacts instantly.
+  // Live-apply immediate preferences so the page reacts instantly.
   const applyLive = useCallback((key: keyof SettingsMap, value: string) => {
     if (key === 'theme') {
       setTheme(normalizeTheme(value));
-    } else if (key === 'locale') {
-      const l = normalizeLocale(value) as Locale;
-      setLocale(l);
     } else if (key === 'pip_theme') {
       // Issue #374: persisted immediately so an already-open PiP window picks
       // the new palette up right away (the event carries the raw choice; 'system'
@@ -206,15 +204,27 @@ export default function SettingsPage() {
       try { localStorage.setItem('jplrc-pip-theme', value); } catch {}
       window.dispatchEvent(new CustomEvent(PIP_THEME_EVENT, { detail: value }));
     }
-  }, [setTheme, setLocale]);
+  }, [setTheme]);
 
   const handleFieldChange = useCallback((key: keyof SettingsMap, value: string) => {
     setField(key, value);
     applyLive(key, value);
   }, [setField, applyLive]);
 
+  const handleLocaleChange = async (value: string) => {
+    const next = normalizeLocale(value) as Locale;
+    setLocalePending(true);
+    try {
+      const outcome = await setLocale(next);
+      if (outcome === 'applied') setField('locale', next);
+      if (outcome === 'unavailable') showToast('error', t('common.languageLoadFailed'));
+    } finally {
+      setLocalePending(false);
+    }
+  };
+
   const handleSave = async () => {
-    if (!user) return;
+    if (!user || localePending) return;
     setSaving(true);
     try {
       // The sync switch always rides along so it survives a device change. When
@@ -229,6 +239,7 @@ export default function SettingsPage() {
         for (const key of SYNCABLE_KEYS) {
           if (remoteError && !touchedKeys.has(key as keyof SettingsMap)) continue;
           const value = settings[key as keyof SettingsMap];
+          if (key === 'locale' && value !== locale) continue;
           if (value !== undefined) payload[key] = value;
         }
       }
@@ -245,7 +256,10 @@ export default function SettingsPage() {
       // so the switch and preferences take effect even on a transient failure.
       setSyncEnabledState(syncOn);
       setSyncEnabled(syncOn);
-      syncSettingsToLocalStorage(syncOn ? payload : { ...payload, ...settings });
+      const local = syncOn ? { ...payload } : { ...payload, ...settings };
+      // Only the i18n provider persists the language that actually rendered.
+      delete local.locale;
+      syncSettingsToLocalStorage(local);
       // Keep the form on the values the reader is looking at; the server never
       // gets to overwrite a local choice made outside this page.
       setSettings((prev) => ({ ...prev, sync_settings: String(syncOn) }));
@@ -293,7 +307,7 @@ export default function SettingsPage() {
   }
 
   const theme = normalizeTheme(settings.theme);
-  const locale = normalizeLocale(settings.locale);
+
   const readingMode = normalizeReadingMode(settings.reading_mode);
   const romanizeFurigana = normalizeBoolean(settings.romanize_furigana);
   const showTranslation = normalizeBoolean(settings.show_translation);
@@ -329,7 +343,7 @@ export default function SettingsPage() {
         </div>
         <button
           onClick={() => void handleSave()}
-          disabled={!dirty || saving}
+          disabled={!dirty || saving || localePending}
           className="inline-flex items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-2 text-xs font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed"
         >
           {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Save className="h-3.5 w-3.5" />}
@@ -396,7 +410,8 @@ export default function SettingsPage() {
               <select
                 id={fieldIds.locale}
                 value={locale}
-                onChange={(e) => handleFieldChange('locale', e.target.value)}
+                disabled={localePending}
+                onChange={(e) => void handleLocaleChange(e.target.value)}
                 className={inputClass}
                 aria-label={t('settings.locale')}
               >
@@ -561,7 +576,7 @@ export default function SettingsPage() {
           <span className="text-xs text-[var(--muted-foreground)]">{t('settings.unsaved')}</span>
           <button
             onClick={() => void handleSave()}
-            disabled={saving}
+            disabled={saving || localePending}
             className="inline-flex items-center gap-1.5 rounded-md bg-[var(--primary)] px-3 py-1.5 text-xs font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90 disabled:opacity-50"
           >
             {saving ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Check className="h-3.5 w-3.5" />}

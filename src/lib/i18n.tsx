@@ -1,10 +1,10 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
-import ja from '@/i18n/ja.json';
-import en from '@/i18n/en.json';
-import zhCN from '@/i18n/zh-CN.json';
-import zhTW from '@/i18n/zh-TW.json';
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import { loadDictionary, type Dictionary } from './i18n-dictionaries';
+import { createLocaleSwitcher, type LocaleSwitchResult } from './locale-switch';
+import { createLocaleDictionaryCache } from './locale-dictionary-cache';
+import { ERROR_COPY } from './i18n-error-copy';
 import {
   DEFAULT_LOCALE, isLocale, LOCALE_COOKIE, LOCALE_STORAGE_KEY, localeCookieAttributes,
   localeToBCP47, type Locale,
@@ -13,14 +13,10 @@ import {
 export { LOCALE_META, localeToBCP47 } from './locale';
 export type { Locale } from './locale';
 
-const DICTIONARIES: Record<Locale, Record<string, Record<string, string>>> = {
-  ja, en, 'zh-CN': zhCN, 'zh-TW': zhTW,
-};
-
 type I18nContextValue = {
   locale: Locale;
   bcp47: string;
-  setLocale: (l: Locale) => void;
+  setLocale: (l: Locale) => Promise<LocaleSwitchResult>;
   t: (key: string, vars?: Record<string, string | number>) => string;
 };
 
@@ -31,15 +27,17 @@ type I18nContextValue = {
 const I18nContext = createContext<I18nContextValue>({
   locale: DEFAULT_LOCALE,
   bcp47: localeToBCP47(DEFAULT_LOCALE),
-  setLocale: () => {},
-  t: (k) => k,
+  setLocale: async () => 'unavailable',
+  t: (key) => {
+    if (!key.startsWith('common.')) return key;
+    const copy: Record<string, string> = ERROR_COPY[DEFAULT_LOCALE];
+    return copy[key.slice('common.'.length)] ?? key;
+  },
 });
-
-/** Nothing ever changes, so React re-reads the snapshot once, after hydration. */
-const subscribeHydrated = () => () => {};
 
 /** Keys already reported as missing, so a re-render does not spam the console. */
 const warnedMissingKeys = new Set<string>();
+const dictionaries = createLocaleDictionaryCache(process.env.NEXT_PUBLIC_JPLRC_DICTIONARY_REVISION, () => localStorage);
 
 function readStoredLocale(): Locale | null {
   try {
@@ -67,18 +65,34 @@ function persistLocale(locale: Locale) {
 
 export function I18nProvider({
   children,
-  initialLocale = DEFAULT_LOCALE,
+  initialLocale,
+  initialDictionary,
 }: {
   children: ReactNode;
   /** Locale the server rendered with, resolved from the cookie / Accept-Language. */
-  initialLocale?: Locale;
+  initialLocale: Locale;
+  initialDictionary: Dictionary;
 }) {
-  const [switched, setSwitched] = useState<Locale | null>(null);
-  // `false` in the server render *and* in the hydration render, so both produce
-  // the locale the server resolved. Only afterwards may `localStorage` — the one
-  // store the server cannot see — contribute a newer choice.
-  const hydrated = useSyncExternalStore(subscribeHydrated, () => true, () => false);
-  const locale = switched ?? (hydrated ? readStoredLocale() ?? initialLocale : initialLocale);
+  const [{ locale, dictionary }, setActive] = useState({ locale: initialLocale, dictionary: initialDictionary });
+  const [switcher] = useState(() => createLocaleSwitcher(
+    { locale: initialLocale, dictionary: initialDictionary }, (l) => dictionaries.load(l, loadDictionary), (next) => {
+      dictionaries.remember(next.locale, next.dictionary);
+      persistLocale(next.locale);
+      setActive(next);
+    },
+  ));
+
+  useEffect(() => {
+    // An SSR dictionary may never have been downloaded as a chunk. Seed the
+    // same-revision disk cache so another offline document can use it too.
+    dictionaries.remember(initialLocale, initialDictionary);
+    // A legacy localStorage-only choice may supersede the server selection,
+    // but only after its dictionary is ready, never during hydration.
+    const stored = readStoredLocale();
+    if (stored && stored !== initialLocale) void switcher.select(stored);
+    else persistLocale(initialLocale);
+    return switcher.cancel;
+  }, [initialDictionary, initialLocale, switcher]);
 
   // Keep <html lang> in sync with the active locale, including on an in-app
   // switch, so screen readers and language tools announce the UI in the right
@@ -87,27 +101,19 @@ export function I18nProvider({
     document.documentElement.lang = locale;
   }, [locale]);
 
-  useEffect(() => {
-    // Write both stores back so the next request renders in this language even
-    // if only one of them had it (a pre-cookie profile, or cleared cookies).
-    persistLocale(locale);
-  }, [locale]);
-
-  const setLocale = useCallback((l: Locale) => {
-    setSwitched(l);
-  }, []);
+  const setLocale = switcher.select;
 
   const t = useCallback((key: string, vars?: Record<string, string | number>): string => {
     const [ns, k] = key.split('.');
-    const dict = DICTIONARIES[locale];
+
     // English singulars live in `<key>_one`; the base key stays plural so no
     // caller needs to branch on count. All four dictionaries carry the same
     // `_one` keys, so a singular variant always resolves to a real string.
     const singularKey = vars?.count === 1 ? `${k}_one` : k;
-    const singularVal = dict?.[ns]?.[singularKey] ?? DICTIONARIES[DEFAULT_LOCALE][ns]?.[singularKey];
-    const baseVal = dict?.[ns]?.[k] ?? DICTIONARIES[DEFAULT_LOCALE][ns]?.[k] ?? key;
+    const singularVal = dictionary[ns]?.[singularKey];
+    const baseVal = dictionary[ns]?.[k] ?? key;
     let val = singularVal !== undefined && singularVal !== singularKey ? singularVal : baseVal;
-    // Falling back to the key itself means no dictionary has this entry, so the
+    // Falling back to the key itself means this dictionary is incomplete, so the
     // UI is about to render an internal identifier. Dev builds shout about it;
     // `validate:i18n` is the CI-side counterpart that catches it before merge.
     if (val === key && process.env.NODE_ENV !== 'production' && !warnedMissingKeys.has(key)) {
@@ -120,7 +126,7 @@ export function I18nProvider({
       }
     }
     return val;
-  }, [locale]);
+  }, [dictionary]);
 
   return <I18nContext.Provider value={{ locale, bcp47: localeToBCP47(locale), setLocale, t }}>{children}</I18nContext.Provider>;
 }

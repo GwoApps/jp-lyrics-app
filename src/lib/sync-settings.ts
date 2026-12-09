@@ -217,7 +217,15 @@ export async function fetchAndSyncSettings(
     const data = await fetchMeSettings();
     if (!data) return null;
     const settings: SettingsPayload = data.settings ?? {};
-    syncSettingsToLocalStorage(settings);
+    // Do not persist a new locale ahead of its dictionary. The provider
+    // updates localStorage and the SSR cookie together after it can render.
+    if (apply?.setLocale) {
+      const local = { ...settings };
+      delete local.locale;
+      syncSettingsToLocalStorage(local);
+    } else {
+      syncSettingsToLocalStorage(settings);
+    }
     applyLiveSettings(settings, apply ?? {});
     return settings;
   } catch {

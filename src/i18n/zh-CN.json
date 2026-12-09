@@ -55,6 +55,7 @@
     "lightMode": "浅色模式",
     "darkMode": "深色模式",
     "language": "语言",
+    "languageLoadFailed": "无法加载此语言，请检查网络后重试。",
     "notNow": "暂不转换",
     "unsavedTitle": "放弃未保存的修改？",
     "unsavedBody": "你未保存的修改将会丢失。",

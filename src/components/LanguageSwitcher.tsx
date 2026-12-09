@@ -1,7 +1,9 @@
 'use client';
 
 import { useI18n, LOCALE_META, Locale } from '@/lib/i18n';
+import { useState } from 'react';
 import { Languages, Check } from 'lucide-react';
+import Toast from './Toast';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,8 +13,15 @@ import {
 
 export default function LanguageSwitcher() {
   const { locale, setLocale, t } = useI18n();
+  const [failedLocale, setFailedLocale] = useState<Locale | null>(null);
+
+  const select = async (next: Locale) => {
+    setFailedLocale(null);
+    if (await setLocale(next) === 'unavailable') setFailedLocale(next);
+  };
 
   return (
+    <>
     <DropdownMenu>
       <DropdownMenuTrigger
         className="rounded-md p-1.5 text-[var(--muted-foreground)] hover:text-[var(--foreground)] hover:bg-[var(--accent)] transition-colors"
@@ -32,7 +41,7 @@ export default function LanguageSwitcher() {
             <DropdownMenuItem
               key={l}
               className={cls}
-              onSelect={() => setLocale(l)}
+              onSelect={() => void select(l)}
             >
               <span className="min-w-0 flex-1">{LOCALE_META[l].label}</span>
               {active && <Check className="h-3.5 w-3.5" />}
@@ -41,5 +50,14 @@ export default function LanguageSwitcher() {
         })}
       </DropdownMenuContent>
     </DropdownMenu>
+    {failedLocale && failedLocale !== locale && (
+      <Toast
+        type="error"
+        message={t('common.languageLoadFailed')}
+        actionLabel={t('common.reload')}
+        onAction={() => void select(failedLocale)}
+      />
+    )}
+    </>
   );
 }

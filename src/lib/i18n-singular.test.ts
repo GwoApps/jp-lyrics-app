@@ -8,6 +8,10 @@ import test from 'node:test';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
+import { createLocaleSwitcher } from './locale-switch.ts';
+import { createLocaleDictionaryCache } from './locale-dictionary-cache.ts';
+import { ERROR_COPY } from './i18n-error-copy.ts';
+import * as localeHelpers from './locale.ts';
 
 const require = createRequire(import.meta.url);
 const src = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -29,25 +33,19 @@ runInNewContext(i18nJs, {
   exports,
   require: (specifier: string) => {
     if (specifier === 'react') return React;
-    if (specifier === '@/i18n/en.json') return dictionaries.en;
-    if (specifier === '@/i18n/ja.json') return dictionaries.ja;
-    if (specifier === '@/i18n/zh-CN.json') return dictionaries['zh-CN'];
-    if (specifier === '@/i18n/zh-TW.json') return dictionaries['zh-TW'];
-    if (specifier === './locale') {
-      return {
-        DEFAULT_LOCALE: 'zh-CN',
-        LOCALE_COOKIE: 'locale',
-        LOCALE_STORAGE_KEY: 'locale',
-        localeCookieAttributes: () => 'path=/',
-        localeToBCP47: (l: string) => l,
-      };
-    }
+    if (specifier === './i18n-dictionaries') return { loadDictionary: assert.fail };
+    if (specifier === './locale-switch') return { createLocaleSwitcher };
+    if (specifier === './locale-dictionary-cache') return { createLocaleDictionaryCache };
+    if (specifier === './i18n-error-copy') return { ERROR_COPY };
+    if (specifier === './locale') return localeHelpers;
     return require(specifier);
   },
   console,
   process,
 });
-const I18nProvider = exports.I18nProvider as React.ComponentType<{ initialLocale?: string; children?: React.ReactNode }>;
+const I18nProvider = exports.I18nProvider as React.ComponentType<{
+  initialLocale: string; initialDictionary: (typeof dictionaries)[string]; children?: React.ReactNode;
+}>;
 const useI18n = exports.useI18n as () => { t: (key: string, vars?: Record<string, string | number>) => string };
 
 function translate(locale: string, key: string, count: number): string {
@@ -56,7 +54,9 @@ function translate(locale: string, key: string, count: number): string {
     result = useI18n().t(key, { count });
     return null;
   }
-  renderToStaticMarkup(React.createElement(I18nProvider, { initialLocale: locale }, React.createElement(Probe)));
+  renderToStaticMarkup(React.createElement(I18nProvider, {
+    initialLocale: locale, initialDictionary: dictionaries[locale],
+  }, React.createElement(Probe)));
   return result;
 }
 

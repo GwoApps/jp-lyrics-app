@@ -55,6 +55,7 @@
     "lightMode": "ライトモード",
     "darkMode": "ダークモード",
     "language": "言語",
+    "languageLoadFailed": "言語を読み込めませんでした。接続を確認して再試行してください。",
     "notNow": "今は変換しない",
     "unsavedTitle": "未保存の変更を破棄しますか？",
     "unsavedBody": "未保存の変更は失われます。",

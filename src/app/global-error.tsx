@@ -3,41 +3,26 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import Link from 'next/link';
 import './globals.css';
-import ja from '@/i18n/ja.json';
-import en from '@/i18n/en.json';
-import zhCN from '@/i18n/zh-CN.json';
-import zhTW from '@/i18n/zh-TW.json';
-
-type Dict = Record<string, Record<string, string>>;
-
-const DICTS: Record<string, Dict> = { ja, en, 'zh-CN': zhCN, 'zh-TW': zhTW };
-const DEFAULT_LOCALE = 'zh-CN';
+import { ERROR_COPY } from '@/lib/i18n-error-copy';
+import { DEFAULT_LOCALE, isLocale, localeFromLanguages, LOCALE_STORAGE_KEY, type Locale } from '@/lib/locale';
 
 /**
  * Last-resort boundary: it replaces the root layout, so no provider, no
  * `AppShell` and none of the root layout's theme bootstrap are available.
  * Everything it needs — `<html>`/`<body>`, the theme attributes, the locale
- * dictionaries and the stylesheet — is therefore supplied here.
+ * short translated messages and the stylesheet — is supplied here.
  *
- * Locale resolution mirrors `@/lib/i18n` `detectLocale`; it is duplicated
- * instead of imported so this page still renders when the module that threw is
- * the i18n layer itself.
+ * Do not import the provider: the error may originate there.
  */
-function detectLocale(): string {
+function detectLocale(): Locale {
   if (typeof window === 'undefined') return DEFAULT_LOCALE;
   try {
-    const saved = localStorage.getItem('jplrc-locale');
-    if (saved && saved in DICTS) return saved;
+    const saved = localStorage.getItem(LOCALE_STORAGE_KEY);
+    if (isLocale(saved)) return saved;
   } catch {
     // localStorage can be unavailable (private mode / blocked storage).
   }
-  const nav = navigator.language || '';
-  if (nav.startsWith('zh')) {
-    return nav.includes('TW') || nav.includes('HK') || nav.includes('Hant') ? 'zh-TW' : 'zh-CN';
-  }
-  if (nav.startsWith('en')) return 'en';
-  if (nav.startsWith('ja')) return 'ja';
-  return DEFAULT_LOCALE;
+  return localeFromLanguages(navigator.languages?.length ? navigator.languages : [navigator.language]);
 }
 
 // Same bootstrap as the root layout: applying the theme before first paint
@@ -79,10 +64,7 @@ export default function GlobalError({
     console.error('[global error]', error);
   }, [error]);
 
-  const t = (key: string): string => {
-    const [ns, k] = key.split('.');
-    return DICTS[locale]?.[ns]?.[k] ?? DICTS[DEFAULT_LOCALE][ns]?.[k] ?? key;
-  };
+  const copy = ERROR_COPY[locale];
 
   return (
     <html lang={locale} suppressHydrationWarning>
@@ -92,21 +74,21 @@ export default function GlobalError({
       </head>
       <body>
         <div className="flex flex-col items-center justify-center py-24 text-center">
-          <h1 className="text-lg font-semibold tracking-tight">{t('common.errorTitle')}</h1>
-          <p className="mt-2 max-w-md text-sm text-[var(--muted-foreground)]">{t('common.errorBody')}</p>
+          <h1 className="text-lg font-semibold tracking-tight">{copy.errorTitle}</h1>
+          <p className="mt-2 max-w-md text-sm text-[var(--muted-foreground)]">{copy.errorBody}</p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <button
               type="button"
               onClick={reset}
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--primary)] px-4 py-2 text-xs font-medium text-[var(--primary-foreground)] transition-opacity hover:opacity-90"
             >
-              {t('common.reload')}
+              {copy.reload}
             </button>
             <Link
               href="/"
               className="inline-flex items-center gap-1.5 rounded-lg bg-[var(--accent)] px-4 py-2 text-xs font-medium text-[var(--muted-foreground)] transition-colors hover:text-[var(--foreground)]"
             >
-              {t('common.backHome')}
+              {copy.backHome}
             </Link>
           </div>
         </div>
