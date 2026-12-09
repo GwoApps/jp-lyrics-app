@@ -120,7 +120,9 @@ test('ISSUE #475: GET /api/songs exposes a derived lyric search text, never raw 
   const { body } = await getSongs(
     [{
       ...row,
-      lyrics_furigana: JSON.stringify([{ segments: [{ text: '落花', reading: 'らくか' }] }]),
+      lyrics_furigana: JSON.stringify([{ segments: [
+        { text: '落', reading: 'らく' }, { text: '花', reading: 'か' },
+      ] }]),
       lyrics_translation: JSON.stringify(['Falling blossoms']),
     }],
     null,

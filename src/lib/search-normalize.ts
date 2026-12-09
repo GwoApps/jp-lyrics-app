@@ -1,7 +1,7 @@
 import { verifiedArtistReading } from './artist-readings.ts';
 import { foldKatakanaToHiragana } from './japanese-fold.ts';
 import { parseTranslationCache } from './translation/parse.ts';
-import { romanizeJapanese, romanizeLyricsReading } from './romaji.ts';
+import { applyParticleReadings, romanizeJapanese, romanizeLyricsReading } from './romaji.ts';
 import { splitArtists } from './artists.ts';
 import type { FuriganaLine } from './types.ts';
 
@@ -44,14 +44,53 @@ export interface LyricSearchLine {
   folded: string;
 }
 
+/** Parse the furigana annotation cache once for both line and alias indexing. */
+function parseFuriganaLines(lyrics_furigana?: string | null): FuriganaLine[] {
+  if (!lyrics_furigana) return [];
+  try {
+    const parsed: unknown = JSON.parse(lyrics_furigana);
+    return Array.isArray(parsed)
+      ? parsed.filter((line): line is FuriganaLine =>
+        Boolean(line && typeof line === 'object' && Array.isArray((line as FuriganaLine).segments)))
+      : [];
+  } catch {
+    // Damaged annotation cache — keep translations/aliases and drop readings.
+    return [];
+  }
+}
+
 /**
- * Readable lyric lines derived from the searchable caches (ISSUES #475/#610).
+ * Romanize one whole lyric line as a single reading (ISSUE #679).
+ *
+ * Ruby annotations split words at Kanji/okurigana boundaries; romanizing each
+ * segment separately inserts spaces inside a word (`nu da so u ka`). Joining
+ * the readings first lets the shared helper carry geminates, long vowels and
+ * n-boundaries across those boundaries (`nukedasouka`). Punctuation stays glued
+ * to the preceding syllable, and whitespace in the original text remains a
+ * separator. Particle readings (は→wa, へ→e) honour the stored part of speech.
+ */
+function romanizeFuriganaLine(segments: FuriganaLine['segments']): string {
+  const parts: string[] = [];
+  for (const segment of segments) {
+    if (!segment || typeof segment !== 'object') continue;
+    const text = typeof segment.text === 'string' ? segment.text : '';
+    const reading = typeof segment.reading === 'string' ? segment.reading : '';
+    const particle = applyParticleReadings(text, reading, segment);
+    const value = particle.reading || particle.text;
+    if (value) parts.push(value);
+  }
+  return romanizeLyricsReading(parts.join(''));
+}
+
+/**
+ * Readable lyric lines derived from the searchable caches (ISSUES #475/#610/#679).
  *
  * The list endpoints deliberately don't publish lyric bodies, so they send small
- * derived lines instead: translations (stored as plain text) plus the furigana
- * readings romanized by the shared helper. Only string translations are used;
- * a damaged slot stays empty and can never shift the other lines. Stored text
- * is searchable regardless of the reader's locale.
+ * derived lines instead: translations (stored as plain text) plus one romanized
+ * reading per furigana line. Only string translations are used; a damaged slot
+ * stays empty and can never shift the other lines. Stored text is searchable
+ * regardless of the reader's locale. Single-segment readings and artist kana
+ * aliases still match through `buildSongSearchAliases` as a supplement.
  *
  * Each line keeps its original spelling for display; a separate folded copy is
  * what the search compares against. The two arrays are index-aligned.
@@ -77,36 +116,19 @@ export function buildLyricSearchLines({
         ? lines.filter((line): line is string => typeof line === 'string')
         : parseTranslationCache(typeof lines === 'string' ? lines : null)),
   ];
-  let furigana: FuriganaLine[] = [];
-  if (lyrics_furigana) {
-    try {
-      const parsed: unknown = JSON.parse(lyrics_furigana);
-      if (Array.isArray(parsed)) {
-        furigana = parsed.filter((line): line is FuriganaLine =>
-          Boolean(line && typeof line === 'object' && Array.isArray((line as FuriganaLine).segments)));
-      }
-    } catch {
-      // Damaged annotation cache — keep the translations and drop the readings.
-    }
-  }
-  const readings = furigana.flatMap((line) => line.segments.flatMap((segment) => {
-    if (!segment || typeof segment !== 'object') return [];
-    const reading = typeof segment.reading === 'string' ? segment.reading : '';
-    const text = typeof segment.text === 'string' ? segment.text : '';
-    const resolved = reading || text;
-    return resolved ? [romanizeLyricsReading(resolved)] : [];
-  }));
+  const readings = parseFuriganaLines(lyrics_furigana)
+    .map((line) => romanizeFuriganaLine(line.segments))
+    .filter(Boolean);
   return [...translations, ...readings]
     .filter((line) => typeof line === 'string' && normalizeSearchText(line) !== '')
     .map((line) => ({ text: line, folded: normalizeSearchText(line) }));
 }
 
 /**
- * Readable lyric text appended to the search haystack (ISSUE #475).
+ * Readable lyric text appended to the search haystack (ISSUES #475/#679).
  *
- * Kept as the normalized join of `buildLyricSearchLines` so the indexed form
- * (and every existing caller/test) stays exactly the same; ISSUE #610 adds the
- * per-line original spelling for display without changing this contract.
+ * Stays the normalized join of `buildLyricSearchLines`, so the haystack and the
+ * per-line display snippets always index the same line-level reading text.
  */
 export function buildLyricSearchText(input: {
   lyrics_furigana?: string | null;
@@ -199,10 +221,7 @@ export function buildSongSearchAliases(input: {
     const reading = verifiedArtistReading(credit);
     return reading ? [reading] : [];
   });
-  let parsed: unknown;
-  try { parsed = input.lyrics_furigana ? JSON.parse(input.lyrics_furigana) : []; } catch { parsed = []; }
-  const kanaLyrics = Array.isArray(parsed) ? (parsed as FuriganaLine[]).flatMap((line) => {
-    if (!line || typeof line !== 'object' || !Array.isArray(line.segments)) return [];
+  const kanaLyrics = parseFuriganaLines(input.lyrics_furigana).flatMap((line) => {
     return line.segments.flatMap((segment) => {
       if (!segment || typeof segment !== 'object') return [];
       const reading = typeof segment.reading === 'string' ? segment.reading : '';
@@ -211,7 +230,7 @@ export function buildSongSearchAliases(input: {
       // kana give overly generic roman (ka/no) and are skipped.
       return /^[ぁ-ゖァ-ヺー]{2,}$/.test(reading) ? [reading] : [];
     });
-  }) : [];
+  });
   // Readings repeat heavily across a song, so dedupe before expanding to
   // variants and cap the list to keep the list payload bounded.
   const readings = [...new Set([...verifiedArtists, ...kanaLyrics])].slice(0, MAX_ALIAS_READINGS);

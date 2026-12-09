@@ -145,7 +145,9 @@ test('ISSUE #475: artist library search includes derived romaji and translation 
     makeSong('romaji', {
       title: '落花',
       search_text: buildLyricSearchText({
-        lyrics_furigana: JSON.stringify([{ segments: [{ text: '落花', reading: 'らくか' }] }]),
+        lyrics_furigana: JSON.stringify([{ segments: [
+          { text: '落', reading: 'らく' }, { text: '花', reading: 'か' },
+        ] }]),
         lyrics_translation: JSON.stringify(['Falling blossoms']),
       }),
     }),

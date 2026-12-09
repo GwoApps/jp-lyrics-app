@@ -6,6 +6,7 @@ import {
   normalizeSearchText,
   searchTerms,
   songSearchText,
+  buildLyricSearchLines,
   buildLyricSearchText,
   buildSongSearchAliases,
 } from './search-normalize.ts';
@@ -76,6 +77,47 @@ test('ISSUE #475: romaji readings and translations are searchable through the de
     }),
   };
   assert.ok(matchesSearchTerms(songSearchText(kanaSong), searchTerms('sayonara')));
+});
+
+test('ISSUE #679: each furigana line is romanized as one whole reading', () => {
+  const input = {
+    lyrics_furigana: JSON.stringify([
+      { segments: [
+        // Issue's first line: 抜(ぬ) / け / 出(だ) / そ / う / か.
+        { text: 'ねえ', reading: '' }, { text: '抜', reading: 'ぬ' }, { text: 'け', reading: '' },
+        { text: '出', reading: 'だ' }, { text: 'そ', reading: '' }, { text: 'う', reading: '' }, { text: 'か', reading: '' },
+      ] },
+      { segments: [{ text: '風', reading: 'かぜ' }, { text: 'が', reading: '', pos: '助詞' }, { text: '吹', reading: 'ふ' }, { text: 'く', reading: '' }] },
+      { segments: [] },
+    ]),
+  };
+  const lines = buildLyricSearchLines(input);
+  assert.deepEqual(lines, [
+    { text: 'neenukedasouka', folded: 'neenukedasouka' },
+    { text: 'kazegafuku', folded: 'kazegafuku' },
+  ]);
+  // The whole word and the whole line are queryable from the same haystack.
+  const haystack = songSearchText({ title: '歌', search_text: buildLyricSearchText(input) });
+  for (const query of ['nukedasou', 'nee nukedasou', 'nukedasouka', 'kazegafuku']) {
+    assert.ok(matchesSearchTerms(haystack, searchTerms(query)), query);
+  }
+  // No per-segment fragments are emitted as "lines" any more.
+  assert.equal(lines.some((line) => line.folded === 'nu' || line.folded === 'da'), false);
+});
+
+test('ISSUE #679: split okurigana and particle readings survive whole-line romanization', () => {
+  const input = {
+    lyrics_furigana: JSON.stringify([
+      { segments: [
+        { text: '取', reading: 'と' }, { text: 'り', reading: '', joinPrev: true },
+        { text: '扱', reading: 'あつか', joinPrev: true }, { text: 'い', reading: '', joinPrev: true },
+        { text: '、', reading: '' }, { text: '彼', reading: 'かれ' }, { text: 'は', reading: '', pos: '助詞' },
+      ] },
+    ]),
+  };
+  const lines = buildLyricSearchLines(input);
+  assert.deepEqual(lines, [{ text: 'toriatsukai、karewa', folded: 'toriatsukai、karewa' }]);
+  assert.ok(matchesSearchTerms(songSearchText({ title: 'x', search_text: buildLyricSearchText(input) }), ['toriatsukai']));
 });
 
 test('ISSUE #475: malformed lyric caches never shift lines or leak JSON fragments', () => {

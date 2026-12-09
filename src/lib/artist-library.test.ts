@@ -214,7 +214,9 @@ test('ISSUE #475: artist detail songs carry derived romanized/translated search 
   await db.insert(schema.songs).values([
     {
       id: 'lyrics-search', title: 'Searchable', artist: 'Summary', spotifyAlbum: 'Album', isPublic: 1,
-      lyricsFurigana: JSON.stringify([{ segments: [{ text: '落花', reading: 'らくか' }] }]),
+      lyricsFurigana: JSON.stringify([{ segments: [
+        { text: '落', reading: 'らく' }, { text: '花', reading: 'か' },
+      ] }]),
       lyricsTranslation: JSON.stringify(['Falling blossoms']),
     },
   ]);
