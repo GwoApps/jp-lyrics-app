@@ -25,6 +25,7 @@ import {
 } from '@/components/admin/admin-types';
 import { useI18n } from '@/lib/i18n';
 import { useAuthSession } from '@/lib/auth-session';
+import { canBackfillPublicFurigana, hasAnnotatedReading } from '@/lib/public-furigana-backfill';
 import {
   ADMIN_VIEW_SLUG,
   adminLocationFromPathname,
@@ -98,6 +99,8 @@ export default function AdminPage() {
   const [songNextCursor, setSongNextCursor] = useState<string | null>(null);
   const songPrevStack = useRef<string[]>([]);
   const loadedSongQuery = useRef<string | null>(null);
+  const [backfillSongId, setBackfillSongId] = useState<string | null>(null);
+  const backfillPending = useRef(false);
 
   // People (view=people).
   const userFilters = useMemo(() => userFiltersFromParams(searchParams), [searchParams]);
@@ -595,6 +598,49 @@ export default function AdminPage() {
 
   // --- Song actions (content view) ------------------------------------------
 
+  const handleBackfillFurigana = useCallback(async (song: AdminSong) => {
+    if (backfillPending.current || !song.can_backfill_furigana) return;
+    backfillPending.current = true;
+    setBackfillSongId(song.id);
+    const url = `/api/songs/${encodeURIComponent(song.id)}`;
+    const stale = () => showToast('error', t('admin.staleResource'));
+    try {
+      const response = await fetch(url, { cache: 'no-store' });
+      if (response.status === 404) { stale(); return; }
+      if (!response.ok) throw new Error('furigana_source_unavailable');
+      const fresh = await response.json();
+      const raw = fresh.lyrics_raw;
+      if (fresh.updated_at !== song.updated_at || typeof raw !== 'string' || !canBackfillPublicFurigana({
+        isPublic: fresh.is_public, readingScheme: fresh.reading_scheme,
+        readingSchemeConfirmed: fresh.reading_scheme_confirmed,
+        lyricsFurigana: fresh.lyrics_furigana, lyricsRaw: raw,
+      })) { stale(); return; }
+      const { convertLyricsReading } = await import('@/lib/lyrics-reading');
+      const lines = await convertLyricsReading(raw, 'ja-kana');
+      if (!hasAnnotatedReading(lines)) throw new Error('missing_furigana');
+      const saved = await fetch(`${url}/furigana`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          public_backfill: true, reading_scheme: 'ja-kana', source_lyrics: raw, lyrics_furigana: lines,
+          expected_updated_at: song.updated_at,
+        }),
+      });
+      if (saved.status === 409 || saved.status === 404) { stale(); return; }
+      if (!saved.ok) throw new Error('furigana_save_failed');
+      const { updated_at } = await saved.json();
+      setSongs((prev) => prev.map((row) => row.id === song.id && row.updated_at === song.updated_at ? {
+        ...row, has_furigana: true, can_backfill_furigana: false,
+        updated_at: typeof updated_at === 'string' ? updated_at : row.updated_at,
+      } : row));
+      showToast('success', t('admin.backfillFuriganaSaved'));
+    } catch {
+      showToast('error', t('admin.backfillFuriganaFailed'));
+    } finally {
+      backfillPending.current = false;
+      setBackfillSongId(null);
+    }
+  }, [showToast, t]);
+
   const handlePublish = useCallback(async (song: AdminSong) => {
     const ok = await runSongAction(song, 'publish');
     if (ok) showToast('success', t('admin.published'));
@@ -724,6 +770,8 @@ export default function AdminPage() {
             onPreview={handleOpenPreview}
             onPublish={handlePublish}
             onUnpublish={handleUnpublish}
+            onBackfillFurigana={handleBackfillFurigana}
+            backfillSongId={backfillSongId}
             onDelete={setDeleteSongTarget}
             locale={locale}
           />

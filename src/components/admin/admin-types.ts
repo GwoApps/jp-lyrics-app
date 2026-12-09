@@ -31,6 +31,7 @@ export interface AdminSong {
   lyric_line_count?: number;
   has_synced_timeline?: number | boolean;
   has_furigana?: number | boolean;
+  can_backfill_furigana?: boolean;
   has_translation?: number | boolean;
   lyrics_preview?: string;
   lyrics_needs_review?: number;

@@ -67,6 +67,7 @@ function loadRoute(routePath: string) {
       // Small helpers used by the songs route; the assertions below only care
       // about the SQL shape, so stable stubs are sufficient here.
       if (name === '@/lib/lyrics-export') return { parseFuriganaLines: () => [], parseTranslations: () => [] };
+      if (name === '@/lib/public-furigana-backfill') return { canBackfillPublicFurigana: () => false };
       if (name === '@/lib/lrc') return { getLrcTextLines: () => [] };
       if (name === '@/lib/admin') return { clampLimit: (v: string | null, fallback: number) => v ? Math.min(Math.max(Number(v) || fallback, 1), 50) : fallback };
       throw new Error(`Unexpected dependency ${name}`);

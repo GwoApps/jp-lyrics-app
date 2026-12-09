@@ -39,6 +39,8 @@ interface AdminSongListProps {
   onPreview: (song: AdminSong) => void;
   onPublish: (song: AdminSong) => void;
   onUnpublish: (song: AdminSong) => void;
+  onBackfillFurigana: (song: AdminSong) => void;
+  backfillSongId: string | null;
   onDelete: (song: AdminSong) => void;
   locale: string;
 }
@@ -53,7 +55,7 @@ interface AdminSongListProps {
 export default function AdminSongList({
   songs, total, pendingTotal, q, status, review, sort, order, hasNext, hasPrev, onQChange, onStatusChange,
   onReviewChange, onSortChange, onOrderChange, onNext, onPrev, onPreview,
-  onPublish, onUnpublish, onDelete, locale,
+  onPublish, onUnpublish, onBackfillFurigana, backfillSongId, onDelete, locale,
 }: AdminSongListProps) {
   const { t } = useI18n();
   const bcp47 = localeToBCP47(locale);
@@ -165,7 +167,17 @@ export default function AdminSongList({
                     {t('admin.updatedAt', { date: formatDbDate(s.updated_at, bcp47) ?? '' })}
                   </div>
                 </div>
-                <div className="flex items-center gap-1.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {s.is_public === 1 && s.can_backfill_furigana && (
+                    <button
+                      type="button"
+                      disabled={backfillSongId !== null}
+                      onClick={() => onBackfillFurigana(s)}
+                      className="inline-flex items-center rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium text-[var(--foreground)] hover:bg-[var(--muted)] disabled:opacity-60"
+                    >
+                      {backfillSongId === s.id ? t('admin.backfillingFurigana') : t('admin.backfillFurigana')}
+                    </button>
+                  )}
                   <button
                     type="button"
                     onClick={() => onPreview(s)}
