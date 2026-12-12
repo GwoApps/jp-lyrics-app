@@ -1467,14 +1467,15 @@ body {
 }
 .lyrics-scroll > [role="checkbox"] { cursor: pointer; }
 .lyrics-scroll [data-range-selected] .lyric-line { opacity: 1; }
-/* Optional 1-based line gutter: shown in selection mode or when toggled on.
-   Kept out of print so numbers never become part of an exported lyric sheet. */
+/* Optional 1-based line gutter: only laid out in selection mode or when toggled
+   on, so the default reading layout keeps its original inset. Kept out of print
+   so numbers never become part of an exported lyric sheet. */
 .lyric-line-number {
+  display: none;
   min-width: 2ch;
   text-align: right;
-  opacity: 0;
 }
-.lyrics-scroll[data-line-numbers] .lyric-line-number { opacity: 1; }
+.lyrics-scroll[data-line-numbers] .lyric-line-number { display: block; }
 .lyrics-range-actions {
   position: absolute;
   z-index: 20;
