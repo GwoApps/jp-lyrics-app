@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getDB, sql } from '@/lib/db';
 import { getAuthUser } from '@/lib/auth';
 import { hasUnknownFields, isSameOriginRequest, parseStrictJson, writeAuditLog } from '@/lib/admin';
-import { decodeCoverData } from '@/lib/library-export';
+import { decodeCoverData, LIBRARY_EXPORT_COVER_MODE } from '@/lib/library-export';
 import {
   librarySongChecksum,
   LibraryImportError,
@@ -10,6 +10,7 @@ import {
   type LibraryImportPlan,
 } from '@/lib/library-import';
 import { putCover } from '@/lib/cover-store';
+import { isUploadCover } from '@/lib/cover-thumb.ts';
 
 const ALLOWED_KEYS = new Set(['action', 'backup', 'mode', 'include_favorites', 'include_covers', 'song_ids']);
 
@@ -50,6 +51,10 @@ async function saveSongs(
   mode: 'merge' | 'replace',
 ): Promise<void> {
   const run = (tx as { run: (q: unknown) => Promise<unknown> }).run;
+  // Lightweight backups have no cover bytes. Writing their local upload URL
+  // into an empty library would leave a dangling reference, so drop it while
+  // keeping external (Spotify) URLs and the cached palette untouched.
+  const omitUploads = plan.coverMode === LIBRARY_EXPORT_COVER_MODE.OMITTED;
   for (const song of plan.document.songs) {
     const values = {
       id: song.id,
@@ -68,7 +73,7 @@ async function saveSongs(
       lyricsConfidence: song.metadata.lyrics_confidence,
       lyricsNeedsReview: song.lyrics_needs_review,
       lyricsFetchedAt: song.metadata.lyrics_fetched_at,
-      coverUrl: song.cover_url,
+      coverUrl: omitUploads && isUploadCover(song.cover_url ?? '') ? null : song.cover_url,
       coverPalette: song.cover_palette,
       spotifyTrackId: song.metadata.spotify_track_id,
       spotifyUri: song.spotify_uri,
@@ -192,10 +197,18 @@ export async function POST(request: NextRequest) {
       mode: plan.mode,
       counts: plan.counts,
       changes: plan.changes,
+      coverMode: plan.coverMode ?? null,
       availableSongs: plan.changes
         .filter((change) => change.kind.startsWith('song_'))
         .map((change) => ({ id: change.id, detail: change.detail })),
     });
+  }
+
+  // A lightweight backup declares that uploaded cover bytes were skipped.
+  // Writing it with "restore covers" on would silently delete the target
+  // library's artwork (no rows means nothing to upsert), so refuse instead.
+  if (options.includeCovers && plan.coverMode === LIBRARY_EXPORT_COVER_MODE.OMITTED) {
+    return NextResponse.json({ error: 'backup_has_no_covers' }, { status: 400 });
   }
 
   try {

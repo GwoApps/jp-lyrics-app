@@ -289,3 +289,18 @@ test('ISSUE #590: full-library behaviour is unchanged when songIds is omitted', 
   assert.equal(plan.counts.favorites, 2);
   assert.equal(plan.counts.covers, 2);
 });
+
+test('ISSUE #672: a lightweight backup keeps its cover-mode marker through planning', () => {
+  const raw = JSON.stringify({
+    ...JSON.parse(backup()),
+    cover_mode: 'omitted',
+    covers: [],
+  });
+  const plan = planLibraryImport(raw, { mode: 'merge', includeFavorites: true, includeCovers: false }, []);
+  assert.equal(plan.coverMode, 'omitted');
+  assert.equal(plan.document.cover_mode, 'omitted');
+  assert.equal(plan.counts.covers, 0);
+  // Lyrics/translations still parse normally.
+  assert.equal(plan.document.songs.length, 1);
+  assert.equal(plan.document.songs[0]!.id, 'song-1');
+});

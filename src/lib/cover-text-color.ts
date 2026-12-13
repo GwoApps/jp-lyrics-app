@@ -51,3 +51,37 @@ export function readableCoverTextColor(palette: CoverPalette, theme: 'dark' | 'l
   }
   return target;
 }
+
+/**
+ * Resolve a cover-tinted control surface and a text colour that stays legible
+ * on it (and on its 10%-lighter hover state). The raw cover keeps driving the
+ * ambient decoration; only the button fill is dialled back until one of the
+ * theme's text colours clears WCAG AA.
+ */
+export function readableCoverControl(
+  palette: CoverPalette,
+  theme: 'dark' | 'light',
+): { surface: CoverColor; hover: CoverColor; ink: CoverColor } {
+  const background = theme === 'dark' ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+  // Matches --foreground in globals.css for each theme.
+  const foreground = theme === 'dark' ? { r: 229, g: 229, b: 229 } : { r: 23, g: 23, b: 23 };
+  const strongInk = theme === 'dark' ? DARK_BACKGROUND : LIGHT_BACKGROUND;
+
+  for (let step = 0; step <= 41; step++) {
+    const amount = Math.max(0, 0.82 - step * 0.02);
+    const surface = mix(palette.primary, background, 1 - amount);
+    const hover = mix(surface, background, 0.1);
+    const ink = [foreground, strongInk].find(
+      (color) => coverTextContrast(color, surface) >= MIN_TEXT_CONTRAST
+        && coverTextContrast(color, hover) >= MIN_TEXT_CONTRAST,
+    );
+    if (ink) return { surface, hover, ink };
+  }
+
+  // Defensive fallback: a neutral surface always clears AA with the theme ink.
+  return {
+    surface: background,
+    hover: mix(background, foreground, 0.08),
+    ink: foreground,
+  };
+}

@@ -1053,8 +1053,19 @@ body {
 }
 .song-editor-reading { color: color-mix(in srgb, var(--primary) 80%, var(--foreground)); }
 .song-view.song-view--accented .song-editor-primary-button {
-  background: color-mix(in srgb, var(--song-accent) 82%, var(--background));
-  color: color-mix(in srgb, var(--foreground) 88%, var(--song-accent));
+  background: var(--song-control-surface-dark);
+  color: var(--song-control-ink-dark);
+}
+.song-view.song-view--accented .song-editor-primary-button:hover {
+  opacity: 1;
+  background: var(--song-control-surface-hover-dark);
+}
+[data-theme="light"] .song-view.song-view--accented .song-editor-primary-button {
+  background: var(--song-control-surface-light);
+  color: var(--song-control-ink-light);
+}
+[data-theme="light"] .song-view.song-view--accented .song-editor-primary-button:hover {
+  background: var(--song-control-surface-hover-light);
 }
 .song-editor-page.song-view--accented .song-editor-choice--active,
 .song-editor-page.song-view--accented .song-editor-token--active {
@@ -1290,14 +1301,16 @@ body {
   border-color: color-mix(in srgb, var(--primary) 80%, var(--song-accent));
 }
 .song-view.song-view--accented .song-playing-action--primary {
-  color: color-mix(in srgb, var(--foreground) 88%, var(--song-accent));
-  background: color-mix(in srgb, var(--song-accent) 82%, var(--background));
+  color: var(--song-control-ink-dark);
+  background: var(--song-control-surface-dark);
 }
+[data-theme="light"] .song-view.song-view--accented .song-playing-action--primary { color: var(--song-control-ink-light); background: var(--song-control-surface-light); }
 .song-view.song-view--accented .song-follow-button--active {
-  color: color-mix(in srgb, var(--foreground) 88%, var(--song-accent));
-  background: color-mix(in srgb, var(--song-accent) 82%, var(--background));
-  border-color: color-mix(in srgb, var(--song-accent) 68%, var(--border));
+  color: var(--song-control-ink-dark);
+  background: var(--song-control-surface-dark);
+  border-color: var(--song-control-surface-hover-dark);
 }
+[data-theme="light"] .song-view.song-view--accented .song-follow-button--active { color: var(--song-control-ink-light); background: var(--song-control-surface-light); border-color: var(--song-control-surface-hover-light); }
 /* Light mode keeps desktop controls close to white even with a very dark cover. */
 [data-theme="light"] .song-accent-button {
   background: color-mix(in srgb, var(--background) 96%, var(--song-accent));
