@@ -192,9 +192,8 @@ export async function POST(request: NextRequest) {
       mode: plan.mode,
       counts: plan.counts,
       changes: plan.changes,
-      availableSongs: plan.changes
-        .filter((change) => change.kind.startsWith('song_'))
-        .map((change) => ({ id: change.id, detail: change.detail })),
+      collectionPolicy: 'selected_members_only',
+      availableSongs: plan.availableSongs,
     });
   }
 

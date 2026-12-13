@@ -128,9 +128,11 @@ test('preview validates and diffs without writing', async () => {
   const { post, state } = loadGet();
   const res = await post();
   assert.equal(res.status, 200);
-  const body = await res.json() as { counts: { songs: number }; changes: unknown[] };
+  const body = await res.json() as { counts: { songs: number }; changes: unknown[]; availableSongs: unknown[]; collectionPolicy: string };
   assert.equal(body.counts.songs, 1);
   assert.equal(body.changes.length, 4);
+  assert.equal(body.availableSongs.length, 1);
+  assert.equal(body.collectionPolicy, 'selected_members_only');
   assert.equal(state.executed.length, 0);
 });
 
@@ -236,6 +238,42 @@ test('ISSUE #590: restore writes only the selected songs and related rows', asyn
   assert.ok(inserts.every((entry) => !entry.sql.includes('song-1') && !JSON.stringify(entry.args ?? []).includes('song-1')));
   assert.ok(inserts.some((entry) => (entry.args ?? []).includes('song-2') || entry.sql.includes('song-2')));
   assert.equal(state.audits.length, 1);
+});
+
+test('ISSUE #668: preview keeps selection checkboxes without excluded-song rows', async () => {
+  const song2 = {
+    ...SONG, id: 'song-2', title: 'Song 2',
+    metadata: { ...SONG.metadata },
+  };
+  const raw = JSON.stringify(libraryExport.buildLibraryExport([SONG, song2], new Date(SONG.created_at)));
+  const { post } = loadGet({
+    body: { action: 'preview', backup: raw, mode: 'merge', song_ids: ['song-2'] },
+  });
+  const res = await post();
+  assert.equal(res.status, 200);
+  const body = await res.json() as {
+    counts: { songs_excluded: number };
+    changes: Array<{ id: string }>;
+    availableSongs: Array<{ id: string }>;
+    collectionPolicy: string;
+  };
+  assert.equal(body.counts.songs_excluded, 1);
+  assert.deepEqual(body.changes.map((change) => change.id), ['song-2']);
+  assert.deepEqual(body.availableSongs.map((song) => song.id), ['song-1', 'song-2']);
+  assert.equal(body.collectionPolicy, 'selected_members_only');
+});
+
+test('ISSUE #668: restore does not remove existing collection members', async () => {
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: BACKUP, mode: 'merge', song_ids: [SONG.id] },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const collectionSongs = state.executed.filter((entry) => entry.sql.startsWith('INSERT INTO collection_songs'));
+  assert.equal(collectionSongs.length, 1);
+  assert.ok(collectionSongs[0]!.sql.includes('ON CONFLICT DO NOTHING'));
+  assert.ok(!state.executed.some((entry) => entry.sql.startsWith('DELETE FROM')));
 });
 
 test('ISSUE #590: invalid song_ids are rejected before any write', async () => {
