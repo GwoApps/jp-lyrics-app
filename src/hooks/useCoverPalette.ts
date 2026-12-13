@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { extractMaterialCoverPalette, type CoverColor, type CoverPalette } from '@/lib/cover-color';
-import { readableCoverTextColor } from '@/lib/cover-text-color';
+import { readableCoverControl, readableCoverTextColor } from '@/lib/cover-text-color';
 import { cacheSongPalette, getCachedSongPalette } from '@/lib/song-cover-cache';
 import { checkUploadCoverAccess, coverRequestUrl } from '@/lib/cover-thumb';
 
@@ -131,8 +131,12 @@ export function useCoverTheme(
     dark: rgb(readableCoverTextColor(palette, 'dark')),
     light: rgb(readableCoverTextColor(palette, 'light')),
   }), [palette]);
+  const controlText = useMemo(() => palette && ({
+    dark: readableCoverControl(palette, 'dark'),
+    light: readableCoverControl(palette, 'light'),
+  }), [palette]);
   const style = useMemo<React.CSSProperties | undefined>(() => {
-    if (!palette || !readableText) return undefined;
+    if (!palette || !readableText || !controlText) return undefined;
     return {
       '--song-accent': rgb(palette.primary),
       '--song-accent-primary': rgb(palette.primary),
@@ -140,17 +144,29 @@ export function useCoverTheme(
       '--song-accent-tertiary': rgb(palette.tertiary),
       '--song-accent-text-dark': readableText.dark,
       '--song-accent-text-light': readableText.light,
+      '--song-control-surface-dark': rgb(controlText.dark.surface),
+      '--song-control-surface-hover-dark': rgb(controlText.dark.hover),
+      '--song-control-ink-dark': rgb(controlText.dark.ink),
+      '--song-control-surface-light': rgb(controlText.light.surface),
+      '--song-control-surface-hover-light': rgb(controlText.light.hover),
+      '--song-control-ink-light': rgb(controlText.light.ink),
     } as React.CSSProperties;
-  }, [palette, readableText]);
+  }, [palette, readableText, controlText]);
 
   useEffect(() => {
-    if (!palette || !readableText) return;
+    if (!palette || !readableText || !controlText) return;
 
     // Mirror the readable colours on <body> so portalled menus (which live
     // outside .song-view) inherit the same theme-selected text colour.
     document.body.style.setProperty('--song-page-accent', rgb(palette.primary));
     document.body.style.setProperty('--song-accent-text-dark', readableText.dark);
     document.body.style.setProperty('--song-accent-text-light', readableText.light);
+    document.body.style.setProperty('--song-control-surface-dark', rgb(controlText.dark.surface));
+    document.body.style.setProperty('--song-control-surface-hover-dark', rgb(controlText.dark.hover));
+    document.body.style.setProperty('--song-control-ink-dark', rgb(controlText.dark.ink));
+    document.body.style.setProperty('--song-control-surface-light', rgb(controlText.light.surface));
+    document.body.style.setProperty('--song-control-surface-hover-light', rgb(controlText.light.hover));
+    document.body.style.setProperty('--song-control-ink-light', rgb(controlText.light.ink));
     document.body.classList.add('song-page-themed');
 
     return () => {
@@ -158,8 +174,14 @@ export function useCoverTheme(
       document.body.style.removeProperty('--song-page-accent');
       document.body.style.removeProperty('--song-accent-text-dark');
       document.body.style.removeProperty('--song-accent-text-light');
+      document.body.style.removeProperty('--song-control-surface-dark');
+      document.body.style.removeProperty('--song-control-surface-hover-dark');
+      document.body.style.removeProperty('--song-control-ink-dark');
+      document.body.style.removeProperty('--song-control-surface-light');
+      document.body.style.removeProperty('--song-control-surface-hover-light');
+      document.body.style.removeProperty('--song-control-ink-light');
     };
-  }, [palette, readableText]);
+  }, [palette, readableText, controlText]);
 
   return { palette, isThemed: palette !== null, style };
 }

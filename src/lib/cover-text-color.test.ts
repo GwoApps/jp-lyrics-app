@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coverTextContrast, readableCoverTextColor } from './cover-text-color.ts';
+import { coverTextContrast, readableCoverControl, readableCoverTextColor } from './cover-text-color.ts';
 import type { CoverColor, CoverPalette } from './cover-color';
 
 const allegro: CoverPalette = {
@@ -50,4 +50,49 @@ test('prefer the first passing palette colour; keep vivid covers unchanged', () 
   const purple = { r: 167, g: 139, b: 250 };
   const palette = { primary: purple, secondary: allegro.secondary, tertiary: allegro.tertiary };
   assert.deepEqual(readableCoverTextColor(palette, 'dark'), purple);
+});
+
+test('accented control text stays AA-readable on the surface and hover state', () => {
+  // Issue #670: mixed foreground/background colours can miss 4.5:1.
+  for (const [name, hex] of [['shallow', '3a5a50'], ['teal', '129786']] as const) {
+    const palette: CoverPalette = {
+      primary: {
+        r: parseInt(hex.slice(0, 2), 16),
+        g: parseInt(hex.slice(2, 4), 16),
+        b: parseInt(hex.slice(4, 6), 16),
+      },
+      secondary: allegro.secondary,
+      tertiary: allegro.tertiary,
+    };
+    for (const theme of ['dark', 'light'] as const) {
+      const control = readableCoverControl(palette, theme);
+      assert.ok(coverTextContrast(control.ink, control.surface) >= 4.5, `${name} ${theme} surface`);
+      assert.ok(coverTextContrast(control.ink, control.hover) >= 4.5, `${name} ${theme} hover`);
+    }
+  }
+});
+
+test('readableCoverControl always resolves a legible pair across mixed covers', () => {
+  const backgrounds: Record<'dark' | 'light', CoverColor> = {
+    dark: { r: 10, g: 10, b: 10 },
+    light: { r: 255, g: 255, b: 255 },
+  };
+  for (const theme of ['dark', 'light'] as const) {
+    for (let r = 0; r <= 255; r += 32) {
+      for (let g = 0; g <= 255; g += 32) {
+        for (let b = 0; b <= 255; b += 32) {
+          const primary = { r, g, b };
+          const control = readableCoverControl({ primary, secondary: primary, tertiary: primary }, theme);
+          assert.ok(coverTextContrast(control.ink, control.surface) >= 4.5, `${theme} ${r},${g},${b} surface`);
+          assert.ok(coverTextContrast(control.ink, control.hover) >= 4.5, `${theme} ${r},${g},${b} hover`);
+        }
+      }
+    }
+    // Defensive fallback keeps the neutral page readable too.
+    const fallback = readableCoverControl(
+      { primary: backgrounds[theme], secondary: backgrounds[theme], tertiary: backgrounds[theme] },
+      theme,
+    );
+    assert.ok(coverTextContrast(fallback.ink, fallback.surface) >= 4.5);
+  }
 });
