@@ -13,6 +13,10 @@
  * `translation` / `translation_lang` pair stays as the current-language mirror.
  * v2 and v3 files are accepted by the importer.
  *
+ * Covers are optional. A lightweight export omits uploaded cover bytes and
+ * declares `cover_mode: 'omitted'`; the restore side never treats a missing
+ * cover as an instruction to delete an existing one.
+ *
  * Pure functions over row objects: no DB handle, no server/runtime dependency,
  * so the shape can be unit-tested in isolation.
  */
@@ -27,6 +31,14 @@ export const LIBRARY_IMPORT_MIN_VERSION = 2;
 
 /** Current payload format tag. */
 export const LIBRARY_EXPORT_FORMAT = 'jp-lyrics-library';
+
+/**
+ * Uploaded-cover inclusion in a backup document. Absent on v2/v3 full backups
+ * (the historical default); 'omitted' marks a lightweight export whose cover
+ * bytes were intentionally not read.
+ */
+export const LIBRARY_EXPORT_COVER_MODE = { INCLUDED: 'included', OMITTED: 'omitted' } as const;
+export type LibraryExportCoverMode = typeof LIBRARY_EXPORT_COVER_MODE[keyof typeof LIBRARY_EXPORT_COVER_MODE];
 
 /** Timestamp placed in every exported file. */
 export function libraryExportGeneratedAt(now = new Date()): string {
@@ -165,6 +177,8 @@ export interface LibraryExportPayload {
   favorites: LibraryExportFavorite[];
   collections: LibraryExportCollection[];
   covers: LibraryExportCover[];
+  /** v3 field: 'omitted' means uploaded cover bytes were deliberately skipped. */
+  cover_mode?: LibraryExportCoverMode;
 }
 
 /** Raw song row (snake_case DB columns) accepted by the exporter. */
@@ -267,6 +281,8 @@ export function buildLibraryExport(
     favorites?: readonly LibraryExportFavorite[];
     collections?: readonly LibraryExportCollection[];
     covers?: readonly LibraryExportCover[];
+    /** 'omitted' marks a lightweight export; the default full backup stays untagged. */
+    coverMode?: LibraryExportCoverMode;
   } = {},
 ): LibraryExportPayload {
   return {
@@ -278,12 +294,16 @@ export function buildLibraryExport(
     favorites: (extras.favorites ?? []).map((f) => ({ ...f })),
     collections: (extras.collections ?? []).map((c) => ({ ...c, song_ids: [...c.song_ids] })),
     covers: (extras.covers ?? []).map((c) => ({ ...c })),
+    ...(extras.coverMode === LIBRARY_EXPORT_COVER_MODE.OMITTED
+      ? { cover_mode: LIBRARY_EXPORT_COVER_MODE.OMITTED }
+      : {}),
   };
 }
 
 /** Filename for the backup download, e.g. `lyrics-backup-2026-11-27.json`. */
-export function libraryExportFilename(now = new Date()): string {
-  return `lyrics-backup-${now.toISOString().slice(0, 10)}.json`;
+export function libraryExportFilename(now = new Date(), coverMode?: LibraryExportCoverMode): string {
+  const suffix = coverMode === LIBRARY_EXPORT_COVER_MODE.OMITTED ? '-no-covers' : '';
+  return `lyrics-backup-${now.toISOString().slice(0, 10)}${suffix}.json`;
 }
 
 /** Encode cover bytes as a JSON-safe base64 string (no Buffer dependency). */

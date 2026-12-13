@@ -41,6 +41,8 @@ interface RestorePlan {
   version: number;
   exported_at: string;
   mode: 'merge' | 'replace';
+  /** 'omitted' = a lightweight backup with no uploaded cover bytes. */
+  coverMode?: 'omitted' | null;
   availableSongs: Array<{ id: string; detail: string }>;
   counts: {
     songs: number; songs_new: number; songs_changed: number; songs_skipped: number; songs_excluded: number;
@@ -180,10 +182,10 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
     return () => clearTimeout(timer);
   }, [flashSection]);
 
-  const handleExport = useCallback(async () => {
+  const handleExport = useCallback(async (lightweight: boolean) => {
     setExporting(true);
     try {
-      const res = await fetch('/api/admin/export');
+      const res = await fetch(lightweight ? '/api/admin/export?include_covers=0' : '/api/admin/export');
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const header = res.headers.get('Content-Disposition');
@@ -231,6 +233,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       const plan = data as RestorePlan;
       setRestorePlan(plan);
       setAvailableSongs(plan.availableSongs);
+      // A lightweight file has no cover bytes; uncheck so restore can proceed.
+      if (plan.coverMode === 'omitted') setIncludeCovers(false);
     } catch {
       setRestoreError(t('admin.restoreInvalidBackup'));
     } finally {
@@ -448,17 +452,29 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
           <h2 className="text-sm font-semibold">{t('admin.systemBackup')}</h2>
         </div>
         <p className="mb-3 text-xs text-[var(--muted-foreground)]">{t('admin.systemBackupHint')}</p>
-        <button
-          type="button"
-          onClick={() => void handleExport()}
-          disabled={exporting}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {exporting
-            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            : <Download className="h-3.5 w-3.5" />}
-          {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupButton')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExport(false)}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupButton')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport(true)}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupNoCoversButton')}
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-[var(--muted-foreground)]/70">
+          {t('admin.systemBackupNoCoversHint')}
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -556,6 +572,11 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               onChange={(e) => { setIncludeCovers(e.target.checked); setRestorePlan(null); }} />
             {t('admin.restoreIncludeCovers')}
           </label>
+          {restorePlan?.coverMode === 'omitted' && (
+            <p className="rounded-md border border-[var(--border)] bg-[var(--muted)]/30 p-2 text-[11px] text-[var(--muted-foreground)]">
+              {t('admin.restoreLightweightBackupWarning')}
+            </p>
+          )}
           <div className="rounded-md border border-[var(--border)] p-2">
             <p className="mb-1 text-xs font-medium">{t('admin.restoreSelectSongs')}</p>
             {availableSongs.length ? (

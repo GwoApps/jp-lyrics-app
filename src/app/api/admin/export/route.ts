@@ -4,6 +4,7 @@ import { getAuthUser } from '@/lib/auth';
 import {
   buildLibraryExport,
   encodeCoverData,
+  LIBRARY_EXPORT_COVER_MODE,
   libraryExportFilename,
   type LibraryExportCover,
   type LibraryExportFavorite,
@@ -21,12 +22,19 @@ const NO_STORE_HEADERS = {
  * Admin only. v2 exports the complete song rows plus favorites, collections
  * and cover artwork so the file can be used for disaster recovery. Uploaded
  * covers are read from both the SQLite BLOB and the R2 binding.
+ *
+ * `?include_covers=0` produces a lightweight export: cover bytes are never
+ * read from SQLite or R2, external cover URLs and palettes are still kept,
+ * and the document is marked `cover_mode: 'omitted'`.
  */
 export async function GET(request: NextRequest) {
   const user = await getAuthUser(request);
   if (!user?.isAdmin) {
     return NextResponse.json({ error: 'forbidden' }, { status: 403 });
   }
+
+  const includeCovers = new URL(request.url).searchParams.get('include_covers') !== '0';
+  const coverMode = includeCovers ? undefined : LIBRARY_EXPORT_COVER_MODE.OMITTED;
 
   const db = getDB();
   const rows = (await db.all(sql`
@@ -62,40 +70,43 @@ export async function GET(request: NextRequest) {
   }));
 
   // Covers live in R2 on Cloudflare and/or the song_covers BLOB locally.
-  // Read both so a migration between backends never loses artwork.
-  const coverRows = (await db.all(sql`
-    SELECT song_id, mime, data FROM song_covers
-  `)) as Array<{ song_id: string; mime: string; data: unknown }>;
-  const covers: LibraryExportCover[] = coverRows.map((row) => ({
-    song_id: row.song_id,
-    mime: row.mime,
-    data: encodeCoverData(row.data as Uint8Array | ArrayBuffer),
-  }));
-  try {
-    const bucket = await getR2Bucket();
-    if (bucket) {
-      const listed = await bucket.list({ prefix: 'covers/' });
-      for (const object of listed.objects) {
-        const songId = object.key.slice('covers/'.length);
-        if (!songId || covers.some((c) => c.song_id === songId)) continue;
-        const stored = await bucket.get(object.key);
-        if (!stored?.body) continue;
-        const bytes = await new Response(stored.body).arrayBuffer();
-        covers.push({
-          song_id: songId,
-          mime: stored.httpMetadata?.contentType ?? object.httpMetadata?.contentType ?? 'image/jpeg',
-          data: encodeCoverData(bytes),
-        });
+  // A lightweight export skips both reads entirely: no BLOB query, no R2 list.
+  const covers: LibraryExportCover[] = [];
+  if (includeCovers) {
+    const coverRows = (await db.all(sql`
+      SELECT song_id, mime, data FROM song_covers
+    `)) as Array<{ song_id: string; mime: string; data: unknown }>;
+    covers.push(...coverRows.map((row) => ({
+      song_id: row.song_id,
+      mime: row.mime,
+      data: encodeCoverData(row.data as Uint8Array | ArrayBuffer),
+    })));
+    try {
+      const bucket = await getR2Bucket();
+      if (bucket) {
+        const listed = await bucket.list({ prefix: 'covers/' });
+        for (const object of listed.objects) {
+          const songId = object.key.slice('covers/'.length);
+          if (!songId || covers.some((c) => c.song_id === songId)) continue;
+          const stored = await bucket.get(object.key);
+          if (!stored?.body) continue;
+          const bytes = await new Response(stored.body).arrayBuffer();
+          covers.push({
+            song_id: songId,
+            mime: stored.httpMetadata?.contentType ?? object.httpMetadata?.contentType ?? 'image/jpeg',
+            data: encodeCoverData(bytes),
+          });
+        }
       }
+    } catch {
+      // R2 is optional: a local backup of the SQLite BLOBs is still complete.
     }
-  } catch {
-    // R2 is optional: a local backup of the SQLite BLOBs is still complete.
   }
 
-  const payload = buildLibraryExport(rows, new Date(), { favorites, collections, covers });
+  const payload = buildLibraryExport(rows, new Date(), { favorites, collections, covers, coverMode });
   const headers = {
     ...NO_STORE_HEADERS,
-    'Content-Disposition': `attachment; filename="lyrics-backup.json"; filename*=UTF-8''${encodeURIComponent(libraryExportFilename())}`,
+    'Content-Disposition': `attachment; filename="lyrics-backup.json"; filename*=UTF-8''${encodeURIComponent(libraryExportFilename(new Date(), coverMode))}`,
   };
   return NextResponse.json(payload, { headers });
 }

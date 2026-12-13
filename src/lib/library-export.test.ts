@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
   buildLibraryExport,
+  encodeCoverData,
   libraryExportFilename,
   LIBRARY_EXPORT_VERSION,
   toLibraryExportSong,
@@ -139,4 +140,23 @@ test('ISSUE #587: language-keyed glossaries survive export instead of becoming [
   });
   assert.deepEqual(song.glossary, stored, 'the object shape must never degrade to an empty array');
   assert.ok(!Array.isArray(song.glossary));
+});
+
+test('ISSUE #672: a lightweight export omits cover bytes and carries an explicit marker', () => {
+  const covers = [{ song_id: 'song-1', mime: 'image/png', data: encodeCoverData(new Uint8Array([1, 2, 3])) }];
+  const full = buildLibraryExport([ROW], FIXED_NOW, { covers });
+  const light = buildLibraryExport([ROW], FIXED_NOW, {
+    covers: [], coverMode: 'omitted',
+  });
+  assert.equal(full.cover_mode, undefined);
+  assert.equal(full.covers.length, 1);
+  assert.equal(light.cover_mode, 'omitted');
+  assert.equal(light.covers.length, 0);
+  assert.equal(JSON.stringify(light).includes('AQID'), false);
+  assert.equal(libraryExportFilename(FIXED_NOW, 'omitted'), 'lyrics-backup-2026-11-27-no-covers.json');
+  // Lyrics and metadata are byte-identical apart from the cover marker.
+  const fullRest = { ...full, covers: [] };
+  const lightRest = { ...light };
+  delete lightRest.cover_mode;
+  assert.deepEqual(fullRest, lightRest);
 });
