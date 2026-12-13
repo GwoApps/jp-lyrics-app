@@ -15,6 +15,34 @@
  * until it does (otherwise the traffic would cache nothing).
  */
 
+/** LocalStorage key for the reader's "auto-cache lyrics" preference. */
+export const AUTO_CACHE_LYRICS_LS_KEY = 'jplrc-auto-cache-lyrics';
+
+/** Whether speculative lyric precaching is currently enabled. */
+let precacheEnabled = true;
+
+const AUTO_CACHE_EVENT = 'jplrc-auto-cache-lyrics-change';
+
+/** Fire when the preference changes outside the library page (e.g. settings). */
+export function broadcastPrecachingEnabled(enabled: boolean): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(AUTO_CACHE_EVENT, { detail: enabled }));
+}
+
+/**
+ * Turn speculative precaching on/off. `false` is a hard stop: it drops every
+ * queued id (including cards waiting for the worker) so turning the setting
+ * off mid-session cannot drain a backlog of requests. Explicitly opening a song
+ * never goes through this helper, so direct reads keep working.
+ */
+export function setPrecachingEnabled(enabled: boolean): void {
+  precacheEnabled = enabled;
+  if (!enabled) {
+    queue.length = 0;
+    waitingForController.clear();
+  }
+}
+
 /** One attempt per song per page session: re-scrolling must not refetch. */
 const attempted = new Set<string>();
 /** A fast scroll can reveal many cards at once; keep the burst small. */
@@ -29,6 +57,12 @@ const queue: string[] = [];
 // scroll into view before there is a controller to persist its response. Keep
 // those ids and retry them once control is acquired — still one fetch per song.
 const waitingForController = new Set<string>();
+
+if (typeof window !== 'undefined') {
+  window.addEventListener(AUTO_CACHE_EVENT, (event: Event) => {
+    setPrecachingEnabled((event as CustomEvent<boolean>).detail !== false);
+  });
+}
 
 function onControllerChange() {
   if (!navigator.serviceWorker?.controller) return;
@@ -45,6 +79,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 function precachingIsAllowed(): boolean {
+  if (!precacheEnabled) return false;
   if (typeof navigator === 'undefined') return false;
   if (navigator.onLine === false) return false;
   // The offline copy is written by the worker's fetch handler. Without a
@@ -76,7 +111,7 @@ function drain() {
  * the card's hover prefetch, so the two paths can never double-fetch a song.
  */
 export function precacheSongLyrics(id: string): void {
-  if (!id || attempted.has(id)) return;
+  if (!id || !precacheEnabled || attempted.has(id)) return;
   if (!precachingIsAllowed()) {
     // Only defer when the worker has not taken control yet. Offline and
     // Save-Data are hard stops — retrying them later would still waste traffic.

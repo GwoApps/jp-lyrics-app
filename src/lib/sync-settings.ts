@@ -26,6 +26,7 @@ export const SETTING_TO_LS: Record<string, string> = {
   disable_video_pip: 'jplrc-disable-video-pip',
   translation_target_lang: 'jplrc-translation-target-lang',
   pip_theme: 'jplrc-pip-theme',
+  auto_cache_lyrics: 'jplrc-auto-cache-lyrics',
   sync_settings: SYNC_SETTINGS_LS_KEY,
 };
 
@@ -45,6 +46,7 @@ export const SYNCABLE_KEYS: readonly (keyof typeof SETTING_TO_LS)[] = [
   'disable_video_pip',
   'translation_target_lang',
   'pip_theme',
+  'auto_cache_lyrics',
 ];
 
 /** The GET /api/me/settings response shared by every client consumer. */

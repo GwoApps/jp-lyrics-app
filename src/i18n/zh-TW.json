@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "此操作不可撤銷。",
     "disconnectConfirmTitle": "確定中斷 Spotify？",
     "disconnectConfirmBody": "中斷等於登出。在重新授權 Spotify 之前，播放同步與歌曲匯入都將無法使用。",
-    "playlistImportRetryRateLimited": "重試 {count} 首"
+    "playlistImportRetryRateLimited": "重試 {count} 首",
+    "autoCacheLyrics": "自動快取瀏覽過的歌詞",
+    "autoCacheLyricsHint": "關閉後停止首頁捲動與游標懸停觸發的歌詞預先請求，保留已快取歌詞與直接開啟歌曲。"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -1205,7 +1207,12 @@
     "offlineCleared": "已清除 {count} 個離線副本。",
     "offlineClearFailed": "清除離線副本失敗",
     "offlineClearOneTitle": "清除這則離線副本？",
-    "offlineClearOneBody": "從本瀏覽器刪除《{title}》的離線副本，不會變更伺服器曲庫。"
+    "offlineClearOneBody": "從本瀏覽器刪除《{title}》的離線副本，不會變更伺服器曲庫。",
+    "autoCacheLyrics": "自動快取瀏覽過的歌詞",
+    "autoCacheLyricsOn": "瀏覽歌曲卡片時自動快取歌詞，方便離線閱讀。",
+    "autoCacheLyricsOff": "不再自動要求歌詞；仍可手動開啟歌曲，已快取的歌詞維持可讀。",
+    "sectionPrecache": "歌詞預先快取",
+    "precacheHint": "此開關控制推測性歌詞請求，不影響直接開啟歌曲或既有離線副本。"
   },
   "artistProfile": {
     "edit": "編輯資料",

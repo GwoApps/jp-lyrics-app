@@ -62,6 +62,7 @@ export function validateSettingValue(
     case 'follow_playing':
     case 'disable_video_pip':
     case 'sync_settings':
+    case 'auto_cache_lyrics':
       return value === 'true' || value === 'false'
         ? { ok: true, value }
         : { ok: false, error: 'invalid_boolean' };

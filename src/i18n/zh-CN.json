@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "此操作不可撤销。",
     "disconnectConfirmTitle": "确定断开 Spotify？",
     "disconnectConfirmBody": "断开等于退出登录。在重新授权 Spotify 之前，播放同步和歌曲导入都将无法使用。",
-    "playlistImportRetryRateLimited": "重试 {count} 首"
+    "playlistImportRetryRateLimited": "重试 {count} 首",
+    "autoCacheLyrics": "自动缓存浏览过的歌词",
+    "autoCacheLyricsHint": "关闭后停止首页滚动与悬停触发的歌词预请求，保留已缓存歌词和直接打开歌曲。"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -1205,7 +1207,12 @@
     "offlineCleared": "已清除 {count} 个离线副本。",
     "offlineClearFailed": "清除离线副本失败",
     "offlineClearOneTitle": "清除这条离线副本？",
-    "offlineClearOneBody": "从本浏览器删除《{title}》的离线副本，不会改动服务器曲库。"
+    "offlineClearOneBody": "从本浏览器删除《{title}》的离线副本，不会改动服务器曲库。",
+    "autoCacheLyrics": "自动缓存浏览过的歌词",
+    "autoCacheLyricsOn": "浏览歌曲卡片时自动缓存歌词，便于离线阅读。",
+    "autoCacheLyricsOff": "不再自动请求歌词；仍可手动打开歌曲，已缓存的歌词保持可读。",
+    "sectionPrecache": "歌词预缓存",
+    "precacheHint": "此开关控制推测性歌词请求，不影响直接打开歌曲或已有离线副本。"
   },
   "artistProfile": {
     "edit": "编辑资料",

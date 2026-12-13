@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "This action cannot be undone.",
     "disconnectConfirmTitle": "Disconnect Spotify?",
     "disconnectConfirmBody": "Disconnecting signs you out: playback sync and imports stop working until you authorize Spotify again.",
-    "playlistImportRetryRateLimited": "Retry {count} track(s)"
+    "playlistImportRetryRateLimited": "Retry {count} track(s)",
+    "autoCacheLyrics": "Auto-cache lyrics you browse",
+    "autoCacheLyricsHint": "When off, stops speculative lyric requests from scrolling and hovering; cached lyrics and opening songs still work."
   },
   "song": {
     "notFound": "Song not found",
@@ -1205,7 +1207,12 @@
     "offlineCleared": "Cleared {count} offline copy/copies.",
     "offlineClearFailed": "Failed to clear offline copies",
     "offlineClearOneTitle": "Clear this offline copy?",
-    "offlineClearOneBody": "Remove the offline copy of “{title}” from this browser. The server library is not affected."
+    "offlineClearOneBody": "Remove the offline copy of “{title}” from this browser. The server library is not affected.",
+    "autoCacheLyrics": "Auto-cache lyrics you browse",
+    "autoCacheLyricsOn": "Cache lyrics as you browse song cards for offline reading.",
+    "autoCacheLyricsOff": "No automatic lyric requests; opening a song manually and existing offline copies still work.",
+    "sectionPrecache": "Lyric precache",
+    "precacheHint": "Controls only speculative lyric requests — direct song opens and existing offline copies are unaffected."
   },
   "artistProfile": {
     "edit": "Edit profile",

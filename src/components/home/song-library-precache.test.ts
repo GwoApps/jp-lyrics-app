@@ -30,3 +30,11 @@ test('no cover work is introduced by the precache wiring', () => {
   const importLine = source.split('\n').find((line) => line.includes('song-lyrics-precache')) ?? '';
   assert.doesNotMatch(importLine, /cover/i);
 });
+
+
+test('the reader opt-out gates both visible-range and hover precache paths', () => {
+  assert.match(source, /useLyricsAutoCache\(\)/);
+  assert.match(source, /if \(!autoCacheLyrics\) return;/);
+  assert.match(source, /onPrefetch=\{\(\) => precacheSongLyrics\(song\.id\)\}/);
+  assert.match(source, /autoCacheLyrics=\{autoCacheLyrics\}/);
+});

@@ -27,6 +27,7 @@ import { buildManualCreateUrl } from '@/lib/song-prefill';
 import { setCachedSongs, useCachedSongs } from '@/lib/song-list-cache';
 import { useIsOffline, useSongOfflineStatus } from '@/lib/offline-copies';
 import { useStoredPreference } from '@/lib/browser-storage';
+import { useLyricsAutoCache } from '@/hooks/useLyricsAutoCache';
 import { requestSongList } from '@/lib/song-list-fetch';
 import { buildAlbumList, type AlbumList } from '@/lib/song-albums';
 import { noResultsMessage } from '@/lib/search-filter-a11y';
@@ -124,6 +125,9 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   const [mobileSearchOpen, setMobileSearchOpen] = useState(false);
   // Hydration-safe: the stored mode is adopted after hydration (issue #419).
   const [songViewMode, setSongViewMode] = useStoredPreference(viewModeKey(listKind), parseSongViewMode);
+  // Issue #671: readers on metered connections can stop speculative lyric
+  // requests without losing already cached copies or direct song opens.
+  const [autoCacheLyrics, setAutoCacheLyrics] = useLyricsAutoCache();
   const [collapsedAlbums, setCollapsedAlbums] = useState<Set<string>>(new Set());
   // Stable, SSR-safe prefix for the album group header/content id pairs (#318).
   const albumGroupIdPrefix = useId();
@@ -647,9 +651,10 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
   // The effect re-runs on view/filter changes, but `precacheSongLyrics` is
   // one-shot per id, so revisiting a card never refetches it.
   useEffect(() => {
+    if (!autoCacheLyrics) return;
     const stop = observeVisibleSongs(songListRef.current, precacheSongLyrics);
     return () => stop?.();
-  }, [songViewMode, visibleSongIds]);
+  }, [autoCacheLyrics, songViewMode, visibleSongIds]);
 
   // Persisting is `useStoredPreference`'s job, so there is one writer only.
   const changeSongViewMode = setSongViewMode;
@@ -760,6 +765,8 @@ export default function SongLibraryPage({ listKind }: { listKind: SongLibraryKin
         onToggleMine={() => setMySongsOnly(!mySongsOnly)}
         viewMode={songViewMode}
         onViewModeChange={changeSongViewMode}
+        autoCacheLyrics={autoCacheLyrics}
+        onToggleAutoCacheLyrics={() => setAutoCacheLyrics((on) => !on)}
       />
 
       {/* Say what the shared haystack actually covers (ISSUE #624). The query

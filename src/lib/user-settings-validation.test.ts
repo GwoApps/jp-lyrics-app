@@ -48,7 +48,7 @@ test('pip_theme accepts system/dark/light (issue #374)', () => {
 });
 
 test('boolean settings accept only true/false', () => {
-  for (const key of ['romanize_furigana', 'show_translation', 'follow_playing', 'sync_settings']) {
+  for (const key of ['romanize_furigana', 'show_translation', 'follow_playing', 'sync_settings', 'auto_cache_lyrics']) {
     assert.deepEqual(validateSettingValue(key as never, 'true'), { ok: true, value: 'true' });
     assert.deepEqual(validateSettingValue(key as never, 'false'), { ok: true, value: 'false' });
     assert.deepEqual(validateSettingValue(key as never, '1'),

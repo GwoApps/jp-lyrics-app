@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "この操作は取り消せません。",
     "disconnectConfirmTitle": "Spotify を切断しますか？",
     "disconnectConfirmBody": "切断するとログアウトされます。再度 Spotify を認証するまで、再生中の曲の同期と取り込みが利用できなくなります。",
-    "playlistImportRetryRateLimited": "{count} 曲を再試行"
+    "playlistImportRetryRateLimited": "{count} 曲を再試行",
+    "autoCacheLyrics": "閲覧した歌詞を自動キャッシュ",
+    "autoCacheLyricsHint": "オフにすると一覧のスクロールやホバーによる歌詞の先読みを停止します。キャッシュ済みの歌詞と曲の直接開封はそのまま利用できます。"
   },
   "song": {
     "notFound": "曲が見つかりません",
@@ -1205,7 +1207,12 @@
     "offlineCleared": "{count} 件のオフライン副本を削除しました。",
     "offlineClearFailed": "オフライン副本の削除に失敗しました",
     "offlineClearOneTitle": "このオフライン副本を削除しますか？",
-    "offlineClearOneBody": "このブラウザから「{title}」のオフライン副本を削除します。サーバーの曲庫には影響しません。"
+    "offlineClearOneBody": "このブラウザから「{title}」のオフライン副本を削除します。サーバーの曲庫には影響しません。",
+    "autoCacheLyrics": "閲覧した歌詞を自動キャッシュ",
+    "autoCacheLyricsOn": "曲カードを閲覧すると歌詞を自動保存し、オフラインで読めるようにします。",
+    "autoCacheLyricsOff": "歌詞の自動リクエストは行いません。曲を直接開くことと保存済みの歌詞の閲覧は可能です。",
+    "sectionPrecache": "歌詞の先読みキャッシュ",
+    "precacheHint": "この設定は推測的な歌詞リクエストのみを制御します。曲の直接開封や既存のオフラインコピーには影響しません。"
   },
   "artistProfile": {
     "edit": "プロフィールを編集",
