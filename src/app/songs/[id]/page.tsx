@@ -1185,11 +1185,11 @@ export default function SongViewPage() {
             <div className="song-detail-font-size song-accent-surface inline-flex items-center justify-center gap-0.5 rounded-md px-1.5" title={t('song.fontSize')}>
               {/* 24×32 hit areas (WCAG 2.5.8) matching the sibling buttons; the glyphs stay 14px. */}
               <button type="button" onClick={() => data.setFontSize(s => Math.max(14, s - 2))}
-                className="inline-flex h-8 w-6 items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                className="inline-flex h-8 w-6 items-center justify-center text-[var(--foreground)] hover:text-[var(--primary)] transition-colors"
                 aria-label={t('song.fontSizeDecrease')} title={t('song.fontSizeDecrease')}><Minus className="h-3.5 w-3.5" /></button>
               <span className="w-5 text-center text-xs font-medium tabular-nums" style={{ color: 'color-mix(in srgb, var(--foreground) 90%, var(--song-accent))' }}>{data.fontSize}</span>
               <button type="button" onClick={() => data.setFontSize(s => Math.min(32, s + 2))}
-                className="inline-flex h-8 w-6 items-center justify-center text-[var(--muted-foreground)] hover:text-[var(--foreground)] transition-colors"
+                className="inline-flex h-8 w-6 items-center justify-center text-[var(--foreground)] hover:text-[var(--primary)] transition-colors"
                 aria-label={t('song.fontSizeIncrease')} title={t('song.fontSizeIncrease')}><Plus className="h-3.5 w-3.5" /></button>
             </div>
           </div>
