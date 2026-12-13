@@ -69,29 +69,6 @@ function roundRect(
   ctx.closePath();
 }
 
-function wrapText(ctx: CanvasRenderingContext2D, text: string, maxWidth: number, maxLines: number) {
-  const lines: string[] = [];
-  let line = '';
-  for (const char of text) {
-    const test = line + char;
-    if (ctx.measureText(test).width > maxWidth && line) {
-      lines.push(line);
-      line = char;
-      if (lines.length === maxLines) break;
-    } else {
-      line = test;
-    }
-  }
-  if (line && lines.length < maxLines) lines.push(line);
-  if (lines.length === maxLines && text.length > lines.join('').length) {
-    const last = lines[lines.length - 1];
-    if (last.length > 1) {
-      lines[lines.length - 1] = last.slice(0, -1) + '…';
-    }
-  }
-  return lines;
-}
-
 async function loadImage(src: string | null): Promise<HTMLImageElement | null> {
   if (!src || !(await checkUploadCoverAccess(src))) return null;
   return new Promise((resolve) => {
@@ -235,6 +212,76 @@ export function drawCover(
   ctx.restore();
 }
 
+interface TextBlockLayout {
+  /** Wrapped lines, measured with the block's font. */
+  lines: string[];
+  lineHeight: number;
+  /** Baseline of the first line. */
+  firstBaseline: number;
+  /** Baseline just after the last line (exclusive). */
+  endBaseline: number;
+}
+
+/**
+ * Measure a text block once and derive every vertical anchor from the same
+ * numbers the drawing pass uses. Wrapping depends on `ctx.font`, so callers set
+ * the language-specific font before measuring (Issue #336).
+ */
+function measureTextBlock(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines: number,
+  font: string,
+  lineHeight: number,
+  firstBaseline: number,
+): TextBlockLayout {
+  ctx.font = font;
+  const wrapped: string[] = [];
+  let line = '';
+  for (const char of text) {
+    const test = line + char;
+    if (ctx.measureText(test).width > maxWidth && line) {
+      wrapped.push(line);
+      line = char;
+      if (wrapped.length === maxLines) break;
+    } else {
+      line = test;
+    }
+  }
+  if (line && wrapped.length < maxLines) {
+    wrapped.push(line);
+  }
+  if (wrapped.length === maxLines && text.length > wrapped.join('').length) {
+    const last = wrapped[wrapped.length - 1];
+    const ellipsis = '…';
+    let trimmed = last;
+    while (trimmed.length > 1 && ctx.measureText(trimmed + ellipsis).width > maxWidth) {
+      trimmed = trimmed.slice(0, -1);
+    }
+    wrapped[wrapped.length - 1] = trimmed + ellipsis;
+  }
+  const endBaseline = firstBaseline + wrapped.length * lineHeight;
+  return { lines: wrapped, lineHeight, firstBaseline, endBaseline };
+}
+
+function drawTextBlock(
+  ctx: CanvasRenderingContext2D,
+  layout: TextBlockLayout,
+  x: number,
+  align: 'left' | 'center',
+  font: string,
+  color: string,
+) {
+  ctx.font = font;
+  ctx.fillStyle = color;
+  ctx.textAlign = align;
+  ctx.textBaseline = 'alphabetic';
+  layout.lines.forEach((line, i) => {
+    ctx.fillText(line, x, layout.firstBaseline + i * layout.lineHeight);
+  });
+}
+
 function drawCaption(
   ctx: CanvasRenderingContext2D,
   scanText: string,
@@ -277,17 +324,17 @@ const NEXT_SOURCE_OFFSET = 40;
 
 interface LyricBlockLayout {
   /** Wrapped source lines (1 when a translation follows, up to 2 otherwise). */
-  textLines: string[];
-  /** Wrapped translation lines (0 when the block has no translation to draw). */
-  transLines: string[];
-  /** Vertical space this block consumes, including the gap to the next block. */
+  source: TextBlockLayout;
+  /** Wrapped translation lines (empty when the block has no translation to draw). */
+  translation: TextBlockLayout | null;
+  /** Total height of this block from its first source baseline to the next one. */
   height: number;
 }
 
 /**
- * Measure one lyric block. Wrapping depends on `ctx.font`, so the language
- * specific family is set here instead of relying on whatever the previous
- * block left behind — Issue #336.
+ * Measure one lyric block. Wrapping and font selection share the same text
+ * layout helper as the header, so the card's geometry has a single source of
+ * truth (Issue #336: each language picks its own font family).
  */
 function measureLyricBlock(
   ctx: CanvasRenderingContext2D,
@@ -296,18 +343,33 @@ function measureLyricBlock(
   includeTranslation: boolean,
 ): LyricBlockLayout {
   const translation = includeTranslation ? block.translation : null;
-  ctx.font = canvasFont(block.lang, LYRIC_TEXT_SIZE);
-  const textLines = wrapText(ctx, block.text, maxWidth, translation ? 1 : 2);
-  let transLines: string[] = [];
+  const source = measureTextBlock(
+    ctx,
+    block.text,
+    maxWidth,
+    translation ? 1 : 2,
+    canvasFont(block.lang, LYRIC_TEXT_SIZE),
+    LYRIC_TEXT_H,
+    0,
+  );
+  let translationLayout: TextBlockLayout | null = null;
   if (translation) {
-    ctx.font = canvasFont(block.translationLang, LYRIC_TRANS_SIZE);
-    transLines = wrapText(ctx, translation, maxWidth, 1);
+    // Translation baseline sits just below the LAST source baseline.
+    const translationBaseline = TRANS_OFFSET;
+    translationLayout = measureTextBlock(
+      ctx,
+      translation,
+      maxWidth,
+      1,
+      canvasFont(block.translationLang, LYRIC_TRANS_SIZE),
+      LYRIC_TRANS_H,
+      translationBaseline,
+    );
   }
-  const textH = textLines.length * LYRIC_TEXT_H;
-  const height = translation
-    ? textH - LYRIC_TEXT_H + TRANS_OFFSET + NEXT_SOURCE_OFFSET
-    : textH;
-  return { textLines, transLines, height };
+  const height = translationLayout
+    ? translationLayout.endBaseline - LYRIC_TRANS_H + NEXT_SOURCE_OFFSET
+    : source.endBaseline;
+  return { source, translation: translationLayout, height };
 }
 
 /**
@@ -360,6 +422,15 @@ export interface ShareCardFit {
   dropped: LyricLine[];
 }
 
+/** Shift a layout's baselines by a screen-space offset (measurement is relative). */
+function shiftBaseline(layout: TextBlockLayout, offset: number): TextBlockLayout {
+  return {
+    ...layout,
+    firstBaseline: layout.firstBaseline + offset,
+    endBaseline: layout.endBaseline + offset,
+  };
+}
+
 /**
  * Render lyric blocks (source line + optional translation below) inside a
  * bounded area. Translation lines use a smaller, dimmer font so the pair stays
@@ -381,37 +452,33 @@ function renderLyricBlocks(
   },
 ): ShareCardFit {
   const { x, y, maxWidth, maxHeight, align, includeTranslation, pinned = -1 } = opts;
+  const limit = y + maxHeight;
   // Measuring sets `ctx.font` per language, so it runs before the drawing pass.
   const layouts = blocks.map((block) => measureLyricBlock(ctx, block, maxWidth, includeTranslation));
   const start = lyricWindowStart(layouts.map((layout) => layout.height), maxHeight, pinned);
 
   ctx.textAlign = align;
   ctx.textBaseline = 'alphabetic';
-  let cursorY = y;
+  // Blocks keep their source order; skipped leading blocks (a pinned window)
+  // start fresh at `y`, so the cursor tracks only blocks we actually draw.
+  let cursor = 0;
   let visibleEnd = start;
   for (let i = start; i < blocks.length; i += 1) {
     const block = blocks[i];
     const layout = layouts[i];
-    if (cursorY + layout.height > y + maxHeight) break;
+    const blockY = y + cursor;
+    // Both layouts are measured relative to the block's first source baseline.
+    const source = shiftBaseline(layout.source, blockY);
+    const translation = layout.translation ? shiftBaseline(layout.translation, blockY) : null;
+    // Use the same measured advance as `lyricWindowStart`, so the chosen
+    // window and the drawn rows can never disagree at the boundary.
+    if (blockY + layout.height > limit) break;
 
-    ctx.fillStyle = LYRIC_TEXT_COLOR;
-    ctx.font = canvasFont(block.lang, LYRIC_TEXT_SIZE);
-    for (const line of layout.textLines) {
-      ctx.fillText(line, x, cursorY);
-      cursorY += LYRIC_TEXT_H;
+    drawTextBlock(ctx, source, x, align, canvasFont(block.lang, LYRIC_TEXT_SIZE), LYRIC_TEXT_COLOR);
+    if (translation) {
+      drawTextBlock(ctx, translation, x, align, canvasFont(block.translationLang, LYRIC_TRANS_SIZE), LYRIC_TRANS_COLOR);
     }
-    if (layout.transLines.length > 0) {
-      // Translation baseline sits just below the LAST source baseline.
-      ctx.fillStyle = LYRIC_TRANS_COLOR;
-      ctx.font = canvasFont(block.translationLang, LYRIC_TRANS_SIZE);
-      let baseline = cursorY - LYRIC_TEXT_H + TRANS_OFFSET;
-      for (const line of layout.transLines) {
-        ctx.fillText(line, x, baseline);
-        baseline += LYRIC_TRANS_H;
-      }
-      // Next block's first source baseline keeps a normal gap after the translation.
-      cursorY = baseline - LYRIC_TRANS_H + NEXT_SOURCE_OFFSET;
-    }
+    cursor += layout.height;
     visibleEnd = i + 1;
   }
 
@@ -439,51 +506,48 @@ async function drawLandscape(
   pinned: number,
 ): Promise<ShareCardFit> {
   drawCardBackground(ctx, LANDSCAPE_W, LANDSCAPE_H, palette);
-
   drawCover(ctx, song, coverImg, 60, 60, 240);
 
-  // Title + artist
   const textX = 330;
-  let textY = 115;
-  ctx.textAlign = 'left';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#ffffff';
-  // Song metadata is not lyric text: like the DOM header it follows the UI language.
-  ctx.font = canvasFont(uiTag, 52, 'bold');
-  const titleLines = wrapText(ctx, song.title, 560, 2);
-  for (const line of titleLines) {
-    ctx.fillText(line, textX, textY);
-    textY += 66;
-  }
-  textY += 2;
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = canvasFont(uiTag, 30);
-  const artistLines = wrapText(ctx, song.artist || '', 560, 1);
-  for (const line of artistLines) {
-    ctx.fillText(line, textX, textY);
-    textY += 42;
-  }
+  const textW = 560;
+  const titleFont = canvasFont(uiTag, 52, 'bold');
+  const artistFont = canvasFont(uiTag, 30);
+  const titleH = 66;
+  const artistH = 42;
+  const titleGap = 2;
+  const dividerGap = 5;
+  const lyricsGap = 40;
 
-  // These rows share the header's measured flow: a two-line title now pushes both down.
-  const dividerY = artistLines.length > 0 ? textY + 5 : 230;
+  // Measure the whole header before drawing anything: the divider and lyrics
+  // area follow the *actual* wrapped line count, not a hand-counted step.
+  const title = measureTextBlock(ctx, song.title, textW, 2, titleFont, titleH, 115);
+  const artist = measureTextBlock(
+    ctx,
+    song.artist || '',
+    textW,
+    1,
+    artistFont,
+    artistH,
+    title.endBaseline + titleGap,
+  );
+  const dividerY = artist.lines.length > 0 ? artist.endBaseline + dividerGap : title.endBaseline + dividerGap;
+  const lyricsY = dividerY + lyricsGap;
+
+  drawTextBlock(ctx, title, textX, 'left', titleFont, '#ffffff');
+  drawTextBlock(ctx, artist, textX, 'left', artistFont, '#94a3b8');
   ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillRect(textX, dividerY, 560, 1);
+  ctx.fillRect(textX, dividerY, textW, 1);
 
-  // Lyrics
-  const lyricsX = textX;
-  const lyricsY = dividerY + 40;
-  const lyricsW = 560;
   const fit = renderLyricBlocks(ctx, selectedLyrics, {
-    x: lyricsX,
+    x: textX,
     y: lyricsY,
-    maxWidth: lyricsW,
+    maxWidth: textW,
     maxHeight: LANDSCAPE_H - lyricsY - 10,
     align: 'left',
     includeTranslation,
     pinned,
   });
 
-  // QR
   const qrSize = 180;
   const qrX = 940;
   const qrY = 270;
@@ -524,41 +588,38 @@ async function drawPortrait(
   const coverSize = 300;
   const coverX = (PORTRAIT_W - coverSize) / 2;
   const coverY = 80;
-
   drawCover(ctx, song, coverImg, coverX, coverY, coverSize);
 
-  // Title + artist (centered)
-  // 64px from cover bottom to title baseline (~31px visual gap with the 44px
-  // bold font); artist baseline sits 49px after the LAST title baseline
-  // (~18px visual gap) instead of the old 62px (~31px, too far).
-  let textY = coverY + coverSize + 64;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'alphabetic';
-  ctx.fillStyle = '#ffffff';
-  ctx.font = canvasFont(uiTag, 44, 'bold');
-  for (const line of wrapText(ctx, song.title, contentW, 2)) {
-    ctx.fillText(line, centerX, textY);
-    textY += 58;
-  }
-  textY -= 9;
-  ctx.fillStyle = '#94a3b8';
-  ctx.font = canvasFont(uiTag, 26);
-  for (const line of wrapText(ctx, song.artist || '', contentW, 1)) {
-    ctx.fillText(line, centerX, textY);
-    textY += 38;
-  }
+  const titleFont = canvasFont(uiTag, 44, 'bold');
+  const artistFont = canvasFont(uiTag, 26);
+  const titleH = 58;
+  const artistH = 38;
+  const titleGap = -9; // artist baseline follows the last title baseline by 49px
+  const dividerGap = 36;
+  const lyricsGap = 76; // measured from the artist's last baseline, as the historical layout
 
-  ctx.fillStyle = 'rgba(255,255,255,0.08)';
-  ctx.fillRect(pad, textY + 36, contentW, 1);
-
-  // QR (positioned before the lyrics so the lyrics area can size around it)
+  // 64px from cover bottom to the first title baseline.
+  const title = measureTextBlock(ctx, song.title, contentW, 2, titleFont, titleH, coverY + coverSize + 64);
+  const artist = measureTextBlock(
+    ctx,
+    song.artist || '',
+    contentW,
+    1,
+    artistFont,
+    artistH,
+    title.endBaseline + titleGap,
+  );
+  const dividerY = artist.endBaseline + dividerGap;
   const qrSize = 180;
   const qrX = (PORTRAIT_W - qrSize) / 2;
   const qrY = PORTRAIT_H - qrSize - 120;
+  const lyricsY = artist.endBaseline + lyricsGap;
 
-  // Lyrics — translations (when enabled) add a compact line under each source
-  // line, so the block area stops just above the QR code.
-  const lyricsY = textY + 76;
+  drawTextBlock(ctx, title, centerX, 'center', titleFont, '#ffffff');
+  drawTextBlock(ctx, artist, centerX, 'center', artistFont, '#94a3b8');
+  ctx.fillStyle = 'rgba(255,255,255,0.08)';
+  ctx.fillRect(pad, dividerY, contentW, 1);
+
   const fit = renderLyricBlocks(ctx, selectedLyrics, {
     x: centerX,
     y: lyricsY,
@@ -577,7 +638,6 @@ async function drawPortrait(
     ctx.drawImage(qrImg, qrX, qrY, qrSize, qrSize);
     ctx.restore();
   }
-
   drawCaption(ctx, scanText, siteText, centerX, qrY + qrSize + 52, showQrCode, showSourceText, uiTag);
   return fit;
 }

@@ -54,10 +54,10 @@ const song: ShareSong = {
   lyrics_synced: null,
 };
 
-async function fitFor(blocks: LyricLine[], orientation: 'landscape' | 'portrait', extra?: { pinned?: number }) {
+async function fitFor(blocks: LyricLine[], orientation: 'landscape' | 'portrait', extra?: { pinned?: number }, override?: Partial<ShareSong>) {
   const { ctx } = fakeContext();
   const canvas = { getContext: () => ctx, width: 0, height: 0 } as unknown as HTMLCanvasElement;
-  return drawCard(canvas, song, '', 'scan', 'site', blocks, orientation, true, true, true, 'ja', extra);
+  return drawCard(canvas, { ...song, ...override }, '', 'scan', 'site', blocks, orientation, true, true, true, 'ja', extra);
 }
 
 test('window starts at the first selected line while everything fits', () => {
@@ -112,4 +112,29 @@ test('without translations the same card fits more lines and drops none silently
 test('an empty selection reports an empty, non-alarming fit', async () => {
   const fit = await fitFor([], 'landscape');
   assert.deepEqual(fit, { rendered: 0, total: 0, dropped: [] });
+});
+
+
+test('a wrapped title lowers the lyrics area and reduces its capacity', async () => {
+  // The fake context wraps by character count: 60 chars at a 560px limit → 2 lines.
+  const longTitle = 'x'.repeat(600);
+  const blocks = Array.from({ length: 10 }, (_, i) => lyric(`line ${i + 1}`, i, `译 ${i + 1}`));
+  const fit = await fitFor(blocks, 'landscape', undefined, { title: longTitle });
+  assert.ok(fit);
+  // A second title line pushes the divider and lyrics down by 66px, leaving
+  // room for four translated blocks instead of five. The reported fit must
+  // follow the measured layout rather than a fixed line count.
+  assert.equal(fit.rendered, 4);
+  assert.deepEqual(fit.dropped.map((line) => line.index), [4, 5, 6, 7, 8, 9]);
+});
+
+test('drawn baselines match the reported rendered count', async () => {
+  const { ctx, drawn } = fakeContext();
+  const canvas = { getContext: () => ctx, width: 0, height: 0 } as unknown as HTMLCanvasElement;
+  const blocks = Array.from({ length: 10 }, (_, i) => lyric(`line ${i + 1}`, i, `译 ${i + 1}`));
+  const fit = await drawCard(canvas, song, '', 'scan', 'site', blocks, 'portrait', true, true, true, 'ja');
+  assert.ok(fit);
+  const drawnLines = drawn.filter((text) => text.startsWith('line '));
+  assert.equal(drawnLines.length, fit.rendered);
+  assert.deepEqual(drawnLines, blocks.slice(0, fit.rendered).map((line) => line.text));
 });
