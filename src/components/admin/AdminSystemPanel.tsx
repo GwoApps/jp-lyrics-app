@@ -33,7 +33,6 @@ const RESTORE_REASON_LABEL: Record<string, string> = {
   merge_keep: 'admin.restoreReason_merge_keep',
   included: 'admin.restoreReason_included',
   excluded_by_option: 'admin.restoreReason_excluded_by_option',
-  excluded_by_selection: 'admin.restoreReason_excluded_by_selection',
   invalid_entry: 'admin.restoreReason_invalid_entry',
 };
 
@@ -49,6 +48,7 @@ interface RestorePlan {
     favorites: number; collections: number; covers: number;
   };
   changes: Array<{ kind: string; id: string; detail: string; reason: string }>;
+  collectionPolicy: 'selected_members_only';
 }
 
 interface SystemData {
@@ -748,6 +748,9 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
                 {t('admin.restoreCountFavorites')} {restorePlan.counts.favorites} · {t('admin.restoreCountCollections')} {restorePlan.counts.collections} · {t('admin.restoreCountCovers')} {restorePlan.counts.covers}
               </p>
+              <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
+                {t('admin.restoreCollectionPolicy')}
+              </p>
               {restorePlan.counts.songs_excluded > 0 && (
                 <p className="mb-2 text-[10px] text-[var(--muted-foreground)]">
                   {t('admin.restoreCountExcluded')} {restorePlan.counts.songs_excluded}
@@ -756,7 +759,11 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               <ul className="max-h-32 space-y-1 overflow-y-auto text-[var(--muted-foreground)]">
                 {restorePlan.changes.slice(0, 50).map((change) => (
                   <li key={`${change.kind}-${change.id}`} className="flex items-baseline gap-1.5">
-                    <span className="shrink-0">{t(RESTORE_CHANGE_LABEL[change.kind] ?? 'admin.restoreChange_song_add')}</span>
+                    <span className="shrink-0">{t(
+                      change.kind === 'collection_add'
+                        ? 'admin.restoreChange_collection_add_only_selected'
+                        : RESTORE_CHANGE_LABEL[change.kind] ?? 'admin.restoreChange_song_add',
+                    )}</span>
                     <span className="truncate">{change.detail}</span>
                     <span className="ml-auto shrink-0 text-[10px] text-[var(--muted-foreground)]">
                       {t(RESTORE_REASON_LABEL[change.reason] ?? 'admin.restoreReason_invalid_entry')}

@@ -268,8 +268,25 @@ test('ISSUE #590: songIds limits the plan to selected songs and their related da
   assert.deepEqual(plan.document.favorites.map((f) => f.song_id), ['song-2']);
   assert.deepEqual(plan.document.collections.map((c) => c.song_ids), [['song-2']]);
   assert.deepEqual(plan.document.covers.map((c) => c.song_id), ['song-2']);
-  assert.ok(plan.changes.some((c) => c.kind === 'song_skip' && c.id === 'song-1' && c.reason === 'excluded_by_selection'));
+  assert.ok(!plan.changes.some((c) => c.id === 'song-1'));
   assert.ok(!plan.changes.some((c) => c.id === 'song-1' && (c.kind === 'song_add' || c.kind === 'favorite_add' || c.kind === 'cover_set')));
+});
+
+test('ISSUE #668: selected changes lead the preview and excluded songs are counted only', () => {
+  const songs = Array.from({ length: 98 }, (_, index) => ({
+    ...SONG, id: `song-${index + 1}`, title: `Song ${index + 1}`,
+  }));
+  const raw = JSON.stringify(buildLibraryExport(songs, new Date(NOW)));
+  const plan = planLibraryImport(raw,
+    { mode: 'merge', includeFavorites: false, includeCovers: false, songIds: ['song-98'] }, []);
+
+  assert.equal(plan.counts.songs_excluded, 97);
+  assert.equal(plan.changes.length, 1);
+  assert.equal(plan.changes[0]!.kind, 'song_add');
+  assert.equal(plan.changes[0]!.id, 'song-98');
+  assert.equal(plan.availableSongs.length, 98);
+  assert.equal(plan.availableSongs[0]!.id, 'song-1');
+  assert.equal(plan.availableSongs[97]!.id, 'song-98');
 });
 
 test('ISSUE #590: empty or invalid songIds are rejected', () => {

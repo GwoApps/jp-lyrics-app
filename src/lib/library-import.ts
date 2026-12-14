@@ -37,7 +37,7 @@ export type LibraryImportChangeKind =
 /** Why a preview row is going to be written — or deliberately left alone. */
 export type LibraryImportChangeReason =
   | 'not_in_library' | 'checksum_differs' | 'checksum_same'
-  | 'merge_keep' | 'included' | 'excluded_by_option' | 'excluded_by_selection' | 'invalid_entry';
+  | 'merge_keep' | 'included' | 'excluded_by_option' | 'invalid_entry';
 
 export interface LibraryImportChange {
   kind: LibraryImportChangeKind;
@@ -62,6 +62,8 @@ export interface LibraryImportPlan {
     covers: number;
   };
   changes: LibraryImportChange[];
+  /** Every song in the backup, for the admin's song-selection checkboxes. */
+  availableSongs: Array<{ id: string; detail: string }>;
   /** Uploaded-cover inclusion declared by the document; absent on legacy full backups. */
   coverMode?: LibraryExportCoverMode;
   /** Whitelisted, serialisable document used by the write step. */
@@ -410,6 +412,9 @@ export function planLibraryImport(
   }
   const current = new Map(existing.map((row) => [row.id, row.checksum]));
   const changes: LibraryImportChange[] = [];
+  // Selection UI needs the full backup list even though excluded songs are no
+  // longer written as preview rows (ISSUE #668).
+  const availableSongs = document.songs.map((song) => ({ id: song.id, detail: `${song.title} — ${song.artist}` }));
   let songsNew = 0;
   let songsChanged = 0;
   let songsSkipped = 0;
@@ -417,7 +422,6 @@ export function planLibraryImport(
   for (const song of document.songs) {
     if (selectedIds && !selectedIds.has(song.id)) {
       songsExcluded++;
-      changes.push({ kind: 'song_skip', id: song.id, detail: `${song.title} — ${song.artist}`, reason: 'excluded_by_selection' });
       continue;
     }
     const before = current.get(song.id);
@@ -490,6 +494,7 @@ export function planLibraryImport(
       covers: options.includeCovers ? document.covers.length : 0,
     },
     changes,
+    availableSongs,
     ...(document.cover_mode === LIBRARY_EXPORT_COVER_MODE.OMITTED
       ? { coverMode: LIBRARY_EXPORT_COVER_MODE.OMITTED as LibraryExportCoverMode }
       : {}),
