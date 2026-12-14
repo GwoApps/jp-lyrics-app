@@ -38,7 +38,7 @@ const ROWS = Array.from({ length: 3 }, (_, i) => ({
   updated_at: '2026-01-01T00:00:00.000Z',
 }));
 
-function loadGet(options: { isAdmin?: boolean } = {}) {
+function loadGet(options: { isAdmin?: boolean; query?: string; onQuery?: (text: string) => void } = {}) {
   const exports: { GET?: (request: unknown) => Promise<Response> } = {};
   const code = ts.transpileModule(readFileSync(ROUTE, 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -47,6 +47,7 @@ function loadGet(options: { isAdmin?: boolean } = {}) {
     exports,
     console,
     process,
+    URL,
     require: (name: string) => {
       if (name === 'next/server') {
         return {
@@ -60,6 +61,7 @@ function loadGet(options: { isAdmin?: boolean } = {}) {
         return {
           getDB: () => ({ all: async (query: unknown) => {
     const text = (query as { strings?: readonly string[] }).strings?.join('') ?? '';
+    options.onQuery?.(text);
     if (text.includes('FROM songs')) return ROWS;
     return [];
   } }),
@@ -76,7 +78,12 @@ function loadGet(options: { isAdmin?: boolean } = {}) {
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
-  return { get: () => exports.GET!({ headers: { get: () => null } }) };
+  return {
+    get: () => exports.GET!({
+      headers: { get: () => null },
+      url: `https://admin.example.com/api/admin/export${options.query ?? ''}`,
+    }),
+  };
 }
 
 test('only admins can download the full-library backup', async () => {
@@ -96,4 +103,32 @@ test('the backup contains every song and is marked private / no-store', async ()
   assert.equal(body.song_count, 3);
   assert.equal(body.songs.length, 3);
   assert.equal(JSON.stringify(body).includes('owner@example.com'), true);
+});
+
+
+test('ISSUE #672: lightweight export skips cover queries and marks the document', async () => {
+  const queries: string[] = [];
+  const res = await loadGet({ query: '?include_covers=0', onQuery: (q) => queries.push(q) }).get();
+  assert.equal(res.status, 200);
+  assert.match(res.headers.get('Content-Disposition') ?? '', /lyrics-backup-\d{4}-\d{2}-\d{2}-no-covers\.json/);
+  assert.equal(queries.some((q) => q.includes('song_covers')), false, 'must not read the cover BLOB');
+  const body = await res.json() as {
+    cover_mode: string | undefined;
+    covers: unknown[];
+    song_count: number;
+    songs: Array<{ title: string }>;
+  };
+  assert.equal(body.cover_mode, 'omitted');
+  assert.deepEqual(body.covers, []);
+  assert.equal(body.song_count, 3);
+  assert.equal(body.songs[0]!.title, 'Song 0');
+});
+
+test('ISSUE #672: the default export stays complete', async () => {
+  const queries: string[] = [];
+  const res = await loadGet({ onQuery: (q) => queries.push(q) }).get();
+  assert.equal(res.status, 200);
+  assert.equal(queries.some((q) => q.includes('song_covers')), true);
+  const body = await res.json() as { cover_mode: string | undefined };
+  assert.equal(body.cover_mode, undefined);
 });

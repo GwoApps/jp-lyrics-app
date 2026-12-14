@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "此操作不可撤销。",
     "disconnectConfirmTitle": "确定断开 Spotify？",
     "disconnectConfirmBody": "断开等于退出登录。在重新授权 Spotify 之前，播放同步和歌曲导入都将无法使用。",
-    "playlistImportRetryRateLimited": "重试 {count} 首"
+    "playlistImportRetryRateLimited": "重试 {count} 首",
+    "autoCacheLyrics": "自动缓存浏览过的歌词",
+    "autoCacheLyricsHint": "关闭后停止首页滚动与悬停触发的歌词预请求，保留已缓存歌词和直接打开歌曲。"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -1057,10 +1059,19 @@
     "systemBackupHint": "导出整库 JSON 备份：歌曲、收藏、合集与封面。可在下方恢复。",
     "systemBackupButton": "导出 JSON 备份",
     "systemBackupExporting": "正在导出…",
+    "systemBackupNoCoversButton": "导出不含上传封面",
+    "systemBackupNoCoversHint": "默认导出完整备份；轻量导出体积更小，适合只留存歌词资产——它会跳过上传封面原件（Spotify 等外链与色板仍然保留）。",
+    "restoreLightweightBackupWarning": "这是不含上传封面的轻量备份。目标库已有封面不会被覆盖或删除，原件无法从该文件恢复。",
     "systemRestoreButton": "恢复备份",
     "systemRestoreTitle": "恢复整库备份",
     "systemRestoreWarning": "恢复是危险操作，请先预览差异；覆盖模式会改写现有歌曲。",
     "restoreFilePlaceholder": "在此粘贴备份 JSON…",
+    "restoreFileChoose": "选择备份文件",
+    "restoreFileDropHint": "将 .json 备份拖到此处，或在下方粘贴 JSON。",
+    "restoreFileClear": "清除",
+    "restoreFileTooLarge": "备份文件过大（上限 50 MB）。",
+    "restoreFileReadFailed": "无法读取备份文件。",
+    "restoreSongSearchPlaceholder": "按曲名或歌手筛选…",
     "restoreMode": "恢复模式",
     "restoreModeMerge": "合并（仅补齐缺失歌曲）",
     "restoreModeReplace": "覆盖（改写现有歌曲）",
@@ -1203,7 +1214,12 @@
     "offlineCleared": "已清除 {count} 个离线副本。",
     "offlineClearFailed": "清除离线副本失败",
     "offlineClearOneTitle": "清除这条离线副本？",
-    "offlineClearOneBody": "从本浏览器删除《{title}》的离线副本，不会改动服务器曲库。"
+    "offlineClearOneBody": "从本浏览器删除《{title}》的离线副本，不会改动服务器曲库。",
+    "autoCacheLyrics": "自动缓存浏览过的歌词",
+    "autoCacheLyricsOn": "浏览歌曲卡片时自动缓存歌词，便于离线阅读。",
+    "autoCacheLyricsOff": "不再自动请求歌词；仍可手动打开歌曲，已缓存的歌词保持可读。",
+    "sectionPrecache": "歌词预缓存",
+    "precacheHint": "此开关控制推测性歌词请求，不影响直接打开歌曲或已有离线副本。"
   },
   "artistProfile": {
     "edit": "编辑资料",

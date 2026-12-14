@@ -1,6 +1,6 @@
 'use client';
 
-import { LayoutGrid, List, Search, Star, User, X } from 'lucide-react';
+import { DatabaseZap, LayoutGrid, List, Search, Star, User, X } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import { clearSearchLabel, searchChipLabel, searchToggleLabel } from '@/lib/search-filter-a11y';
 
@@ -20,6 +20,9 @@ interface SongFilterBarProps {
   onToggleMine: () => void;
   viewMode: SongViewMode;
   onViewModeChange: (mode: SongViewMode) => void;
+  /** Issue #671: reader opt-out for speculative lyric precaching. */
+  autoCacheLyrics: boolean;
+  onToggleAutoCacheLyrics: () => void;
 }
 
 /**
@@ -39,6 +42,8 @@ export default function SongFilterBar({
   onToggleMine,
   viewMode,
   onViewModeChange,
+  autoCacheLyrics,
+  onToggleAutoCacheLyrics,
 }: SongFilterBarProps) {
   const { t } = useI18n();
   const searchLabel = t(isAlbumList ? 'home.searchAlbums' : 'home.search');
@@ -49,6 +54,21 @@ export default function SongFilterBar({
       <button type="button" onClick={() => onViewModeChange('list')} className={`rounded p-1.5 transition-colors ${viewMode === 'list' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`} title={t('home.listView')} aria-label={t('home.listView')} aria-pressed={viewMode === 'list'}><List className="h-3.5 w-3.5" /></button>
       <button type="button" onClick={() => onViewModeChange('grid')} className={`rounded p-1.5 transition-colors ${viewMode === 'grid' ? 'bg-[var(--card)] text-[var(--foreground)] shadow-sm' : 'text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`} title={t('home.gridView')} aria-label={t('home.gridView')} aria-pressed={viewMode === 'grid'}><LayoutGrid className="h-3.5 w-3.5" /></button>
     </div>
+  );
+
+  const autoCacheToggle = (
+    <button
+      type="button"
+      onClick={onToggleAutoCacheLyrics}
+      role="switch"
+      aria-checked={autoCacheLyrics}
+      title={t('home.autoCacheLyricsHint')}
+      aria-label={t('home.autoCacheLyrics')}
+      className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-md px-2.5 text-xs font-medium transition-colors ${autoCacheLyrics ? 'bg-[var(--accent)] text-[var(--foreground)] hover:bg-[var(--muted)]' : 'border border-[var(--border)] text-[var(--muted-foreground)] hover:text-[var(--foreground)]'}`}
+    >
+      <DatabaseZap className={`h-3.5 w-3.5 ${autoCacheLyrics ? 'text-[var(--primary)]' : ''}`} />
+      <span className="hidden lg:inline">{t('home.autoCacheLyrics')}</span>
+    </button>
   );
 
   const userFilters = showUserFilters ? (
@@ -88,7 +108,7 @@ export default function SongFilterBar({
               </button>
             </div>
           )}
-          <div className="ml-auto">{viewModeGroup}</div>
+          <div className="ml-auto flex items-center gap-2">{autoCacheToggle}{viewModeGroup}</div>
         </div>
         {mobileSearchOpen ? (
           <div className="home-search-shell relative mt-2">
@@ -129,6 +149,7 @@ export default function SongFilterBar({
           {searchQuery && <button onClick={() => onSearchChange('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--muted-foreground)] hover:text-[var(--foreground)]" aria-label={t('common.clear')}><X className="h-3.5 w-3.5" /></button>}
         </div>
         {userFilters}
+        {autoCacheToggle}
         {viewModeGroup}
       </div>
     </>

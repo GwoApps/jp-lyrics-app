@@ -5,6 +5,7 @@ import { Loader2, LogIn, Save, Check, RotateCcw } from 'lucide-react';
 import { useI18n, LOCALE_META, type Locale } from '@/lib/i18n';
 import { useAuthSession } from '@/lib/auth-session';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
+import { broadcastPrecachingEnabled } from '@/lib/song-lyrics-precache';
 import {
   normalizeTheme, normalizeReadingMode, normalizeBoolean, normalizeFontSize, normalizeLocale,
   normalizePipThemeChoice,
@@ -40,6 +41,7 @@ interface SettingsMap {
   translation_target_lang?: string;
   pip_theme?: string;
   sync_settings?: string;
+  auto_cache_lyrics?: string;
 }
 
 const inputClass = 'w-full rounded-md border border-[var(--border)] bg-[var(--input)] px-3 py-2 text-sm outline-none transition-colors focus:border-[var(--primary)]';
@@ -106,6 +108,7 @@ export default function SettingsPage() {
     disable_video_pip: useId(),
     translation_target_lang: useId(),
     pip_theme: useId(),
+    auto_cache_lyrics: useId(),
   } satisfies Record<keyof SettingsMap, string>;
 
   // Unified unsaved-changes guard covering in-app <Link> clicks (top navigation),
@@ -197,6 +200,8 @@ export default function SettingsPage() {
   const applyLive = useCallback((key: keyof SettingsMap, value: string) => {
     if (key === 'theme') {
       setTheme(normalizeTheme(value));
+    } else if (key === 'auto_cache_lyrics') {
+      broadcastPrecachingEnabled(value !== 'false');
     } else if (key === 'pip_theme') {
       // Issue #374: persisted immediately so an already-open PiP window picks
       // the new palette up right away (the event carries the raw choice; 'system'
@@ -317,6 +322,7 @@ export default function SettingsPage() {
   const targetLang = settings.translation_target_lang ?? '';
   const pipTheme = normalizePipThemeChoice(settings.pip_theme);
   const syncOn = normalizeBoolean(settings.sync_settings);
+  const autoCacheLyrics = settings.auto_cache_lyrics !== 'false';
   const pipStatusLabel = (supported: boolean | undefined) => supported === undefined
     ? t('settings.pipChecking')
     : t(supported ? 'settings.pipSupported' : 'settings.pipUnavailable');
@@ -380,6 +386,20 @@ export default function SettingsPage() {
       </section>
 
       <OfflineCopiesPanel />
+
+      {/* 歌词预缓存开关：默认开启，关闭后停止滚动/悬停的歌词请求，保留直接打开与离线副本。 */}
+      <section className="mb-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">
+        <h2 className="mb-1 text-sm font-semibold">{t('settings.sectionPrecache')}</h2>
+        <p className="mb-2 text-xs text-[var(--muted-foreground)]">{t('settings.precacheHint')}</p>
+        <div className="divide-y divide-[var(--border)]">
+          <Row
+            label={t('settings.autoCacheLyrics')}
+            hint={autoCacheLyrics ? t('settings.autoCacheLyricsOn') : t('settings.autoCacheLyricsOff')}
+            controlId={fieldIds.auto_cache_lyrics}
+            control={renderToggle(fieldIds.auto_cache_lyrics, autoCacheLyrics, (v) => handleFieldChange('auto_cache_lyrics', String(v)))}
+          />
+        </div>
+      </section>
 
       {/* 外观 */}
       <section className="mb-6 rounded-lg border border-[var(--border)] bg-[var(--card)] p-5">

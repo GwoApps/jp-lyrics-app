@@ -11,6 +11,8 @@ import {
   LIBRARY_EXPORT_VERSION,
   LIBRARY_IMPORT_MIN_VERSION,
   LIBRARY_EXPORT_FORMAT,
+  LIBRARY_EXPORT_COVER_MODE,
+  type LibraryExportCoverMode,
   type LibraryExportPayload,
   type LibraryExportTranslation,
 } from './library-export.ts';
@@ -62,6 +64,8 @@ export interface LibraryImportPlan {
   changes: LibraryImportChange[];
   /** Every song in the backup, for the admin's song-selection checkboxes. */
   availableSongs: Array<{ id: string; detail: string }>;
+  /** Uploaded-cover inclusion declared by the document; absent on legacy full backups. */
+  coverMode?: LibraryExportCoverMode;
   /** Whitelisted, serialisable document used by the write step. */
   document: LibraryExportPayload;
 }
@@ -307,6 +311,9 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
     return [{ song_id: songId, mime, data }];
   });
 
+  const coverMode = parsed.cover_mode === LIBRARY_EXPORT_COVER_MODE.OMITTED
+    ? LIBRARY_EXPORT_COVER_MODE.OMITTED
+    : undefined;
   return {
     document: {
       format: parsed.format as LibraryExportPayload['format'],
@@ -317,6 +324,7 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
       favorites,
       collections,
       covers,
+      ...(coverMode ? { cover_mode: coverMode } : {}),
     } as unknown as LibraryExportPayload,
     dropped,
   };
@@ -487,6 +495,9 @@ export function planLibraryImport(
     },
     changes,
     availableSongs,
+    ...(document.cover_mode === LIBRARY_EXPORT_COVER_MODE.OMITTED
+      ? { coverMode: LIBRARY_EXPORT_COVER_MODE.OMITTED as LibraryExportCoverMode }
+      : {}),
     document,
   };
 }

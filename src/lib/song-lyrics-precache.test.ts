@@ -32,10 +32,21 @@ function harness(options: { online?: boolean; saveData?: boolean; controller?: b
     addEventListener: (_type: string, fn: () => void) => { controllerListener = fn; },
     gainControl: () => { controller = {}; controllerListener?.(); },
   };
+  const listeners = new Map<string, ((event: { detail?: boolean }) => void)[]>();
   const navigator = {
     onLine: options.online !== false,
     serviceWorker,
     ...(connection ? { connection } : {}),
+  };
+  const window = {
+    addEventListener: (type: string, fn: (event: { detail?: boolean }) => void) => {
+      const list = listeners.get(type) ?? [];
+      list.push(fn);
+      listeners.set(type, list);
+    },
+    dispatchEvent: (event: { type: string; detail?: boolean }) => {
+      for (const fn of listeners.get(event.type) ?? []) fn(event);
+    },
   };
 
   class FakeIntersectionObserver {
@@ -65,8 +76,18 @@ function harness(options: { online?: boolean; saveData?: boolean; controller?: b
   }
   FakeIntersectionObserver.instances = [];
 
+  class FakeCustomEvent<T> {
+    type: string;
+    detail: T;
+    constructor(type: string, options: { detail: T }) {
+      this.type = type;
+      this.detail = options.detail;
+    }
+  }
   const context: Context = {
     exports,
+    window,
+    CustomEvent: FakeCustomEvent,
     navigator,
     IntersectionObserver: FakeIntersectionObserver,
     encodeURIComponent,
@@ -82,10 +103,12 @@ function harness(options: { online?: boolean; saveData?: boolean; controller?: b
   const mod = exports as {
     precacheSongLyrics: (id: string) => void;
     observeVisibleSongs: (container: unknown, onVisible: (id: string) => void) => (() => void) | null;
+    setPrecachingEnabled: (enabled: boolean) => void;
+    broadcastPrecachingEnabled: (enabled: boolean) => void;
     PRECACHE_ROOT_MARGIN: string;
   };
 
-  return { mod, requests, deferred, FakeIntersectionObserver, serviceWorker, finishAll: () => deferred.forEach((d) => d.resolve()) };
+  return { mod, requests, deferred, FakeIntersectionObserver, serviceWorker, window, finishAll: () => deferred.forEach((d) => d.resolve()) };
 }
 
 test('one precache per song: JSON only, no cover URL, no second fetch', () => {
@@ -155,4 +178,39 @@ test('visible-range observer unobserves after first sighting and stops on cleanu
 
   stop();
   assert.equal(observer.disconnected, true);
+});
+
+
+test('turning precaching off drops queued work and blocks hover/visible fetches', () => {
+  const h = harness({ controller: false });
+  // Cards seen before the worker takes control wait in a queue.
+  h.mod.precacheSongLyrics('waiting-1');
+  h.mod.setPrecachingEnabled(false);
+  h.serviceWorker.gainControl();
+  assert.deepEqual(h.requests, [], 'the waiting queue was cleared');
+  h.mod.precacheSongLyrics('hover-1');
+  assert.deepEqual(h.requests, [], 'hover prefetch is blocked');
+  const cards = [{ dataset: { songCardId: 'visible-1' } }];
+  const seen: string[] = [];
+  h.mod.observeVisibleSongs({ querySelectorAll: () => cards }, (id) => {
+    seen.push(id);
+    h.mod.precacheSongLyrics(id);
+  });
+  h.FakeIntersectionObserver.instances[0].fire(['visible-1']);
+  assert.deepEqual(seen, ['visible-1']);
+  assert.deepEqual(h.requests, [], 'visible-range callback is a no-op when disabled');
+});
+
+test('the settings page toggle takes effect through the change event', () => {
+  const h = harness({ controller: false });
+  h.mod.precacheSongLyrics('a'); // waiting for the worker
+  h.mod.broadcastPrecachingEnabled(false);
+  h.serviceWorker.gainControl();
+  assert.deepEqual(h.requests, [], 'the waiting request was dropped');
+  h.mod.precacheSongLyrics('b');
+  assert.deepEqual(h.requests, []);
+  h.mod.broadcastPrecachingEnabled(true);
+  h.mod.precacheSongLyrics('c');
+  assert.deepEqual(h.requests, ['/api/songs/c']);
+  h.finishAll();
 });

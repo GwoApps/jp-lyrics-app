@@ -31,6 +31,7 @@ export type SettingKey =
   | 'translation_target_lang' // BCP-47 tag, e.g. 'zh-CN' | 'en-US'
   | 'pip_theme'               // 'system' | 'dark' | 'light' — PiP window palette
   | 'sync_settings'           // boolean — master switch for cross-device sync
+  | 'auto_cache_lyrics'      // boolean — speculative lyric precache opt-out (default on)
 
 export const USER_SETTING_KEYS: readonly SettingKey[] = [
   'theme',
@@ -44,6 +45,7 @@ export const USER_SETTING_KEYS: readonly SettingKey[] = [
   'translation_target_lang',
   'pip_theme',
   'sync_settings',
+  'auto_cache_lyrics',
 ];
 
 /** The shape the /api/me/settings API returns. */

@@ -4,7 +4,7 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  Activity, CheckCircle2, CircleAlert, Clock, Download, Loader2, Plug, RotateCcw, ServerCrash, Settings2, X, XCircle,
+  Activity, CheckCircle2, CircleAlert, Clock, Download, FileUp, Loader2, Plug, RotateCcw, ServerCrash, Search, Settings2, X, XCircle,
 } from 'lucide-react';
 import { useI18n } from '@/lib/i18n';
 import Dialog from '@/components/ui/dialog';
@@ -40,6 +40,8 @@ interface RestorePlan {
   version: number;
   exported_at: string;
   mode: 'merge' | 'replace';
+  /** 'omitted' = a lightweight backup with no uploaded cover bytes. */
+  coverMode?: 'omitted' | null;
   availableSongs: Array<{ id: string; detail: string }>;
   counts: {
     songs: number; songs_new: number; songs_changed: number; songs_skipped: number; songs_excluded: number;
@@ -102,6 +104,8 @@ const IMPORT_STATUS_LABEL: Record<string, string> = {
 
 /** How long the section highlight stays after a deep link lands on it. */
 const SECTION_FLASH_MS = 1200;
+/** File picker / drag-drop refuse backups bigger than 50 MB (ISSUE #665). */
+const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
 
 interface AdminSystemPanelProps {
   /**
@@ -135,11 +139,16 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
   const [includeCovers, setIncludeCovers] = useState(true);
   const [selectedSongIds, setSelectedSongIds] = useState<string[]>([]);
   const [availableSongs, setAvailableSongs] = useState<Array<{ id: string; detail: string }>>([]);
+  const [songFilter, setSongFilter] = useState('');
+  const [restoreFile, setRestoreFile] = useState<File | null>(null);
+  const [restoreFileBusy, setRestoreFileBusy] = useState(false);
+  const [restoreFileDragging, setRestoreFileDragging] = useState(false);
   const [restorePlan, setRestorePlan] = useState<RestorePlan | null>(null);
   const [restoreBusy, setRestoreBusy] = useState(false);
   const [restoreError, setRestoreError] = useState('');
   const configCloseRef = useRef<HTMLButtonElement>(null);
   const restoreCloseRef = useRef<HTMLButtonElement>(null);
+  const backupFileRef = useRef<HTMLInputElement>(null);
   // Section a deep link asked for (ISSUE #609): scrolled to + flashed once.
   const [flashSection, setFlashSection] = useState<AdminSystemSection | null>(null);
 
@@ -180,10 +189,48 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
     return () => clearTimeout(timer);
   }, [flashSection]);
 
-  const handleExport = useCallback(async () => {
+  const loadBackupFile = useCallback((file: File | undefined) => {
+    if (!file) return;
+    if (file.size > MAX_BACKUP_FILE_BYTES) {
+      setRestoreError(t('admin.restoreFileTooLarge'));
+      return;
+    }
+    setRestoreFileBusy(true);
+    setRestoreError('');
+    const reader = new FileReader();
+    reader.onerror = () => {
+      setRestoreError(t('admin.restoreFileReadFailed'));
+      setRestoreFileBusy(false);
+    };
+    reader.onload = () => {
+      const text = reader.result;
+      if (typeof text !== 'string') {
+        setRestoreError(t('admin.restoreFileReadFailed'));
+      } else {
+        setRestoreFile(file);
+        setBackupText(text);
+        setRestorePlan(null);
+        setSongFilter('');
+      }
+      setRestoreFileBusy(false);
+    };
+    reader.readAsText(file);
+  }, [t]);
+
+  const clearBackupFile = useCallback(() => {
+    setRestoreFile(null);
+    setBackupText('');
+    setRestorePlan(null);
+    setAvailableSongs([]);
+    setSelectedSongIds([]);
+    setSongFilter('');
+    setRestoreError('');
+  }, []);
+
+  const handleExport = useCallback(async (lightweight: boolean) => {
     setExporting(true);
     try {
-      const res = await fetch('/api/admin/export');
+      const res = await fetch(lightweight ? '/api/admin/export?include_covers=0' : '/api/admin/export');
       if (!res.ok) throw new Error();
       const blob = await res.blob();
       const header = res.headers.get('Content-Disposition');
@@ -217,6 +264,7 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
     setRestoreBusy(true);
     setRestoreError('');
     setRestorePlan(null);
+    setSongFilter('');
     try {
       const res = await fetch('/api/admin/import', {
         method: 'POST',
@@ -231,6 +279,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       const plan = data as RestorePlan;
       setRestorePlan(plan);
       setAvailableSongs(plan.availableSongs);
+      // A lightweight file has no cover bytes; uncheck so restore can proceed.
+      if (plan.coverMode === 'omitted') setIncludeCovers(false);
     } catch {
       setRestoreError(t('admin.restoreInvalidBackup'));
     } finally {
@@ -254,7 +304,9 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       }
       setRestoreOpen(false);
       setRestorePlan(null);
+      setRestoreFile(null);
       setBackupText('');
+      setSongFilter('');
       setSelectedSongIds([]);
       setAvailableSongs([]);
       void load(true);
@@ -448,17 +500,29 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
           <h2 className="text-sm font-semibold">{t('admin.systemBackup')}</h2>
         </div>
         <p className="mb-3 text-xs text-[var(--muted-foreground)]">{t('admin.systemBackupHint')}</p>
-        <button
-          type="button"
-          onClick={() => void handleExport()}
-          disabled={exporting}
-          className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
-        >
-          {exporting
-            ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            : <Download className="h-3.5 w-3.5" />}
-          {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupButton')}
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleExport(false)}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupButton')}
+          </button>
+          <button
+            type="button"
+            onClick={() => void handleExport(true)}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {exporting ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Download className="h-3.5 w-3.5" />}
+            {exporting ? t('admin.systemBackupExporting') : t('admin.systemBackupNoCoversButton')}
+          </button>
+        </div>
+        <p className="mt-2 text-[11px] text-[var(--muted-foreground)]/70">
+          {t('admin.systemBackupNoCoversHint')}
+        </p>
         <button
           type="button"
           onClick={() => {
@@ -528,9 +592,59 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
           </button>
         </header>
         <div className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4 sm:p-5">
+          <input
+            ref={backupFileRef}
+            type="file"
+            accept="application/json,.json"
+            className="hidden"
+            aria-label={t('admin.restoreFileChoose')}
+            onChange={(e) => {
+              loadBackupFile(e.target.files?.[0]);
+              e.target.value = '';
+            }}
+          />
+          <div
+            onDragOver={(e) => { e.preventDefault(); setRestoreFileDragging(true); }}
+            onDragLeave={() => setRestoreFileDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setRestoreFileDragging(false);
+              loadBackupFile(e.dataTransfer.files[0]);
+            }}
+            className={`rounded-md border border-dashed p-3 text-center transition-colors ${
+              restoreFileDragging
+                ? 'border-[var(--primary)] bg-[var(--primary)]/10'
+                : 'border-[var(--border)] bg-[var(--muted)]/20'
+            }`}
+          >
+            <button
+              type="button"
+              onClick={() => backupFileRef.current?.click()}
+              disabled={restoreFileBusy}
+              className="inline-flex items-center gap-2 rounded-md border border-[var(--border)] px-3 py-1.5 text-xs font-medium transition-colors hover:bg-[var(--muted)] disabled:opacity-50"
+            >
+              {restoreFileBusy
+                ? <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                : <FileUp className="h-3.5 w-3.5" />}
+              {t('admin.restoreFileChoose')}
+            </button>
+            <p className="mt-1 text-[10px] text-[var(--muted-foreground)]">{t('admin.restoreFileDropHint')}</p>
+            {restoreFile && (
+              <p className="mt-1 truncate text-[11px] text-[var(--foreground)]">
+                {restoreFile.name} · {(restoreFile.size / 1024 / 1024).toFixed(1)} MB
+                {' '}
+                <button type="button" onClick={clearBackupFile}
+                  className="text-[var(--muted-foreground)] underline">{t('admin.restoreFileClear')}</button>
+              </p>
+            )}
+          </div>
           <textarea
             value={backupText}
-            onChange={(e) => { setBackupText(e.target.value); setRestorePlan(null); }}
+            onChange={(e) => {
+              setBackupText(e.target.value);
+              setRestoreFile(null);
+              setRestorePlan(null);
+            }}
             placeholder={t('admin.restoreFilePlaceholder')}
             className="h-28 w-full resize-y rounded-md border border-[var(--border)] bg-[var(--muted)]/30 p-2 font-mono text-xs"
             aria-label={t('admin.restoreFilePlaceholder')}
@@ -556,12 +670,28 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
               onChange={(e) => { setIncludeCovers(e.target.checked); setRestorePlan(null); }} />
             {t('admin.restoreIncludeCovers')}
           </label>
+          {restorePlan?.coverMode === 'omitted' && (
+            <p className="rounded-md border border-[var(--border)] bg-[var(--muted)]/30 p-2 text-[11px] text-[var(--muted-foreground)]">
+              {t('admin.restoreLightweightBackupWarning')}
+            </p>
+          )}
           <div className="rounded-md border border-[var(--border)] p-2">
             <p className="mb-1 text-xs font-medium">{t('admin.restoreSelectSongs')}</p>
             {availableSongs.length ? (
               <>
-                <div className="max-h-32 space-y-1 overflow-y-auto">
-                  {availableSongs.map((song) => (
+                <label className="mb-1 flex items-center gap-1.5">
+                  <Search className="h-3.5 w-3.5 shrink-0 text-[var(--muted-foreground)]" />
+                  <input
+                    type="search"
+                    value={songFilter}
+                    onChange={(e) => setSongFilter(e.target.value)}
+                    placeholder={t('admin.restoreSongSearchPlaceholder')}
+                    aria-label={t('admin.restoreSongSearchPlaceholder')}
+                    className="min-w-0 flex-1 rounded-md border border-[var(--border)] bg-[var(--background)] px-2 py-1 text-xs"
+                  />
+                </label>
+                <div className="max-h-48 space-y-1 overflow-y-auto">
+                  {availableSongs.filter((song) => song.detail.toLowerCase().includes(songFilter.trim().toLowerCase())).map((song) => (
                     <label key={song.id} className="flex items-center gap-2 text-xs">
                       <input
                         type="checkbox"
@@ -579,7 +709,14 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
                 </div>
                 <div className="mt-1 flex items-center gap-3 text-[10px] text-[var(--muted-foreground)]">
                   <button type="button"
-                    onClick={() => { setSelectedSongIds(availableSongs.map((s) => s.id)); setRestorePlan(null); }}
+                    onClick={() => {
+                      const q = songFilter.trim().toLowerCase();
+                      const ids = availableSongs
+                        .filter((s) => !q || s.detail.toLowerCase().includes(q))
+                        .map((s) => s.id);
+                      setSelectedSongIds(ids);
+                      setRestorePlan(null);
+                    }}
                     className="underline">{t('admin.restoreSelectAll')}</button>
                   <button type="button"
                     onClick={() => { setSelectedSongIds([]); setRestorePlan(null); }}

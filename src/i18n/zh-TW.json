@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "此操作不可撤銷。",
     "disconnectConfirmTitle": "確定中斷 Spotify？",
     "disconnectConfirmBody": "中斷等於登出。在重新授權 Spotify 之前，播放同步與歌曲匯入都將無法使用。",
-    "playlistImportRetryRateLimited": "重試 {count} 首"
+    "playlistImportRetryRateLimited": "重試 {count} 首",
+    "autoCacheLyrics": "自動快取瀏覽過的歌詞",
+    "autoCacheLyricsHint": "關閉後停止首頁捲動與游標懸停觸發的歌詞預先請求，保留已快取歌詞與直接開啟歌曲。"
   },
   "song": {
     "notFound": "找不到歌曲",
@@ -1057,10 +1059,19 @@
     "systemBackupHint": "匯出整庫 JSON 備份：歌曲、收藏、合集與封面。可在下方還原。",
     "systemBackupButton": "匯出 JSON 備份",
     "systemBackupExporting": "正在匯出…",
+    "systemBackupNoCoversButton": "匯出不含上傳封面",
+    "systemBackupNoCoversHint": "預設匯出完整備份；輕量匯出體積更小，適合只留存歌詞資產——它會跳過上傳封面原件（Spotify 等外鏈與色板仍會保留）。",
+    "restoreLightweightBackupWarning": "這是不含上傳封面的輕量備份。目標庫既有封面不會被覆蓋或刪除，原件無法從該檔還原。",
     "systemRestoreButton": "還原備份",
     "systemRestoreTitle": "還原整庫備份",
     "systemRestoreWarning": "還原是危險操作，請先預覽差異；覆蓋模式會改寫現有歌曲。",
     "restoreFilePlaceholder": "在此貼上備份 JSON…",
+    "restoreFileChoose": "選擇備份檔案",
+    "restoreFileDropHint": "將 .json 備份拖曳至此，或在下方貼上 JSON。",
+    "restoreFileClear": "清除",
+    "restoreFileTooLarge": "備份檔案過大（上限 50 MB）。",
+    "restoreFileReadFailed": "無法讀取備份檔案。",
+    "restoreSongSearchPlaceholder": "按曲名或歌手篩選…",
     "restoreMode": "還原模式",
     "restoreModeMerge": "合併（僅補齊缺失歌曲）",
     "restoreModeReplace": "覆蓋（改寫現有歌曲）",
@@ -1203,7 +1214,12 @@
     "offlineCleared": "已清除 {count} 個離線副本。",
     "offlineClearFailed": "清除離線副本失敗",
     "offlineClearOneTitle": "清除這則離線副本？",
-    "offlineClearOneBody": "從本瀏覽器刪除《{title}》的離線副本，不會變更伺服器曲庫。"
+    "offlineClearOneBody": "從本瀏覽器刪除《{title}》的離線副本，不會變更伺服器曲庫。",
+    "autoCacheLyrics": "自動快取瀏覽過的歌詞",
+    "autoCacheLyricsOn": "瀏覽歌曲卡片時自動快取歌詞，方便離線閱讀。",
+    "autoCacheLyricsOff": "不再自動要求歌詞；仍可手動開啟歌曲，已快取的歌詞維持可讀。",
+    "sectionPrecache": "歌詞預先快取",
+    "precacheHint": "此開關控制推測性歌詞請求，不影響直接開啟歌曲或既有離線副本。"
   },
   "artistProfile": {
     "edit": "編輯資料",

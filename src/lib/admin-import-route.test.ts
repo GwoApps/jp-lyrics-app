@@ -111,6 +111,11 @@ function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<
         return mod;
       }
       if (name === '@/lib/cover-store') return { putCover: async () => {} };
+      if (name === '@/lib/cover-thumb.ts') {
+        return {
+          isUploadCover: (source: string) => /^\/api\/songs\/[^/\\?#]+\/cover-image(?:\?[^#]*)?$/.test(source),
+        };
+      }
       throw new Error(`Unexpected dependency ${name}`);
     },
   });
@@ -286,4 +291,60 @@ test('ISSUE #590: invalid song_ids are rejected before any write', async () => {
   assert.deepEqual(await res.json(), { error: 'invalid_song_ids' });
   assert.equal(state.executed.length, 0);
   assert.equal(state.audits.length, 0);
+});
+
+
+test('ISSUE #672: restoring a lightweight backup with covers enabled is refused', async () => {
+  const lightweight = JSON.stringify({ ...JSON.parse(BACKUP), cover_mode: 'omitted', covers: [] });
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: lightweight, mode: 'merge', include_covers: true },
+  }).post();
+  assert.equal(res.status, 400);
+  assert.deepEqual(await res.json(), { error: 'backup_has_no_covers' });
+  assert.equal(state.executed.length, 0);
+  assert.equal(state.audits.length, 0);
+});
+
+test('ISSUE #672: preview exposes the lightweight marker and restoring with covers off is safe', async () => {
+  const lightweight = JSON.stringify({ ...JSON.parse(BACKUP), cover_mode: 'omitted', covers: [] });
+  const preview = await loadGet({
+    body: { action: 'preview', backup: lightweight, mode: 'merge', include_covers: false },
+  }).post();
+  assert.equal(preview.status, 200);
+  const body = await preview.json() as { coverMode: string | null };
+  assert.equal(body.coverMode, 'omitted');
+
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: lightweight, mode: 'merge', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  assert.ok(state.executed.some((entry) => entry.sql.startsWith('INSERT INTO songs')));
+  assert.equal(state.executed.some((entry) => entry.sql.includes('INSERT INTO song_covers')), false);
+});
+
+
+test('ISSUE #672: lightweight restore clears local upload URLs but keeps external covers', async () => {
+  const raw = JSON.parse(BACKUP);
+  raw.songs[0].cover_url = '/api/songs/song-1/cover-image?v=1';
+  const spotify = { ...raw.songs[0], id: 'song-2', cover_url: 'https://i.scdn.co/image/ab67616d00001e02ff9ca10b55ce82ae553c8228' };
+  raw.songs.push(spotify);
+  raw.covers = [];
+  raw.cover_mode = 'omitted';
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: JSON.stringify(raw), mode: 'merge', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const songInserts = state.executed.filter((e) => e.sql.startsWith('INSERT INTO songs'));
+  assert.equal(songInserts.length, 2);
+  // The upload URL is cleared; the external URL survives.
+  const uploadArgs = songInserts[0]!.args ?? [];
+  const externalArgs = songInserts[1]!.args ?? [];
+  assert.equal(uploadArgs.some((v) => v === '/api/songs/song-1/cover-image?v=1'), false);
+  assert.equal(externalArgs.includes(spotify.cover_url), true);
 });

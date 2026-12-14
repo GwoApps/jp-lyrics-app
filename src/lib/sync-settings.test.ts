@@ -35,3 +35,9 @@ test('an explicit server value wins, including false (issue #636)', () => {
   });
   assert.equal(SYNC_SETTINGS_LS_KEY, 'jplrc-sync-settings');
 });
+
+test('lyric precache preference uses the well-known localStorage key and is syncable', async () => {
+  const { SETTING_TO_LS, SYNCABLE_KEYS } = await import('./sync-settings.ts');
+  assert.equal(SETTING_TO_LS.auto_cache_lyrics, 'jplrc-auto-cache-lyrics');
+  assert.ok(SYNCABLE_KEYS.includes('auto_cache_lyrics'));
+});

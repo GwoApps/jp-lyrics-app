@@ -254,7 +254,9 @@
     "deleteCollectionConfirmBody": "This action cannot be undone.",
     "disconnectConfirmTitle": "Disconnect Spotify?",
     "disconnectConfirmBody": "Disconnecting signs you out: playback sync and imports stop working until you authorize Spotify again.",
-    "playlistImportRetryRateLimited": "Retry {count} track(s)"
+    "playlistImportRetryRateLimited": "Retry {count} track(s)",
+    "autoCacheLyrics": "Auto-cache lyrics you browse",
+    "autoCacheLyricsHint": "When off, stops speculative lyric requests from scrolling and hovering; cached lyrics and opening songs still work."
   },
   "song": {
     "notFound": "Song not found",
@@ -1057,10 +1059,19 @@
     "systemBackupHint": "Download a JSON backup of the whole library: songs, favorites, collections and covers. Restore is available below.",
     "systemBackupButton": "Export JSON backup",
     "systemBackupExporting": "Exporting…",
+    "systemBackupNoCoversButton": "Export without uploaded covers",
+    "systemBackupNoCoversHint": "Full backup is the default. Use the lightweight export for a smaller, lyrics-only archive — it deliberately omits uploaded cover images (Spotify/external cover links and palettes are kept).",
+    "restoreLightweightBackupWarning": "This is a lightweight backup without uploaded cover artwork. Existing covers in the target library will be left untouched; the originals cannot be restored from this file.",
     "systemRestoreButton": "Restore backup",
     "systemRestoreTitle": "Restore a full-library backup",
     "systemRestoreWarning": "Restoring is destructive. Preview the diff first; replace mode overwrites existing songs.",
     "restoreFilePlaceholder": "Paste the backup JSON here…",
+    "restoreFileChoose": "Choose backup file",
+    "restoreFileDropHint": "Drop a .json backup here, or paste the JSON below.",
+    "restoreFileClear": "Clear",
+    "restoreFileTooLarge": "Backup file is too large (max 50 MB).",
+    "restoreFileReadFailed": "Could not read the backup file.",
+    "restoreSongSearchPlaceholder": "Filter songs by title or artist…",
     "restoreMode": "Restore mode",
     "restoreModeMerge": "Merge (only add missing songs)",
     "restoreModeReplace": "Replace (overwrite existing songs)",
@@ -1203,7 +1214,12 @@
     "offlineCleared": "Cleared {count} offline copy/copies.",
     "offlineClearFailed": "Failed to clear offline copies",
     "offlineClearOneTitle": "Clear this offline copy?",
-    "offlineClearOneBody": "Remove the offline copy of “{title}” from this browser. The server library is not affected."
+    "offlineClearOneBody": "Remove the offline copy of “{title}” from this browser. The server library is not affected.",
+    "autoCacheLyrics": "Auto-cache lyrics you browse",
+    "autoCacheLyricsOn": "Cache lyrics as you browse song cards for offline reading.",
+    "autoCacheLyricsOff": "No automatic lyric requests; opening a song manually and existing offline copies still work.",
+    "sectionPrecache": "Lyric precache",
+    "precacheHint": "Controls only speculative lyric requests — direct song opens and existing offline copies are unaffected."
   },
   "artistProfile": {
     "edit": "Edit profile",
