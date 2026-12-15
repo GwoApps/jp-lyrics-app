@@ -17,6 +17,7 @@ import {
   type LibraryExportTranslation,
 } from './library-export.ts';
 import { parseStoredGlossaries } from './lyrics-glossary.ts';
+import { LIBRARY_BACKUP_MAX_BYTES } from './library-backup-limits.ts';
 
 export interface LibraryImportOptions {
   /** merge = fill missing songs only; replace = overwrite every existing song. */
@@ -78,7 +79,8 @@ export class LibraryImportError extends Error {
   }
 }
 
-const MAX_FILE_BYTES = 40 * 1024 * 1024;
+// Same limit the restore dialog enforces before reading a picked file (ISSUE #702).
+const MAX_FILE_BYTES = LIBRARY_BACKUP_MAX_BYTES;
 const MAX_SONGS = 5000;
 const MAX_FAVORITES = 20000;
 const MAX_COLLECTIONS = 5000;

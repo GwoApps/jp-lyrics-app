@@ -35,7 +35,7 @@ const PLAN = {
 };
 
 /** Hook shim: `states` is ordered by the useState calls in the component. */
-function mount() {
+function mount(options: { fetchImpl?: () => Promise<unknown> } = {}) {
   const states: unknown[] = [];
   let cursor = 0;
   let tree: Element;
@@ -58,7 +58,7 @@ function mount() {
     process,
     setTimeout,
     clearTimeout,
-    fetch: async () => ({ ok: true, json: async () => PLAN }),
+    fetch: options.fetchImpl ?? (async () => ({ ok: true, json: async () => PLAN })),
     FileReader: class {
       result: string | null = null;
       onerror: (() => void) | null = null;
@@ -80,6 +80,9 @@ function mount() {
       if (specifier === '@/lib/db-time') return { formatDbDateTime: () => '' };
       if (specifier === './TranslationConfigPanel' || specifier === './LyricsProvidersPanel') {
         return { __esModule: true, default: () => null };
+      }
+      if (specifier === '@/lib/library-backup-limits' || specifier === '@/lib/library-restore-error-keys') {
+        return require(specifier.replace('@/lib/', '../../lib/') + '.ts');
       }
       if (specifier === '@/lib/admin-routing') {
         return { ADMIN_SYSTEM_SECTION_TARGET: { translation: 't', 'lyrics-providers': 'l' } };
@@ -176,4 +179,35 @@ test('song list has a search input that filters and a select-all that respects i
   (selectAll.props.onClick as () => void)();
   // selectedSongIds is the 12th useState call.
   assert.deepEqual(app.states[11], ['s2']);
+});
+
+test('a refused preview/restore shows the server error code, not a generic message', async () => {
+  const app = mount({
+    fetchImpl: async () => ({ ok: false, json: async () => ({ error: 'backup_too_large' }) }),
+  });
+  const previewButton = find(app.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.restorePreviewButton');
+  await (previewButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  // restoreError is the 20th useState call; `t` echoes the key it was given.
+  assert.equal(app.states[19], 'admin.restoreFileTooLarge');
+
+  const confirmButton = find(app.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.restoreConfirmButton');
+  await (confirmButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(app.states[19], 'admin.restoreFileTooLarge');
+});
+
+test('an unknown server error code falls back to the generic restore message', async () => {
+  const app = mount({
+    fetchImpl: async () => ({ ok: false, json: async () => ({ error: 'import_failed' }) }),
+  });
+  const previewButton = find(app.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.restorePreviewButton');
+  await (previewButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(app.states[19], 'admin.restoreInvalidBackup');
+
+  const confirmButton = find(app.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.restoreConfirmButton');
+  await (confirmButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(app.states[19], 'admin.restoreFailed');
 });

@@ -13,6 +13,8 @@ import { formatDbDateTime } from '@/lib/db-time';
 import TranslationConfigPanel from './TranslationConfigPanel';
 import LyricsProvidersPanel from './LyricsProvidersPanel';
 import { ADMIN_SYSTEM_SECTION_TARGET, type AdminSystemSection } from '@/lib/admin-routing';
+import { LIBRARY_BACKUP_MAX_BYTES } from '@/lib/library-backup-limits';
+import { backupRestoreErrorMsg } from '@/lib/library-restore-error-keys';
 
 const RESTORE_CHANGE_LABEL: Record<string, string> = {
   song_add: 'admin.restoreChange_song_add',
@@ -104,8 +106,8 @@ const IMPORT_STATUS_LABEL: Record<string, string> = {
 
 /** How long the section highlight stays after a deep link lands on it. */
 const SECTION_FLASH_MS = 1200;
-/** File picker / drag-drop refuse backups bigger than 50 MB (ISSUE #665). */
-const MAX_BACKUP_FILE_BYTES = 50 * 1024 * 1024;
+/** File picker / drag-drop refuse backups the import endpoint would reject too (ISSUE #665/#702). */
+const MAX_BACKUP_FILE_BYTES = LIBRARY_BACKUP_MAX_BYTES;
 
 interface AdminSystemPanelProps {
   /**
@@ -273,7 +275,9 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       });
       const data = await res.json();
       if (!res.ok) {
-        setRestoreError(t('admin.restoreInvalidBackup'));
+        // The endpoint names why it refused (too large, no covers, …); show
+        // that instead of a generic "invalid backup" (ISSUE #702).
+        setRestoreError(backupRestoreErrorMsg(t, data, 'admin.restoreInvalidBackup'));
         return;
       }
       const plan = data as RestorePlan;
@@ -298,8 +302,8 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
         body: JSON.stringify(restoreBody('restore')),
       });
       if (!res.ok) {
-        await res.json().catch(() => null);
-        setRestoreError(t('admin.restoreFailed'));
+        const data = await res.json().catch(() => null);
+        setRestoreError(backupRestoreErrorMsg(t, data, 'admin.restoreFailed'));
         return;
       }
       setRestoreOpen(false);
