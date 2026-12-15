@@ -1,10 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB, schema } from '@/lib/db';
-import { and, eq, ne } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getAuthUser } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { normalizeReadingScheme } from '@/lib/lyrics-reading';
-import { buildExport, ExportError, type ExportFormat, type ExportReadingMode, type ExportResult } from '@/lib/lyrics-export';
+import {
+  buildExport,
+  effectiveTranslationLang,
+  ExportError,
+  parseTranslations,
+  type ExportFormat,
+  type ExportReadingMode,
+  type ExportResult,
+} from '@/lib/lyrics-export';
 import { ensureSongTranslations } from '@/lib/song-translations';
 
 export async function GET(
@@ -41,16 +49,26 @@ export async function GET(
     return NextResponse.json({ error: 'song_not_found' }, { status: 404 });
   }
 
+  // Issue #700: a song without a language stamp gets a `zh-CN` row backfilled
+  // from its legacy mirror, so comparing raw tags (`ne(lang, '')`) returned the
+  // mirror itself as an "extra" language and exported it twice. Compare
+  // effective languages instead — an empty stamp means the default language.
+  // Only drop the row when the mirror actually holds that translation; an empty
+  // mirror must still export the stored row.
+  const currentLang = effectiveTranslationLang(song.lyrics_translation_lang).toLowerCase();
+  const mirrorHasContent = parseTranslations(song.lyrics_translation).some((line) => line.trim());
   const allTranslations = (await db.select({
     lang: schema.songTranslations.lang,
     lines: schema.songTranslations.lines,
     reasoning: schema.songTranslations.reasoning,
-  }).from(schema.songTranslations).where(and(
+  }).from(schema.songTranslations).where(
     eq(schema.songTranslations.songId, id),
-    ne(schema.songTranslations.lang, song.lyrics_translation_lang ?? ''),
-  )).all()).map((row: { lang: string; lines: string; reasoning: string | null }) => ({
-    lang: row.lang, lines: row.lines, reasoning: row.reasoning,
-  }));
+  ).all())
+    .filter((row: { lang: string }) =>
+      !(mirrorHasContent && effectiveTranslationLang(row.lang).toLowerCase() === currentLang))
+    .map((row: { lang: string; lines: string; reasoning: string | null }) => ({
+      lang: row.lang, lines: row.lines, reasoning: row.reasoning,
+    }));
 
   const filename = `${song.title}${song.artist ? ` - ${song.artist}` : ''}`;
   let result: ExportResult;

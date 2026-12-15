@@ -572,3 +572,63 @@ test('ISSUE #538: single-song exports include every stored language', () => {
   assert.match(csv, /Translation \(zh-CN\)/);
   assert.match(csv, /樱花飞舞/);
 });
+
+test('ISSUE #700: backfilled zh-CN copy of an unstamped translation is not exported twice', () => {
+  // `songs.lyrics_translation_lang` is NULL on historical songs while
+  // `ensureSongTranslations()` backfills a `zh-CN` row from the legacy mirror,
+  // so the same translation arrived as both the mirror and an "extra" language.
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: null,
+    allTranslations: [{ lang: 'zh-CN', lines: SONG.lyrics_translation }],
+  };
+  const txt = buildTextExport(song, true, 'none');
+  assert.equal(txt, buildTextExport({ ...SONG, allTranslations: [] }, true, 'none'));
+  assert.doesNotMatch(txt, /# Translations by language/);
+  assert.equal(txt.match(/Cherry blossoms dance/g)?.length, 1);
+
+  const html = buildHtmlExport(song, true, 'none');
+  assert.doesNotMatch(html, /class="extra-translation"/);
+  // One paragraph per translated source line (2 of the 3 lines are translated).
+  assert.equal(html.match(/class="translation"/g)?.length, 2);
+
+  const csv = buildReviewCsvExport(song, true, 'none');
+  assert.equal(csv.split('\r\n')[0], '\ufeff"Line","Original","Furigana","Translation"');
+
+  const lrc = buildExport(song, { format: 'lrc', includeTranslation: true });
+  assert.equal(
+    lrc.body,
+    `[ti:${SONG.title}]\n[ar:${SONG.artist}]\n[00:01.000]桜が舞う\n[00:01.000]Cherry blossoms dance\n[00:05.000]明日へ\n[00:05.000]Toward tomorrow`,
+  );
+});
+
+test('ISSUE #700: identical content under another language tag is deduplicated', () => {
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'zh-CN',
+    allTranslations: [{ lang: 'zh-TW', lines: SONG.lyrics_translation }],
+  };
+  const txt = buildTextExport(song, true, 'none');
+  assert.doesNotMatch(txt, /# Translations by language/);
+  const csv = buildReviewCsvExport(song, true, 'none');
+  assert.doesNotMatch(csv, /Translation \(zh-TW\)/);
+});
+
+test('ISSUE #700: LRC emits every language in one pass over the original timeline', () => {
+  // Two passes used to treat the already-inserted translation rows as lyrics,
+  // duplicating and shifting every language.
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'en-US',
+    allTranslations: [{ lang: 'zh-CN', lines: JSON.stringify(['樱花飞舞', '', '向明天']) }],
+  };
+  const lrc = buildExport(song, { format: 'lrc', includeTranslation: true });
+  assert.equal(
+    lrc.body,
+    `[ti:${SONG.title}]\n[ar:${SONG.artist}]`
+      + '\n[00:01.000]桜が舞う\n[00:01.000]Cherry blossoms dance\n[00:01.000]樱花飞舞'
+      + '\n[00:05.000]明日へ\n[00:05.000]Toward tomorrow\n[00:05.000]向明天',
+  );
+  assert.equal((lrc.body.match(/\[00:01\.000\]/g) ?? []).length, 3);
+  assert.equal((lrc.body.match(/\[00:05\.000\]/g) ?? []).length, 3);
+});

@@ -99,20 +99,49 @@ export function parseTranslations(value: string): string[] {
 }
 
 /**
+ * Effective language tag of a stored cache: an unrecorded stamp predates the
+ * column and is treated as the default display language, exactly like the
+ * `song_translations` backfill (issue #700).
+ */
+export function effectiveTranslationLang(lang: string | null | undefined): string {
+  return resolveTranslationLang(lang);
+}
+
+/** Content fingerprint used to drop duplicate translations of one song. */
+function translationSignature(lines: readonly string[]): string {
+  return lines.map((line) => line.trim()).join('\u0000');
+}
+
+/**
  * All languages to embed in an export. The current-language mirror comes first
  * (so single-language files are byte-for-byte unchanged); extra languages
  * follow in DB order. Rows with no non-empty lines are skipped.
+ *
+ * Issue #700: the backfilled `song_translations` row repeats the legacy mirror
+ * (its stamp defaults to `zh-CN` while `songs.lyrics_translation_lang` is still
+ * NULL), so entries are deduplicated by effective language or by content —
+ * otherwise the same translation was exported twice.
  */
 function collectTranslations(song: ExportSongData): Array<{ lang: string; lines: string[]; reasoning?: string | null }> {
   const entries: Array<{ lang: string; lines: string[]; reasoning?: string | null }> = [];
+  const seenLangs = new Set<string>();
+  const seenContent = new Set<string>();
+  const push = (lang: string, lines: string[], reasoning?: string | null) => {
+    const effectiveLang = effectiveTranslationLang(lang);
+    const signature = translationSignature(lines);
+    if (seenLangs.has(effectiveLang) || seenContent.has(signature)) return;
+    seenLangs.add(effectiveLang);
+    seenContent.add(signature);
+    entries.push({ lang, lines, reasoning });
+  };
   const current = parseTranslations(song.lyrics_translation);
   if (current.some((line) => line.trim())) {
-    entries.push({ lang: song.lyrics_translation_lang ?? '', lines: current, reasoning: null });
+    push(song.lyrics_translation_lang ?? '', current, null);
   }
   for (const extra of song.allTranslations ?? []) {
-    if (!extra?.lang || extra.lang === song.lyrics_translation_lang) continue;
+    if (!extra?.lang) continue;
     const lines = parseTranslations(extra.lines);
-    if (lines.some((line) => line.trim())) entries.push({ lang: extra.lang, lines, reasoning: extra.reasoning });
+    if (lines.some((line) => line.trim())) push(extra.lang, lines, extra.reasoning);
   }
   return entries;
 }
@@ -151,8 +180,13 @@ export function renderPlainLineToHtml(line: string): string {
  * lines in order (blank separator lines carry no translation and do not consume
  * a synced row). Rows without a translation are left untouched so no redundant
  * blank line is emitted.
+ *
+ * Issue #700: every language is emitted in this single pass over the original
+ * timeline. Walking an already-translated body once per language treated the
+ * inserted translation rows as lyrics on the second pass, duplicating and
+ * shifting every language.
  */
-function appendLrcTranslations(lyrics: string, translations: string[], rawLyrics: string): string {
+function appendLrcTranslations(lyrics: string, translationsByLang: string[][], rawLyrics: string): string {
   const sourceLineIndexes: number[] = [];
   (rawLyrics ?? '').split('\n').forEach((line, index) => {
     if (line.trim()) sourceLineIndexes.push(index);
@@ -179,10 +213,13 @@ function appendLrcTranslations(lyrics: string, translations: string[], rawLyrics
     lyricRow += 1;
     // An untimed row (unmarkable line) cannot carry a timestamped translation,
     // but it still consumed a source index so later rows stay aligned.
-    if (!prefix) return raw;
-    const translation = sourceIndex != null ? translations[sourceIndex]?.trim() : '';
-    if (!translation) return raw;
-    return `${raw}\n${prefix}${translation}`;
+    if (!prefix || sourceIndex == null) return raw;
+    const emitted = translationsByLang
+      .map((translations) => translations[sourceIndex]?.trim() ?? '')
+      .filter(Boolean)
+      .map((translation) => `\n${prefix}${translation}`)
+      .join('');
+    return `${raw}${emitted}`;
   }).join('\n');
 }
 
@@ -476,8 +513,9 @@ export function buildExport(song: ExportSongData, options: ExportOptions): Expor
     if (song.artist && !existingTags.ar) missingTags.push(`[ar:${song.artist}]`);
     if (missingTags.length > 0) body = `${missingTags.join('\n')}\n${body}`;
     if (includeTranslation) {
-      for (const entry of collectTranslations(song)) {
-        body = appendLrcTranslations(body, entry.lines, song.lyrics_raw);
+      const translations = collectTranslations(song).map((entry) => entry.lines);
+      if (translations.length > 0) {
+        body = appendLrcTranslations(body, translations, song.lyrics_raw);
       }
     }
     return {
