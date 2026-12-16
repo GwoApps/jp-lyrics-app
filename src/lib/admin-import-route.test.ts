@@ -37,9 +37,18 @@ const BACKUP = JSON.stringify(libraryExport.buildLibraryExport([SONG], new Date(
 interface FakeState {
   executed: Array<{ sql: string; args?: unknown[] }>;
   audits: unknown[];
+  /** Song ids that the fake `songs` table already holds (merge keeps them). */
+  existingSongIds?: string[];
 }
 
-function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<string, unknown>; existingRows?: unknown[] } = {}) {
+function loadGet(options: {
+  isAdmin?: boolean;
+  state?: FakeState;
+  body?: Record<string, unknown>;
+  existingRows?: unknown[];
+  /** `null` simulates a driver that reports no affected-row count. */
+  affected?: number | null;
+} = {}) {
   const exports: { POST?: (request: unknown) => Promise<Response> } = {};
   const state = options.state ?? { executed: [], audits: [] };
   const code = ts.transpileModule(readFileSync(ROUTE, 'utf8'), {
@@ -67,9 +76,23 @@ function loadGet(options: { isAdmin?: boolean; state?: FakeState; body?: Record<
             transaction: async (fn: (tx: unknown) => Promise<void>) => fn({
               run: async (query: unknown) => {
                 const tagged = query as { sql?: string; strings?: TemplateStringsArray };
+                // Template queries keep `strings` + `values` (the `sql` tag
+                // builds that object in the fake); raw statements carry `sql`.
                 const sqlText = typeof query === 'string' ? query
                   : tagged.sql ?? tagged.strings?.join(' ? ') ?? '';
-                state.executed.push({ sql: sqlText, args: (query as { args?: unknown[] }).args });
+                const args = (query as { args?: unknown[] }).args
+                  ?? (query as { values?: unknown[] }).values;
+                state.executed.push({ sql: sqlText, args });
+                // libsql reports `rowsAffected`; the songs INSERT below is
+                // `ON CONFLICT(id) DO NOTHING`, so an already-present song id
+                // changes 0 rows and must be treated as skipped (ISSUE #701).
+                if (options.affected === null) return undefined;
+                if (sqlText.startsWith('INSERT INTO songs (')) {
+                  const id = String(args?.[0] ?? '');
+                  const existing = state.existingSongIds ?? [];
+                  return { rowsAffected: existing.includes(id) ? 0 : 1 };
+                }
+                return { rowsAffected: 1 };
               },
               insert: () => ({ values: (value: unknown) => ({ run: async () => { state.audits.push(value); } }) }),
             }),
@@ -347,4 +370,78 @@ test('ISSUE #672: lightweight restore clears local upload URLs but keeps externa
   const externalArgs = songInserts[1]!.args ?? [];
   assert.equal(uploadArgs.some((v) => v === '/api/songs/song-1/cover-image?v=1'), false);
   assert.equal(externalArgs.includes(spotify.cover_url), true);
+});
+
+const TRANSLATED_BACKUP = JSON.stringify(libraryExport.buildLibraryExport([{
+  ...SONG,
+  lyrics_translation: '["当前译文"]',
+  lyrics_translation_lang: 'zh-CN',
+  song_translations: JSON.stringify([{
+    lang: 'zh-CN', lines: '["备份旧译文"]', reasoning: null,
+    updated_at: SONG.updated_at,
+  }]),
+}], new Date(SONG.created_at)));
+
+test('ISSUE #701: merge keeps the existing per-language translations of a skipped song', async () => {
+  // The backup carries stale translations for song-1; the library already
+  // holds song-1 with proof-read ones. Merge skips the song, so the derived
+  // song_translations rows must be skipped too (preview says "merge_keep").
+  const state: FakeState = { executed: [], audits: [], existingSongIds: [SONG.id] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: TRANSLATED_BACKUP, mode: 'merge', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const songInserts = state.executed.filter((entry) => entry.sql.startsWith('INSERT INTO songs ('));
+  assert.equal(songInserts.length, 1);
+  assert.ok(songInserts[0]!.sql.includes('ON CONFLICT(id) DO NOTHING'));
+  // 0 rows changed → the song was skipped, so no translation write at all.
+  const translationWrites = state.executed.filter((entry) => entry.sql.includes('song_translations'));
+  assert.equal(translationWrites.length, 0, JSON.stringify(translationWrites));
+});
+
+test('ISSUE #701: merge writes translations for a genuinely new song but never overwrites', async () => {
+  const state: FakeState = { executed: [], audits: [], existingSongIds: [] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: TRANSLATED_BACKUP, mode: 'merge', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const translationWrites = state.executed.filter((entry) => entry.sql.includes('song_translations'));
+  assert.equal(translationWrites.length, 1);
+  assert.ok(translationWrites[0]!.sql.includes('ON CONFLICT(song_id, lang) DO NOTHING'), translationWrites[0]!.sql);
+  assert.equal(translationWrites[0]!.sql.includes('DO UPDATE'), false, translationWrites[0]!.sql);
+  const args = translationWrites[0]!.args ?? [];
+  assert.ok(args.includes('song-1'));
+  assert.ok(args.includes('["备份旧译文"]'), JSON.stringify(args));
+});
+
+test('ISSUE #701: merge still writes translations when the driver reports no row count', async () => {
+  // Older D1 bindings/adapters may hand back a result without a row count.
+  // Merging then falls back to DO NOTHING, which can add a missing language
+  // row but never overwrites an existing translation.
+  const state: FakeState = { executed: [], audits: [], existingSongIds: [SONG.id] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: TRANSLATED_BACKUP, mode: 'merge', include_covers: false },
+    affected: null,
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const translationWrites = state.executed.filter((entry) => entry.sql.includes('song_translations'));
+  assert.equal(translationWrites.length, 1);
+  for (const write of translationWrites) {
+    assert.equal(write.sql.includes('DO UPDATE'), false, write.sql);
+  }
+});
+
+test('ISSUE #701: replace mode still rewrites translations', async () => {
+  const state: FakeState = { executed: [], audits: [], existingSongIds: [SONG.id] };
+  const res = await loadGet({
+    state,
+    body: { action: 'restore', backup: TRANSLATED_BACKUP, mode: 'replace', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const translationWrites = state.executed.filter((entry) => entry.sql.includes('song_translations'));
+  assert.equal(translationWrites.length, 1);
+  assert.ok(translationWrites[0]!.sql.includes('ON CONFLICT(song_id, lang) DO UPDATE'), translationWrites[0]!.sql);
 });
