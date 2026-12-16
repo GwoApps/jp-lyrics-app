@@ -1,6 +1,7 @@
 'use client';
 
 import { usePathname } from 'next/navigation';
+import { useI18n } from '@/lib/i18n';
 import { useSongFontTags } from '@/lib/song-font-tags';
 import {
   fontFamiliesForLocale,
@@ -33,27 +34,39 @@ const LINK_ID = 'google-fonts-stylesheet';
  * Issue #607: the zh-CN library routes use a compact weight sheet; the first
  * song page navigated to (or any locale/route outside the library) switches
  * back to the full sheet, which the browser caches under its own URL.
+ * Issue #708: the href follows the *live* locale, not the one the server
+ * rendered with. The layout sits above `I18nProvider` (it renders `<head>`,
+ * the provider lives in `<body>`), so the prop could never update: switching
+ * the language from the menu left the first screen on the old sheet. Reading
+ * `useI18n()` here re-renders the link on an in-app switch; `locale` stays as
+ * the server value for the one render before the provider is reached (and for
+ * isolated renders of this component).
  */
 export default function GoogleFontsStylesheet({ locale }: { locale: string }) {
-  const songTags = useSongFontTags();
   const pathname = usePathname();
+  const { locale: activeLocale } = useI18n();
+  const currentLocale = activeLocale ?? locale;
+  const songTags = useSongFontTags();
   const families = new Set<GoogleFontFamily>([
-    ...fontFamiliesForLocale(locale),
+    ...fontFamiliesForLocale(currentLocale),
     ...(songTags ? fontFamiliesForTags(songTags) : []),
   ]);
-  const compact = isCompactFontPage(locale, pathname, songTags);
+  const compact = isCompactFontPage(currentLocale, pathname, songTags);
   const href = googleFontsHref(families, compact ? 'compact' : 'full');
 
   if (!href) return null;
 
   return (
     <>
-      <link id={LINK_ID} rel="stylesheet" href={href} media="print" />
+      {/* Keyed by href: a new URL is a fresh stylesheet, so it needs its own
+          promotion script (and the unkeyed noscript link would be reused). */}
+      <link key={href} id={LINK_ID} rel="stylesheet" href={href} media="print" />
       {/* No JS: keep the blocking link, the old behaviour. */}
       <noscript>
         <link rel="stylesheet" href={href} />
       </noscript>
       <script
+        key={`promote:${href}`}
         dangerouslySetInnerHTML={{
           __html: `
           (function() {
