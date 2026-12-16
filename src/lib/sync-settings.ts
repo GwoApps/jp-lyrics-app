@@ -219,6 +219,14 @@ export async function fetchAndSyncSettings(
     const data = await fetchMeSettings();
     if (!data) return null;
     const settings: SettingsPayload = data.settings ?? {};
+    // The switch itself always comes from the server so a fresh device learns
+    // that sync was turned off elsewhere. Mirror only the switch and stop: the
+    // remaining keys are stale leftovers and must not overwrite this device's
+    // local/system defaults (issue #709).
+    if (settings.sync_settings === 'false') {
+      setSyncEnabled(false);
+      return null;
+    }
     // Do not persist a new locale ahead of its dictionary. The provider
     // updates localStorage and the SSR cookie together after it can render.
     if (apply?.setLocale) {
