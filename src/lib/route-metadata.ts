@@ -78,6 +78,13 @@ function safeHttpUrl(value: string | null | undefined): string | null {
   } catch { return null; }
 }
 
+/** Absolute http(s) or site-root-relative path, for song cover images (issue #713). */
+function safeCoverUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  return trimmed.startsWith('/') && !trimmed.startsWith('//') ? trimmed : safeHttpUrl(trimmed);
+}
+
 /**
  * Build the metadata object exported by `generateMetadata`.
  *
@@ -106,11 +113,12 @@ export function buildSongMetadata({
   const name = songTitle(title, artist);
   const description = songDescription(lyricsRaw) || DEFAULT_DESCRIPTION[lang];
   const path = `/songs/${encodeURIComponent(id)}`;
-  // Internal paths become absolute against the request origin; external
-  // covers keep the strict http(s)-only check from safeHttpUrl.
+  // Internal paths (including uploaded covers) become absolute against the
+  // request origin; external covers keep the strict http(s)-only check.
   const absolutePath = (value: string) => siteOrigin ? new URL(value, siteOrigin).href : value;
   const pageUrl = absolutePath(path);
-  const cover = safeHttpUrl(coverUrl);
+  const coverSource = safeCoverUrl(coverUrl);
+  const cover = coverSource ? absolutePath(coverSource) : null;
   // Without a usable cover the cover-image endpoint would fail; the site icon
   // is a safe fallback and calls for Twitter's small summary card.
   const images = [cover ?? absolutePath('/icon-512x512.png')];
