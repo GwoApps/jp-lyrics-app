@@ -1492,6 +1492,23 @@ body {
   text-align: right;
 }
 .lyrics-scroll[data-line-numbers] .lyric-line-number { display: block; }
+/* Issue #715: translation rows live outside the flex line that owns the gutter.
+   Measure the slot + gap on the row (in the source line's font size) and reuse
+   it on the translation so both start at the same x at every font size. */
+.lyrics-scroll > [data-lyric-row]:has(.lyric-translation--with-line-number) {
+  --lyric-number-gutter: 0px;
+}
+.lyrics-scroll[data-line-numbers] > [data-lyric-row]:has(.lyric-translation--with-line-number) {
+  --lyric-number-gutter: calc(2ch + 0.5rem);
+}
+@media (min-width: 640px) {
+  .lyrics-scroll[data-line-numbers] > [data-lyric-row]:has(.lyric-translation--with-line-number) {
+    --lyric-number-gutter: calc(2ch + 0.75rem);
+  }
+}
+.lyric-translation--with-line-number {
+  margin-inline-start: var(--lyric-number-gutter, 0px);
+}
 .lyrics-range-actions {
   position: absolute;
   z-index: 20;

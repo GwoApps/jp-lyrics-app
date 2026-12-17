@@ -92,6 +92,12 @@ export default function FuriganaLineView({
   const sourceLanguage = sourceLyricsLang(readingScheme);
   const translationLanguage = resolveTranslationLang(translationLang);
 
+  // Issue #715: the translation sits outside the flex row that holds the optional
+  // line-number slot. Mark it when a number is available so CSS can give it the
+  // same left inset (or padding) as the source text, without changing the default
+  // layout when line numbers are disabled.
+  const lineNumberClass = visibleLineNumber != null ? ' lyric-translation--with-line-number' : '';
+
   // The lyric line's large line-height (2.2 / 2.8) leaves ~0.6em / 0.9em of
   // half-leading below the text; pull the translation up by that amount so it
   // hugs the original line, then restore the same space underneath so spacing
@@ -100,7 +106,7 @@ export default function FuriganaLineView({
   const translationBlock = translation ? (
     <div
       lang={translationLanguage}
-      className={`lyric-translation select-none -mt-[0.6em] pb-[0.6em] sm:-mt-[0.9em] sm:pb-[0.9em] text-[0.72em] leading-relaxed text-[var(--muted-foreground)]/85 ${debugTs != null ? 'pl-[60px] sm:pl-[72px]' : ''}`}
+      className={`lyric-translation select-none -mt-[0.6em] pb-[0.6em] sm:-mt-[0.9em] sm:pb-[0.9em] text-[0.72em] leading-relaxed text-[var(--muted-foreground)]/85${lineNumberClass}${debugTs != null ? ' pl-[60px] sm:pl-[72px]' : ''}`}
     >
       {translation}
     </div>
@@ -108,7 +114,7 @@ export default function FuriganaLineView({
     // UI placeholder, not lyric content: it stays in the UI language and must
     // NOT inherit the translation's `lang`.
     <div
-      className={`lyric-translation-placeholder select-none -mt-[0.6em] pb-[0.6em] sm:-mt-[0.9em] sm:pb-[0.9em] text-[0.72em] leading-relaxed italic text-[var(--muted-foreground)]/40 ${debugTs != null ? 'pl-[60px] sm:pl-[72px]' : ''}`}
+      className={`lyric-translation-placeholder select-none -mt-[0.6em] pb-[0.6em] sm:-mt-[0.9em] sm:pb-[0.9em] text-[0.72em] leading-relaxed italic text-[var(--muted-foreground)]/40${lineNumberClass}${debugTs != null ? ' pl-[60px] sm:pl-[72px]' : ''}`}
       aria-hidden="true"
     >
       {t('song.untranslatedHint')}
