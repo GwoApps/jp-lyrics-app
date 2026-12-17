@@ -348,3 +348,49 @@ test('ISSUE #672: lightweight restore clears local upload URLs but keeps externa
   assert.equal(uploadArgs.some((v) => v === '/api/songs/song-1/cover-image?v=1'), false);
   assert.equal(externalArgs.includes(spotify.cover_url), true);
 });
+
+test('ISSUE #703: replace restore keeps target cover URLs for lightweight backups', async () => {
+  const raw = JSON.parse(BACKUP);
+  const exported = raw.songs[0];
+  const existingCoverUrl = '/api/songs/song-1/cover-image?v=target';
+  const backupCoverUrl = '/api/songs/song-1/cover-image?v=backup';
+  const snapshot = {
+    title: exported.title, artist: exported.artist, lyrics: exported.lyrics,
+    furigana: JSON.stringify(exported.furigana), reading_scheme: exported.reading_scheme,
+    synced_lyrics: exported.synced_lyrics, translation: JSON.stringify(exported.translation),
+    translation_lang: exported.translation_lang, glossary: JSON.stringify(exported.glossary),
+    translations: JSON.stringify(exported.translations.map((t: { lines: string[] }) => ({
+      ...t, lines: JSON.stringify(t.lines),
+    }))),
+    cover_url: existingCoverUrl, cover_palette: exported.cover_palette,
+    is_public: exported.is_public, created_by: exported.created_by,
+    created_by_name: exported.created_by_name,
+  };
+  const existingRow = { id: SONG.id, updated_at: SONG.updated_at, snapshot: JSON.stringify(snapshot) };
+
+  raw.songs[0].cover_url = backupCoverUrl;
+  const newSong = {
+    ...exported, id: 'song-new', title: 'New Song',
+    metadata: { ...exported.metadata },
+    cover_url: '/api/songs/song-new/cover-image?v=backup',
+  };
+  raw.songs.push(newSong);
+  raw.covers = [];
+  raw.cover_mode = 'omitted';
+
+  const state: FakeState = { executed: [], audits: [] };
+  const res = await loadGet({
+    state,
+    existingRows: [existingRow],
+    body: { action: 'restore', backup: JSON.stringify(raw), mode: 'replace', include_covers: false },
+  }).post();
+  assert.equal(res.status, 200, JSON.stringify(await res.clone().json()));
+  const inserts = state.executed.filter((entry) => entry.sql.startsWith('INSERT INTO songs'));
+  assert.equal(inserts.length, 2);
+  // Existing song keeps the target library's upload URL, not the backup's stale one.
+  assert.equal((inserts[0]!.args ?? []).includes(existingCoverUrl), true);
+  assert.equal((inserts[0]!.args ?? []).includes(backupCoverUrl), false);
+  // New song has no target cover, so the dangling upload URL is cleared.
+  assert.equal((inserts[1]!.args ?? []).includes(newSong.cover_url), false);
+  assert.equal(state.executed.some((entry) => entry.sql.includes('INSERT INTO song_covers')), false);
+});

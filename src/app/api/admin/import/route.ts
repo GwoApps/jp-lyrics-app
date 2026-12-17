@@ -18,6 +18,7 @@ interface ExistingSong {
   id: string;
   checksum: string;
   updated_at: string;
+  coverUrl: string | null;
 }
 
 async function loadExisting(db: unknown): Promise<ExistingSong[]> {
@@ -41,6 +42,9 @@ async function loadExisting(db: unknown): Promise<ExistingSong[]> {
       id: row.id,
       updated_at: row.updated_at,
       checksum: librarySongChecksum(snapshot),
+      coverUrl: typeof snapshot.cover_url === 'string' && snapshot.cover_url.length > 0
+        ? snapshot.cover_url
+        : null,
     };
   }));
 }
@@ -49,13 +53,26 @@ async function saveSongs(
   tx: unknown,
   plan: LibraryImportPlan,
   mode: 'merge' | 'replace',
+  existingSongs: ExistingSong[] = [],
 ): Promise<void> {
   const run = (tx as { run: (q: unknown) => Promise<unknown> }).run;
   // Lightweight backups have no cover bytes. Writing their local upload URL
   // into an empty library would leave a dangling reference, so drop it while
-  // keeping external (Spotify) URLs and the cached palette untouched.
+  // keeping external (Spotify) URLs and the cached palette untouched. In
+  // replace mode a target cover stays intact: the backup has no bytes to
+  // replace it with, and the preview promises existing covers are untouched.
   const omitUploads = plan.coverMode === LIBRARY_EXPORT_COVER_MODE.OMITTED;
+  const existingCovers = new Map(existingSongs.map((song) => [song.id, song.coverUrl]));
   for (const song of plan.document.songs) {
+    const existingCoverUrl = existingCovers.get(song.id) ?? null;
+    let coverUrl = song.cover_url;
+    if (omitUploads) {
+      if (mode === 'replace' && existingCoverUrl !== null) {
+        coverUrl = existingCoverUrl;
+      } else if (isUploadCover(coverUrl ?? '')) {
+        coverUrl = null;
+      }
+    }
     const values = {
       id: song.id,
       title: song.title,
@@ -73,7 +90,7 @@ async function saveSongs(
       lyricsConfidence: song.metadata.lyrics_confidence,
       lyricsNeedsReview: song.lyrics_needs_review,
       lyricsFetchedAt: song.metadata.lyrics_fetched_at,
-      coverUrl: omitUploads && isUploadCover(song.cover_url ?? '') ? null : song.cover_url,
+      coverUrl,
       coverPalette: song.cover_palette,
       spotifyTrackId: song.metadata.spotify_track_id,
       spotifyUri: song.spotify_uri,
@@ -178,12 +195,13 @@ export async function POST(request: NextRequest) {
   };
 
   const db = getDB();
+  let existing: ExistingSong[];
   let plan: LibraryImportPlan;
   try {
     if (typeof body.backup !== 'string' || body.backup.length === 0) {
       throw new LibraryImportError('backup_required');
     }
-    const existing = await loadExisting(db);
+    existing = await loadExisting(db);
     plan = planLibraryImport(body.backup, options, existing);
   } catch (error) {
     return errorResponse(error);
@@ -212,7 +230,7 @@ export async function POST(request: NextRequest) {
 
   try {
     await db.transaction(async (tx: unknown) => {
-      await saveSongs(tx, plan, mode);
+      await saveSongs(tx, plan, mode, existing);
       if (options.includeFavorites) {
         await saveFavoritesAndCollections(tx, plan);
       }
