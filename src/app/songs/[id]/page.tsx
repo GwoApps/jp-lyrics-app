@@ -436,16 +436,20 @@ export default function SongViewPage() {
   const paletteSong = data.song;
   const refreshSong = data.refreshSong;
 
-  /** Persist a freshly extracted palette to the server (skip when unchanged). */
+  /** Persist a freshly extracted palette to the server (editors only; readers keep it in localStorage). */
   const handlePaletteExtracted = useCallback((palette: CoverPalette | null) => {
-    if (!palette || !paletteSong) return;
+    // Readers cannot write; the palette has already been cached locally by useCoverPalette.
+    if (!palette || !paletteSong || paletteSong.permissions?.can_edit !== true) return;
     const server = paletteSong.cover_palette;
     if (server && JSON.stringify(server) === JSON.stringify(palette)) return;
     void fetch(`/api/songs/${id}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ cover_palette: palette }),
-    }).then((res) => res.json()).then((updated) => {
+    }).then((res) => {
+      if (!res.ok) return null;
+      return res.json();
+    }).then((updated) => {
       if (updated?.cover_palette) {
         void refreshSong();
       }
