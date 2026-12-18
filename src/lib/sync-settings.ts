@@ -160,6 +160,11 @@ export function syncSettingsToLocalStorage(settings: SettingsPayload) {
     if (key === 'disable_video_pip') {
       window.dispatchEvent(new CustomEvent('jplrc-disable-video-pip-change', { detail: value === 'true' }));
     }
+    // Issue #707: mirror the disable_video_pip channel so a server-pushed
+    // value takes effect in open tabs and on a fresh device's first screen.
+    if (key === 'auto_cache_lyrics') {
+      window.dispatchEvent(new CustomEvent('jplrc-auto-cache-lyrics-change', { detail: value === 'true' }));
+    }
   }
 }
 

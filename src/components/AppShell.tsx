@@ -11,6 +11,7 @@ import type { Dictionary } from '@/lib/i18n-dictionaries';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 import { useAuthSession } from '@/lib/auth-session';
 import { fetchAndSyncSettings } from '@/lib/sync-settings';
+import { unlockPrecachingForFirstScreen } from '@/lib/song-lyrics-precache';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { APP_REPO_URL } from '@/lib/app-links';
 import { Sun, Moon, Settings } from 'lucide-react';
@@ -173,7 +174,13 @@ function BootstrapSettingsSync() {
 
   useEffect(() => {
     if (!session?.user) return;
-    void fetchAndSyncSettings({ setTheme, setLocale });
+    // Issue #707: hold speculative precaching until the server preference is
+    // known. A saved `false` closes the switch through the change event before
+    // the hold is released, so no first-screen request can slip through.
+    // fetchAndSyncSettings may return null synchronously (sync disabled), so
+    // wrap it before attaching the release.
+    void Promise.resolve(fetchAndSyncSettings({ setTheme, setLocale }))
+      .finally(unlockPrecachingForFirstScreen);
   }, [session?.user, setTheme, setLocale]);
 
   return null;

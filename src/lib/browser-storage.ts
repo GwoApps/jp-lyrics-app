@@ -54,6 +54,15 @@ export function useStoredString(key: string): string | null {
 }
 
 /**
+ * Same hydration-safe read as `useStoredString`, but also exposed for callers
+ * that need to distinguish "unset" (server preference still unknown) from the
+ * parsed default. No new storage channel: it reads the same snapshot.
+ */
+export function useRawStoredString(key: string): string | null {
+  return useStoredString(key);
+}
+
+/**
  * A preference backed by `localStorage`, safe to render on the server.
  *
  * - `parse(raw)` maps the stored string (or `null`) to a usable value, so the

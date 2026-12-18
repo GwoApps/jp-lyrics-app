@@ -1,7 +1,7 @@
 'use client';
 
-import type { Dispatch, SetStateAction } from 'react';
-import { useStoredPreference } from '@/lib/browser-storage';
+import { useEffect, type Dispatch, type SetStateAction } from 'react';
+import { useRawStoredString, useStoredPreference } from '@/lib/browser-storage';
 import {
   AUTO_CACHE_LYRICS_LS_KEY,
   setPrecachingEnabled,
@@ -25,8 +25,22 @@ export function useLyricsAutoCache(): readonly [boolean, Dispatch<SetStateAction
     AUTO_CACHE_LYRICS_LS_KEY,
     parseAutoCacheLyrics,
   );
-  // A switch arriving from the server (settings page / another tab) must take
-  // effect immediately; `useStoredPreference` re-renders on every write.
-  setPrecachingEnabled(enabled);
+  const stored = useRawStoredString(AUTO_CACHE_LYRICS_LS_KEY);
+  // The library page may be mounted before the preference is known. Keep the
+  // module gate closed (see song-lyrics-precache) until a value is available:
+  // local storage after hydration, or the server sync event before that.
+  useEffect(() => {
+    if (stored !== null) setPrecachingEnabled(enabled);
+  }, [enabled, stored]);
+
+  useEffect(() => {
+    const onSyncedSetting = (event: Event) => {
+      const value = (event as CustomEvent<boolean>).detail;
+      if (typeof value === 'boolean') setPrecachingEnabled(value);
+    };
+    window.addEventListener('jplrc-auto-cache-lyrics-change', onSyncedSetting);
+    return () => window.removeEventListener('jplrc-auto-cache-lyrics-change', onSyncedSetting);
+  }, []);
+
   return [enabled, setEnabled];
 }

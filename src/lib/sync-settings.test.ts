@@ -93,3 +93,35 @@ test('a server-side off switch only turns this device off and applies nothing el
     Object.defineProperty(globalThis, 'window', { value: previousWindow, configurable: true });
   }
 });
+
+
+test('syncing a server auto_cache_lyrics value fires the shared change event (issue #707)', async () => {
+  const { syncSettingsToLocalStorage } = await import('./sync-settings.ts');
+  const previousWindow = globalThis.window;
+  const previousStorage = globalThis.localStorage;
+  const store: Record<string, string> = {};
+  const events: { type: string; detail?: boolean }[] = [];
+  Object.defineProperty(globalThis, 'window', {
+    value: {
+      dispatchEvent: (event: { type: string; detail?: boolean }) => { events.push(event); },
+    } as unknown as Window & typeof globalThis,
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, 'localStorage', {
+    value: {
+      getItem: (key: string) => store[key] ?? null,
+      setItem: (key: string, value: string) => { store[key] = value; },
+    },
+    configurable: true,
+  });
+  try {
+    syncSettingsToLocalStorage({ auto_cache_lyrics: 'false' });
+    assert.equal(store['jplrc-auto-cache-lyrics'], 'false');
+    assert.equal(events.length, 1);
+    assert.equal(events[0].type, 'jplrc-auto-cache-lyrics-change');
+    assert.equal(events[0].detail, false);
+  } finally {
+    Object.defineProperty(globalThis, 'localStorage', { value: previousStorage, configurable: true });
+    Object.defineProperty(globalThis, 'window', { value: previousWindow, configurable: true });
+  }
+});

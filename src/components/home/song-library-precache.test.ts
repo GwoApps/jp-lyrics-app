@@ -38,3 +38,12 @@ test('the reader opt-out gates both visible-range and hover precache paths', () 
   assert.match(source, /onPrefetch=\{\(\) => precacheSongLyrics\(song\.id\)\}/);
   assert.match(source, /autoCacheLyrics=\{autoCacheLyrics\}/);
 });
+
+
+test('the first-screen hold is released only after the settings read settles', () => {
+  const shell = readFileSync(new URL('../AppShell.tsx', import.meta.url), 'utf8');
+  assert.match(shell, /Promise\.resolve\(fetchAndSyncSettings\(\{ setTheme, setLocale \}\)\)\s*\.finally\(unlockPrecachingForFirstScreen\)/);
+  const precache = readFileSync(new URL('../../lib/song-lyrics-precache.ts', import.meta.url), 'utf8');
+  assert.match(precache, /let firstScreenUnlocked = typeof window === 'undefined'/);
+  assert.match(precache, /!precacheEnabled \|\| !firstScreenUnlocked/);
+});
