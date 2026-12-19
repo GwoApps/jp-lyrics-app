@@ -43,7 +43,7 @@ export default function SortableProviderRow({ p, testResult, dragging, onMoveUp,
         dragging ? 'border-[var(--primary)] opacity-30' : 'border-[var(--border)]'
       }`}
     >
-      <div className="flex items-center gap-2">
+      <div className="flex min-w-0 flex-wrap items-center gap-2">
         <button
           ref={setActivatorNodeRef}
           type="button"
@@ -56,17 +56,17 @@ export default function SortableProviderRow({ p, testResult, dragging, onMoveUp,
           <GripVertical className="h-4 w-4" />
         </button>
         <ProviderRowSummary p={p} />
-        <span className="ml-auto inline-flex shrink-0 items-center gap-1">
+        <span className="ml-auto inline-flex min-w-0 flex-wrap items-center justify-end gap-1">
           <button type="button" onClick={onMoveUp} aria-label={t('admin.lyricsProviderMoveUp')}
             className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)]"><ChevronUp className="h-3.5 w-3.5" /></button>
           <button type="button" onClick={onMoveDown} aria-label={t('admin.lyricsProviderMoveDown')}
             className="rounded p-1 text-[var(--muted-foreground)] hover:bg-[var(--muted)]"><ChevronDown className="h-3.5 w-3.5" /></button>
           <button type="button" onClick={onToggle}
-            className={`rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${p.enabled ? 'bg-[var(--success)]/15 text-[var(--success)]' : 'bg-[var(--muted)] text-[var(--muted-foreground)]'}`}>
+            className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-medium transition-colors ${p.enabled ? 'bg-[var(--success)]/15 text-[var(--success)]' : 'bg-[var(--muted)] text-[var(--muted-foreground)]'}`}>
             {p.enabled ? t('admin.lyricsProviderEnabled') : t('admin.lyricsProviderDisabled')}
           </button>
           <button type="button" onClick={onEdit} aria-label={t('common.edit')}
-            className="inline-flex items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--card)] p-1.5 text-[11px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] sm:px-2 sm:py-1">
+            className="inline-flex shrink-0 items-center gap-1 rounded-md border border-[var(--border)] bg-[var(--card)] p-1.5 text-[11px] font-medium text-[var(--foreground)] transition-colors hover:bg-[var(--muted)] sm:px-2 sm:py-1">
             <Pencil className="h-3 w-3" />
             <span className="hidden sm:inline">{t('common.edit')}</span>
           </button>
@@ -203,7 +203,7 @@ export function ProviderRowSummary({ p }: { p: ProviderWire }) {
       <span className={`inline-flex h-4 w-4 shrink-0 items-center justify-center`}>
         <span className={`h-2 w-2 rounded-full ${p.enabled ? 'bg-[var(--success)]' : 'bg-[var(--muted-foreground)]/40'}`} />
       </span>
-      <span className="truncate text-sm font-medium">{p.name}</span>
+      <span className="min-w-0 flex-1 truncate text-sm font-medium">{p.name}</span>
       <span className={`inline-flex shrink-0 items-center rounded-full px-2 py-0.5 text-[10px] font-medium ${
         p.kind === 'builtin'
           ? 'bg-[var(--primary)]/10 text-[var(--primary)]'
