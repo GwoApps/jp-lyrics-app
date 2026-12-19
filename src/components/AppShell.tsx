@@ -18,6 +18,7 @@ import { Sun, Moon, Settings } from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
 import AppMetadataSync from '@/components/AppMetadataSync';
 import ServiceWorkerUpdate from '@/components/ServiceWorkerUpdate';
+import { ADMIN_TODO_COUNT_EVENT, type AdminTodoCountDetail, parseAdminTodoCount } from '@/lib/admin-todo-count';
 
 function Nav() {
   const { t } = useI18n();
@@ -30,23 +31,28 @@ function Nav() {
   const showAdmin = spotifyConnected && isAdmin;
 
   // Pending-queue count for the 管理 badge. null = unknown (no badge); the
-  // count refreshes on mount/login and whenever the route changes, so leaving
-  // the admin console updates the badge after queue changes.
+  // count refreshes on route changes and whenever an admin action broadcasts
+  // a new one, so the badge stays current while staying in the console.
   const [todoCount, setTodoCount] = useState<number | null>(null);
   const pathname = usePathname();
   useEffect(() => {
     if (!showAdmin) return;
     let cancelled = false;
     fetch('/api/admin/todo-count')
-      .then((res) => (res.ok ? res.json() as Promise<{ count?: number }> : null))
+      .then((res) => (res.ok ? res.json() as Promise<unknown> : null))
       .then((data) => {
-        if (!cancelled) setTodoCount(typeof data?.count === 'number' ? data.count : null);
+        if (!cancelled) setTodoCount(parseAdminTodoCount(data));
       })
       .catch(() => {
         if (!cancelled) setTodoCount(null);
       });
+    const onAdminCount = (event: Event) => {
+      if (!cancelled) setTodoCount((event as CustomEvent<AdminTodoCountDetail>).detail.count);
+    };
+    window.addEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
     return () => {
       cancelled = true;
+      window.removeEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
     };
   }, [showAdmin, pathname]);
 

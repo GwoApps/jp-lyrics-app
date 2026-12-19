@@ -32,6 +32,7 @@ import {
   buildAdminUrl,
   type AdminSystemSection,
 } from '@/lib/admin-routing';
+import { ADMIN_TODO_COUNT_EVENT, type AdminTodoCountDetail, parseAdminTodoCount, refreshAdminTodoCount } from '@/lib/admin-todo-count';
 
 const PAGE_LIMIT = 25;
 
@@ -303,11 +304,10 @@ export default function AdminPage() {
         // Update the content list in place with the merged summary so quality
         // fields never disappear; the queue advances via advanceQueue().
         setSongs((prev) => prev.map((s) => (s.id === song.id ? { ...s, ...updated } : s)));
-        // Approving/rejecting clears a pending item, so the queue-wide total
-        // watched by the 待办 badge and the 内容 footer hint must follow.
+        // Approving/rejecting clears a pending item, so both the in-page 待办
+        // badge and the topbar 管理 badge must follow the authoritative count.
         if (action === 'approve_public' || action === 'reject_public') {
-          setQueueTotalLoaded(true);
-          setQueueTotal((n) => Math.max(0, n - 1));
+          void refreshAdminTodoCount();
         }
         if (action === 'approve_public') showToast('success', t('admin.approved'));
         else if (action === 'reject_public') showToast('success', t('admin.rejected'));
@@ -401,15 +401,30 @@ export default function AdminPage() {
     if (queueTotalLoaded) return;
     let cancelled = false;
     fetch('/api/admin/todo-count')
-      .then((res) => (res.ok ? res.json() as Promise<{ count?: number }> : null))
+      .then((res) => (res.ok ? res.json() as Promise<unknown> : null))
       .then((data) => {
-        if (cancelled || typeof data?.count !== 'number') return;
+        if (cancelled) return;
+        const count = parseAdminTodoCount(data);
+        if (count === null) return;
         setQueueTotalLoaded(true);
-        setQueueTotal(data.count);
+        setQueueTotal(count);
       })
       .catch(() => { /* keep the per-page fallback */ });
     return () => { cancelled = true; };
   }, [session, isAdmin, view, queueTotalLoaded]);
+
+  // An action may be issued from 内容 while the queue is not mounted. Keep this
+  // page's badge in step with the topbar without adding a caller-facing prop.
+  useEffect(() => {
+    if (session === null || !isAdmin) return;
+    const onAdminCount = (event: Event) => {
+      const count = (event as CustomEvent<AdminTodoCountDetail>).detail.count;
+      setQueueTotalLoaded(true);
+      setQueueTotal(count);
+    };
+    window.addEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
+    return () => window.removeEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
+  }, [session, isAdmin]);
 
   const applySongFilters = useCallback((updates: Record<string, string | null>) => {
     setParam({ ...updates, cursor: null, prev: null });
@@ -659,6 +674,7 @@ export default function AdminPage() {
       });
       if (res.ok) {
         setSongs((prev) => prev.filter((s) => s.id !== deleteSongTarget.id));
+        void refreshAdminTodoCount();
         showToast('success', t('admin.songDeleted'));
       } else {
         const err = await res.json().catch(() => ({}));
