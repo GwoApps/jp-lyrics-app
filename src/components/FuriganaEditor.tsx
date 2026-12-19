@@ -7,6 +7,7 @@ import ConfirmDialog from '@/components/ConfirmDialog';
 import { getCantoneseReadingCandidates } from '@/lib/lyrics-reading';
 import { getJapaneseReadingContext } from '@/lib/japanese-reading-context';
 import { isImeComposing } from '@/lib/ime';
+import { sourceLineVisibleNumber } from '@/lib/shared-line';
 
 interface FuriganaEditorProps {
   lines: FuriganaLine[];
@@ -325,6 +326,10 @@ export default function FuriganaEditor({ lines, rawLines, onChange, readingSchem
   }, [active, activeSeg, reading, lines, onChange]);
 
   const hasAnyReading = lines.some((line) => line.segments.some((seg) => seg.reading));
+  const lineNumbers = useMemo(
+    () => lines.map((_, li) => sourceLineVisibleNumber(rawLines?.join('\n'), li)),
+    [lines, rawLines],
+  );
 
   return (
     <div className="space-y-4">
@@ -355,7 +360,7 @@ export default function FuriganaEditor({ lines, rawLines, onChange, readingSchem
           >
             <div className="mb-2 flex items-center justify-between gap-3">
               <span className="shrink-0 text-[10px] font-medium uppercase tracking-wider text-[var(--muted-foreground)]">
-                {t('furigana.line', { n: String(li + 1) })}
+                {t('furigana.line', { n: String(lineNumbers[li] ?? li + 1) })}
               </span>
               {raw !== undefined && (
                 <span className="truncate text-xs text-[var(--muted-foreground)]/70">{raw}</span>

@@ -9,6 +9,7 @@ import { useI18n } from '@/lib/i18n';
 import { normalizeReadingScheme } from '@/lib/lyrics-reading';
 import { normalizeJapaneseFuriganaLines } from '@/lib/japanese-kanji-reading';
 import { furiganaLineEditorBase } from '@/lib/furigana-validation';
+import { sourceLineVisibleNumber } from '@/lib/shared-line';
 import type { FuriganaLine, SongData } from '@/lib/types';
 
 interface FuriganaLineDialogProps {
@@ -50,6 +51,8 @@ export default function FuriganaLineDialog({
   const readingScheme = normalizeReadingScheme(song.reading_scheme);
   const sourceLyrics = song.lyrics_raw ?? '';
   const rawLines = useMemo(() => (sourceLyrics ? sourceLyrics.split('\n') : []), [sourceLyrics]);
+  const visibleNumber = sourceLineVisibleNumber(sourceLyrics, lineIndex);
+  const displayNumber = visibleNumber ?? lineIndex + 1;
 
   // Snapshot the draft on open; a background refresh must not replace edits.
   const [base] = useState(() => {
@@ -115,7 +118,7 @@ export default function FuriganaLineDialog({
       <Dialog
         open={open}
         onClose={requestClose}
-        title={t('furigana.lineDialogTitle', { n: String(lineIndex + 1) })}
+        title={t('furigana.lineDialogTitle', { n: String(displayNumber) })}
         initialFocusRef={closeRef}
         className="max-w-2xl overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--card)] p-0 shadow-2xl"
       >
@@ -125,7 +128,7 @@ export default function FuriganaLineDialog({
           </span>
           <div className="min-w-0 flex-1">
             <h2 id={titleId} className="truncate text-sm font-semibold">
-              {t('furigana.lineDialogTitle', { n: String(lineIndex + 1) })}
+              {t('furigana.lineDialogTitle', { n: String(displayNumber) })}
             </h2>
             <p className="truncate text-xs text-[var(--muted-foreground)]">{t('furigana.lineDialogSubtitle')}</p>
           </div>
