@@ -55,7 +55,7 @@ interface SongRow {
   is_public: number;
 }
 
-function loadRoute(opts: { song?: Partial<SongRow>; translations?: { lang: string; lines: string }[] } = {}) {
+function loadRoute(opts: { song?: Partial<SongRow>; translations?: { lang: string; lines: string }[]; acceptLanguage?: string; cookieLocale?: string } = {}) {
   const exports: { GET?: (request: unknown, ctx: unknown) => Promise<Response> } = {};
   const song: SongRow = {
     title: 'Song',
@@ -125,7 +125,11 @@ function loadRoute(opts: { song?: Partial<SongRow>; translations?: { lang: strin
 
   return {
     get: (query: string) => exports.GET!(
-      { nextUrl: new URL(`http://localhost/api/songs/x/export?${query}`) },
+      {
+        nextUrl: new URL(`http://localhost/api/songs/x/export?${query}`),
+        cookies: { get: () => opts.cookieLocale ? { value: opts.cookieLocale } : undefined },
+        headers: { get: () => opts.acceptLanguage ?? null },
+      },
       { params: Promise.resolve({ id: 'song-1' }) },
     ),
   };
@@ -173,4 +177,31 @@ test('ISSUE #700: an empty legacy mirror still exports the stored default-langua
   const txt = await (await route.get('format=txt&include_translation=1&reading=none')).text();
   assert.match(txt, /樱花飞舞/);
   assert.doesNotMatch(txt, /# Translations by language/);
+});
+
+test('ISSUE #716: export route localizes CSV headers from cookie / Accept-Language', async () => {
+  const header = async (route: ReturnType<typeof loadRoute>) =>
+    (await (await route.get('format=csv&include_translation=0&reading=none')).text()).replace(/^\ufeff/, '').split('\r\n')[0];
+
+  // Accept-Language is used when there is no stored locale cookie.
+  assert.equal(await header(loadRoute({ acceptLanguage: 'ja-JP,ja;q=0.9' })), '"行番号","原文","読み"');
+  assert.equal(await header(loadRoute({ acceptLanguage: 'zh-TW,zh;q=0.8' })), '"行號","原文","讀音"');
+  assert.equal(await header(loadRoute({ acceptLanguage: 'en-US,en;q=0.9' })), '"Line","Original","Reading"');
+
+  // The jplrc-locale cookie wins over the header, exactly like the SSR layout.
+  assert.equal(
+    await header(loadRoute({ cookieLocale: 'zh-CN', acceptLanguage: 'ja-JP' })),
+    '"行号","原文","读音"',
+  );
+  // Unknown cookie values fall back to the same Accept-Language resolution.
+  assert.equal(
+    await header(loadRoute({ cookieLocale: 'fr-FR', acceptLanguage: 'en-US' })),
+    '"Line","Original","Reading"',
+  );
+  // Nothing known → zh-CN fallback.
+  assert.equal(await header(loadRoute()), '"行号","原文","读音"');
+
+  // Other formats are unaffected by the locale.
+  const txt = await (await loadRoute({ acceptLanguage: 'ja-JP' }).get('format=txt&reading=none')).text();
+  assert.equal(txt, '桜が舞う\n\n明日へ');
 });

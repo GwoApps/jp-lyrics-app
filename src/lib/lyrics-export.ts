@@ -8,6 +8,7 @@
  */
 
 import type { FuriganaLine, FuriganaSegment, ReadingScheme } from './types.ts';
+import type { Locale } from './locale.ts';
 import { applyParticleReadings, normalizeFuriganaSegments, resolveFuriganaReading, romanizeLyricsReading } from './romaji.ts';
 import { parseTranslationCache } from './translation/parse.ts';
 import { LRC_LEADING_TIMESTAMPS_REGEX, extractLrcMetadata, isLrcMetadataLine, stripLrcTimestampsFromLine } from './lrc.ts';
@@ -44,6 +45,9 @@ export interface ExportOptions {
   format: ExportFormat;
   /** When true the translated line is paired with each source line. */
   includeTranslation: boolean;
+  /** UI locale used for CSV headers only (issue #716). When omitted the CSV
+   * keeps its historical English header, so existing callers are unaffected. */
+  locale?: Locale;
   /**
    * Reading mode for `.txt` / `.html` / `.csv`. `.lrc` always emits the raw synced
    * timeline and ignores this option; when `includeTranslation` is set it
@@ -298,6 +302,18 @@ function csvCell(value: string): string {
 }
 
 /**
+ * CSV-only header labels for the four UI locales (issue #716). Kept local so
+ * the user-facing i18n dictionaries and their callers stay untouched; only the
+ * exported header cells change — column order, BOM, CRLF and row content do not.
+ */
+const CSV_HEADER: Record<Locale, Record<'line' | 'original' | 'furigana' | 'romaji' | 'reading' | 'translation', string>> = {
+  'zh-CN': { line: '行号', original: '原文', furigana: '注音', romaji: '罗马字', reading: '读音', translation: '译文' },
+  'zh-TW': { line: '行號', original: '原文', furigana: '注音', romaji: '羅馬字', reading: '讀音', translation: '譯文' },
+  ja: { line: '行番号', original: '原文', furigana: 'ふりがな', romaji: 'ローマ字', reading: '読み', translation: '翻訳' },
+  en: { line: 'Line', original: 'Original', furigana: 'Furigana', romaji: 'Romaji', reading: 'Reading', translation: 'Translation' },
+};
+
+/**
  * Build the review table: one row per `lyrics_raw` line, so blank separator
  * rows stay in place (issue #501) instead of being merged away. The reading
  * column follows the selected mode; CSV rows always carry the original source
@@ -308,6 +324,7 @@ export function buildReviewCsvExport(
   song: ExportSongData,
   includeTranslation: boolean,
   readingMode: ExportReadingMode,
+  locale?: Locale,
 ): string {
   const furiganaLines = parseFuriganaLines(song.lyrics_furigana);
   const translationEntries = includeTranslation ? collectTranslations(song) : [];
@@ -333,9 +350,12 @@ export function buildReviewCsvExport(
     ]);
   });
 
-  const header = ['Line', 'Original', readingMode === 'none' ? 'Furigana' : readingMode === 'romaji' ? 'Romaji' : 'Reading',
+  const labels = locale ? CSV_HEADER[locale] ?? CSV_HEADER.en : CSV_HEADER.en;
+  const header = [labels.line, labels.original,
+    readingMode === 'none' ? labels.furigana : readingMode === 'romaji' ? labels.romaji : labels.reading,
     ...(includeTranslation
-      ? translationEntries.map((entry, i) => (i === 0 ? 'Translation' : `Translation (${translationLabel(entry.lang)})`))
+      ? translationEntries.map((entry, i) =>
+        (i === 0 ? labels.translation : `${labels.translation} (${translationLabel(entry.lang)})`))
       : [])];
   return `\ufeff${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
@@ -492,7 +512,7 @@ export class ExportError extends Error {
 
 /** Render the export for the given song + options. */
 export function buildExport(song: ExportSongData, options: ExportOptions): ExportResult {
-  const { format, includeTranslation, reading = 'none' } = options;
+  const { format, includeTranslation, reading = 'none', locale } = options;
 
   if (format === 'lrc') {
     let body = song.lyrics_synced ?? '';
@@ -535,7 +555,7 @@ export function buildExport(song: ExportSongData, options: ExportOptions): Expor
 
   if (format === 'csv') {
     return {
-      body: buildReviewCsvExport(song, includeTranslation, reading === 'romaji' ? 'romaji' : 'furigana'),
+      body: buildReviewCsvExport(song, includeTranslation, reading === 'romaji' ? 'romaji' : 'furigana', locale),
       contentType: 'text/csv; charset=utf-8',
       extension: 'csv',
     };

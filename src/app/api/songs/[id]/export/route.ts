@@ -14,6 +14,20 @@ import {
   type ExportResult,
 } from '@/lib/lyrics-export';
 import { ensureSongTranslations } from '@/lib/song-translations';
+import { asLocale, localeFromLanguages, LOCALE_COOKIE, type Locale } from '@/lib/locale';
+
+/**
+ * Same cookie → Accept-Language precedence as the SSR layout (issue #419),
+ * resolved from the request object so it works in a route handler and in tests.
+ */
+function resolveExportLocale(request: NextRequest): Locale {
+  const chosen = request.cookies?.get(LOCALE_COOKIE)?.value;
+  if (chosen && asLocale(chosen) === chosen) return asLocale(chosen);
+  const header = request.headers?.get('accept-language') ?? null;
+  return localeFromLanguages(header
+    ? header.split(',').map((part: string) => part.split(';')[0].trim()).filter(Boolean)
+    : []);
+}
 
 export async function GET(
   request: NextRequest,
@@ -22,6 +36,7 @@ export async function GET(
   const db = getDB();
   const { id } = await params;
   const user = await getAuthUser(request);
+  const locale = resolveExportLocale(request);
 
   const formatParam = request.nextUrl.searchParams.get('format') || 'text';
   const format: ExportFormat = formatParam === 'lrc' || formatParam === 'html' || formatParam === 'csv' ? formatParam : 'text';
@@ -85,7 +100,7 @@ export async function GET(
         allTranslations,
         reading_scheme: normalizeReadingScheme(song.reading_scheme),
       },
-      { format, includeTranslation, reading },
+      { format, includeTranslation, reading, locale },
     );
   } catch (error) {
     if (error instanceof ExportError) {
