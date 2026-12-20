@@ -32,24 +32,28 @@ export interface SsrArtistPayload {
 }
 
 /**
- * Derive the payload from rows the caller already filtered with the public
- * (anonymous) ACL. A row qualifies when its `artist` credits include `name`
- * and it is public (`is_public = 1`); legacy owner-only rows are excluded.
- * Names stay verbatim; only hrefs are percent-encoded.
+ * Derive the payload from rows the caller already ACL-filtered. A row qualifies
+ * when its `artist` credits include `name` and, by default, it is public
+ * (`is_public = 1`); legacy owner-only rows are excluded from anonymous HTML.
+ * Viewer-scoped callers pass `publicOnly: false` because `songVisibilityWhere`
+ * already applied the session ACL (so private titles can be shown to their
+ * owner). Names stay verbatim; only hrefs are percent-encoded.
  */
 export function buildSsrArtist({
   name,
   songs,
   limit = SSR_ARTIST_SONG_LIMIT,
+  publicOnly = true,
 }: {
   name: string;
   songs: readonly Pick<SongItem, 'id' | 'title' | 'artist' | 'is_public' | 'spotify_album'>[];
   limit?: number;
+  publicOnly?: boolean;
 }): SsrArtistPayload | null {
   const value = (name ?? '').trim();
   const key = artistKey(value);
   if (!key) return null;
-  const matching = songs.filter((song) => song.is_public === 1
+  const matching = songs.filter((song) => (!publicOnly || song.is_public === 1)
     && splitArtists(song.artist).some((token) => artistKey(token) === key));
   if (!matching.length) return null;
   // Mirror groupSongsByArtist: keep the smallest credited spelling so the

@@ -1,4 +1,10 @@
 # https://developers.cloudflare.com/workers/static-assets/headers
+# Private artist pages render first-paint songs for the current viewer, so the
+# HTML must never be kept by a shared cache (issue #720). Next.js routes also
+# emit this through next.config.ts headers().
+/artists/*
+  Cache-Control: private, no-store
+
 # https://opennext.js.org/cloudflare/caching#static-assets-caching
 /_next/static/*
   Cache-Control: public,max-age=31536000,immutable

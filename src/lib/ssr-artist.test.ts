@@ -32,6 +32,16 @@ test('public rows never leak private titles; unknown or empty artists yield no p
   assert.equal(buildSsrArtist({ name: 'HACHI', songs: [] }), null);
 });
 
+test('viewer-scoped payload can include ACL-filtered private rows when publicOnly is false', () => {
+  const payload = buildSsrArtist({
+    name: 'DUSTCELL',
+    songs: [song('p', 'DUSTCELL', 0), song('q', 'OTHER', 0)],
+    publicOnly: false,
+  });
+  assert.deepEqual(payload?.songs.map((entry) => entry.id), ['p']);
+  assert.equal(payload?.songCount, 1);
+});
+
 test('original spelling is preserved and the first paint is bounded', () => {
   const payload = buildSsrArtist({ name: 'hachi', songs: [song('1', 'HACHI')] });
   assert.equal(payload?.name, 'HACHI');

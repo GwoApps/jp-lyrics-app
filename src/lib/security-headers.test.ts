@@ -80,6 +80,15 @@ test('next.config.ts applies the security header set to every route', () => {
   assert.match(config, /headers:\s*SECURITY_HEADERS/);
 });
 
+test('artist page HTML is excluded from shared caches', () => {
+  const config = readFileSync(NEXT_CONFIG, 'utf8');
+  assert.match(config, /source:\s*['"]\/artists\/:name\*['"]/);
+  assert.match(config, /value:\s*['"]private, no-store['"]/);
+  const headersFile = readFileSync(HEADERS_FILE, 'utf8');
+  const artistRule = headersFile.split(/\n\s*\n/).find((block) => block.includes('/artists/*')) ?? '';
+  assert.match(artistRule, /Cache-Control: private, no-store/);
+});
+
 test('CSP report content type detection accepts both report formats', () => {
   assert.ok(isCspReportContentType('application/csp-report'));
   assert.ok(isCspReportContentType('application/csp-report; charset=utf-8'));
