@@ -185,6 +185,16 @@ export default function PlaylistImportDialog({ open, onImported, onClose }: Play
     }
   }, [persistResume, refreshSongList]);
 
+  /**
+   * Stop the chunk loop on a network interruption without deleting the resume
+   * point — the alert promises the progress is saved and can be continued later.
+   * Only completion, cancellation or an explicit clear removes it.
+   */
+  const interruptImport = useCallback(() => {
+    setImporting(false);
+    cancelRef.current = false;
+  }, []);
+
   /** Process chunks until the job completes or the user cancels. */
   const runImport = useCallback(async (jobId: string, total: number, startOffset: number, seedResults: PlaylistTrackResult[] = []) => {
     // Mirrors the server cursor: `offset` starts on a chunk boundary and hops by
@@ -229,7 +239,7 @@ export default function PlaylistImportDialog({ open, onImported, onClose }: Play
           continue;
         }
         setAlert({ message: t('home.playlistImportNetworkError') });
-        await finishImport(lastSummary, accumulated);
+        interruptImport();
         return;
       }
 
@@ -282,7 +292,7 @@ export default function PlaylistImportDialog({ open, onImported, onClose }: Play
       return;
     }
     await finishImport(lastSummary, accumulated);
-  }, [finishImport, persistResume, t]);
+  }, [finishImport, interruptImport, persistResume, t]);
 
   const handleImport = async () => {
     if (!url.trim() || importing) return;
