@@ -1061,6 +1061,8 @@
     "systemBackupExporting": "Exporting…",
     "systemBackupNoCoversButton": "Export without uploaded covers",
     "systemBackupNoCoversHint": "Full backup is the default. Use the lightweight export for a smaller, lyrics-only archive — it deliberately omits uploaded cover images (Spotify/external cover links and palettes are kept).",
+    "systemBackupExportFailed": "Backup export failed. Please try again later.",
+    "systemBackupExportForbidden": "Only an administrator can export a backup.",
     "restoreLightweightBackupWarning": "This is a lightweight backup without uploaded cover artwork. Existing covers in the target library will be left untouched; the originals cannot be restored from this file.",
     "systemRestoreButton": "Restore backup",
     "systemRestoreTitle": "Restore a full-library backup",

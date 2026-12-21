@@ -106,7 +106,7 @@ function mount(options: { fetchImpl?: () => Promise<unknown> } = {}) {
   // lyricsProvidersOpen(6), backupText(7), restoreMode(8), includeFavorites(9),
   // includeCovers(10), selectedSongIds(11), availableSongs(12), songFilter(13),
   // restoreFile(14), restoreFileBusy(15), restoreFileDragging(16), restorePlan(17),
-  // restoreBusy(18), restoreError(19), flashSection(20)
+  // restoreBusy(18), restoreError(19), flashSection(20), exportError(21)
   states[0] = SYSTEM_DATA;
   states[1] = false;
   states[5] = true;
@@ -210,4 +210,38 @@ test('an unknown server error code falls back to the generic restore message', a
   await (confirmButton.props.onClick as () => Promise<void>)();
   await new Promise((resolve) => setTimeout(resolve, 0));
   assert.equal(app.states[19], 'admin.restoreFailed');
+});
+
+/**
+ * ISSUE #714 — a failed full-backup export must stay visible to the admin.
+ * The page previously swallowed both a non-2xx response and a network error,
+ * leaving the retry button looking normal with no clue anything went wrong.
+ */
+test('a non-2xx export shows a localized error and lets the button retry', async () => {
+  const app = mount({
+    fetchImpl: async () => ({ ok: false, json: async () => ({ error: 'export_failed' }) }),
+  });
+  const exportButton = find(app.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.systemBackupButton');
+  await (exportButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  // exportError is the last useState call; an unknown code uses the generic key.
+  assert.equal(app.states[21], 'admin.systemBackupExportFailed');
+  assert.equal(app.states[4], false);
+  assert.ok(nodes(app.tree()).some((n) => n.props.role === 'alert' && textOf(n) === 'admin.systemBackupExportFailed'));
+});
+
+test('a network failure shows the export error; a known code maps to its own copy', async () => {
+  const network = mount({ fetchImpl: async () => { throw new Error('offline'); } });
+  const firstButton = find(network.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.systemBackupNoCoversButton');
+  await (firstButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(network.states[21], 'admin.systemBackupExportFailed');
+
+  const forbidden = mount({
+    fetchImpl: async () => ({ ok: false, json: async () => ({ error: 'forbidden' }) }),
+  });
+  const secondButton = find(forbidden.tree(), (n) => n.type === 'button' && textOf(n) === 'admin.systemBackupButton');
+  await (secondButton.props.onClick as () => Promise<void>)();
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.equal(forbidden.states[21], 'admin.systemBackupExportForbidden');
 });

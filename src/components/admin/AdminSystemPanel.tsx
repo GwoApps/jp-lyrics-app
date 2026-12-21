@@ -28,6 +28,11 @@ const RESTORE_CHANGE_LABEL: Record<string, string> = {
   cover_skip: 'admin.restoreChange_cover_skip',
 };
 
+/** Export endpoint's known refusals; unknown codes use the generic copy. */
+const EXPORT_ERROR_LABEL: Record<string, string> = {
+  forbidden: 'admin.systemBackupExportForbidden',
+};
+
 const RESTORE_REASON_LABEL: Record<string, string> = {
   not_in_library: 'admin.restoreReason_not_in_library',
   checksum_differs: 'admin.restoreReason_checksum_differs',
@@ -153,6 +158,7 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
   const backupFileRef = useRef<HTMLInputElement>(null);
   // Section a deep link asked for (ISSUE #609): scrolled to + flashed once.
   const [flashSection, setFlashSection] = useState<AdminSystemSection | null>(null);
+  const [exportError, setExportError] = useState('');
 
   const load = useCallback(async (silent = false) => {
     if (!silent) {
@@ -231,9 +237,18 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
 
   const handleExport = useCallback(async (lightweight: boolean) => {
     setExporting(true);
+    setExportError('');
     try {
       const res = await fetch(lightweight ? '/api/admin/export?include_covers=0' : '/api/admin/export');
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        // The endpoint may name the refusal; never surface its raw body.
+        const data = await res.json().catch(() => null);
+        const code = typeof data === 'object' && data !== null
+          ? (data as { error?: unknown }).error
+          : undefined;
+        setExportError(t(EXPORT_ERROR_LABEL[typeof code === 'string' ? code : ''] ?? 'admin.systemBackupExportFailed'));
+        return;
+      }
       const blob = await res.blob();
       const header = res.headers.get('Content-Disposition');
       const extended = /filename\*\s*=\s*[^']*'[^']*'([^;]+)/i.exec(header ?? '');
@@ -247,11 +262,11 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
       document.body.removeChild(anchor);
       URL.revokeObjectURL(url);
     } catch {
-      // The button is briefly disabled; a failed download leaves the page intact.
+      setExportError(t('admin.systemBackupExportFailed'));
     } finally {
       setExporting(false);
     }
-  }, []);
+  }, [t]);
 
   const restoreBody = useCallback((action: 'preview' | 'restore') => ({
     action,
@@ -527,6 +542,7 @@ export default function AdminSystemPanel({ openSection = null, onSectionHandled 
         <p className="mt-2 text-[11px] text-[var(--muted-foreground)]/70">
           {t('admin.systemBackupNoCoversHint')}
         </p>
+        {exportError && <p role="alert" className="mt-2 text-xs text-[var(--destructive)]">{exportError}</p>}
         <button
           type="button"
           onClick={() => {

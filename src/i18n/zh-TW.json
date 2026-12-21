@@ -1061,6 +1061,8 @@
     "systemBackupExporting": "正在匯出…",
     "systemBackupNoCoversButton": "匯出不含上傳封面",
     "systemBackupNoCoversHint": "預設匯出完整備份；輕量匯出體積更小，適合只留存歌詞資產——它會跳過上傳封面原件（Spotify 等外鏈與色板仍會保留）。",
+    "systemBackupExportFailed": "備份匯出失敗，請稍後重試。",
+    "systemBackupExportForbidden": "只有管理員可以匯出備份。",
     "restoreLightweightBackupWarning": "這是不含上傳封面的輕量備份。目標庫既有封面不會被覆蓋或刪除，原件無法從該檔還原。",
     "systemRestoreButton": "還原備份",
     "systemRestoreTitle": "還原整庫備份",

@@ -1061,6 +1061,8 @@
     "systemBackupExporting": "書き出し中…",
     "systemBackupNoCoversButton": "アップロード封面なしで書き出す",
     "systemBackupNoCoversHint": "既定は完全バックアップです。軽量書き出しは歌詞資産だけを残すための小さなアーカイブで、アップロードしたカバー画像は除外します（Spotify などの外部リンクとパレットは保持されます）。",
+    "systemBackupExportFailed": "バックアップの書き出しに失敗しました。しばらくしてからもう一度お試しください。",
+    "systemBackupExportForbidden": "バックアップを書き出せるのは管理者のみです。",
     "restoreLightweightBackupWarning": "これはアップロードしたカバー画像を含まない軽量バックアップです。復元先の既存カバーは変更されず、元画像をこのファイルから復元することはできません。",
     "systemRestoreButton": "バックアップを復元",
     "systemRestoreTitle": "全ライブラリのバックアップを復元",
