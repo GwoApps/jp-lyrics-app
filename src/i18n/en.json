@@ -1160,8 +1160,8 @@
     "retranslateConfirmTitle": "Overwrite this line's translation?",
     "retranslateConfirmBody": "Re-translating replaces this line's existing translation with the AI result.",
     "glossaryToggle": "Terminology",
-    "glossaryProofreadHint": "The glossary is injected into later Chinese translations. Fix inconsistent terms here without leaving this page.",
-    "glossaryNonChineseHint": "Only Simplified Chinese translations use the terminology table. Switch the target language to Chinese to edit it."
+    "glossaryProofreadHint": "The glossary is injected into later translations in the same target language. Fix inconsistent terms here without leaving this page.",
+    "glossaryNonChineseHint": "The current target language has no independent glossary; this panel is read-only."
   },
   "settings": {
     "title": "Personal Settings",

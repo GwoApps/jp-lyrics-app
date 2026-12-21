@@ -1160,8 +1160,8 @@
     "retranslateConfirmTitle": "覆蓋此行已有譯文？",
     "retranslateConfirmBody": "重新翻譯會用 AI 結果覆蓋此行已有的譯文。",
     "glossaryToggle": "術語表",
-    "glossaryProofreadHint": "術語表會用於後續的中文翻譯。可在此直接修正譯名不一致，無需離開本頁。",
-    "glossaryNonChineseHint": "術語表僅用於簡體中文翻譯。若要修改，請將目標語言切換為簡體中文。"
+    "glossaryProofreadHint": "術語表會用於後續同一目標語言的翻譯。可在此直接修正譯名不一致，無需離開本頁。",
+    "glossaryNonChineseHint": "目前目標語言沒有獨立的術語表，此處僅供檢視。"
   },
   "settings": {
     "title": "個人設定",

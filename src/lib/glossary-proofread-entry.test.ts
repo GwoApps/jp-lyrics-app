@@ -19,11 +19,12 @@ test('the proofreading page renders the shared glossary panel behind a toggle', 
   mustMatch(/editable=\{song\.permissions\?\.can_edit === true && glossaryEditable\}/, 'panel ignores permissions / language');
 });
 
-test('the panel is scoped to the effective target language (#558)', () => {
-  mustMatch(/lang=\{targetLang \?\? undefined\}/, 'current target language not passed to the panel');
-  mustMatch(/const glossaryEditable = \(targetLang \?\? GLOSSARY_LANG\)\.trim\(\) === GLOSSARY_LANG;/, 'non-Chinese targets are not treated as read-only');
+test('the panel is scoped to the effective target language (#558, #605)', () => {
+  mustMatch(/lang\={targetLang \?\? undefined}/, 'current target language not passed to the panel');
+  mustMatch(/const glossaryEditable = isGlossaryLang\(targetLang \?\? 'zh-CN'\);/, 'glossary languages other than zh-CN are still treated as read-only');
 });
 
 test('a glossary edit invalidates the AI session cache so later slices use the new terms', () => {
-  mustMatch(/sessionGlossaryRef\.current = null;/, 'session glossary cache survives an edit');
+  mustMatch(/if \(isGlossaryLang\(targetLang\)\) \{[\s\S]{0,160}sessionGlossaryRef\.current = null;/, 'unsupported-language edit clears the session glossary cache');
+  mustMatch(/const applyGlossary = useCallback\(\(\) => \{[\s\S]{0,200}\}, \[targetLang\]\);/, 'cache invalidation is keyed to a stale language gate');
 });
