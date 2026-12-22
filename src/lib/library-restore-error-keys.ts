@@ -12,6 +12,7 @@
 export const LIBRARY_RESTORE_ERROR_KEYS: Record<string, string> = {
   // Same copy the picker shows, so both paths name the same limit.
   backup_too_large: 'admin.restoreFileTooLarge',
+  backup_d1_cover_limit: 'admin.restoreD1CoverLimit',
   backup_has_no_covers: 'admin.restoreBackupHasNoCovers',
   backup_has_no_songs: 'admin.restoreBackupHasNoSongs',
   backup_required: 'admin.restoreBackupRequired',

@@ -47,6 +47,15 @@ export interface LibraryImportChange {
   reason: LibraryImportChangeReason;
 }
 
+type RestoreSong = Omit<LibraryExportPayload['songs'][number],
+  'furigana' | 'translation' | 'glossary' | 'translations' | 'translations_by_lang'> & {
+  furigana: string;
+  translation: string;
+  glossary: string;
+  translations: Array<{ lang: string; lines: string; reasoning: string | null; updated_at: string }>;
+};
+type RestoreDocument = Omit<LibraryExportPayload, 'songs'> & { songs: RestoreSong[] };
+
 export interface LibraryImportPlan {
   format: string;
   version: number;
@@ -68,7 +77,7 @@ export interface LibraryImportPlan {
   /** Uploaded-cover inclusion declared by the document; absent on legacy full backups. */
   coverMode?: LibraryExportCoverMode;
   /** Whitelisted, serialisable document used by the write step. */
-  document: LibraryExportPayload;
+  document: RestoreDocument;
 }
 
 export class LibraryImportError extends Error {
@@ -101,7 +110,9 @@ function nullableText(value: unknown, max = MAX_SHORT_STRING): string | null {
 }
 
 function flag(value: unknown, fallback = 0): number {
-  return value === 1 || value === true ? 1 : fallback;
+  if (value === 1 || value === true) return 1;
+  if (value === 0 || value === false) return 0;
+  return fallback;
 }
 
 function finiteNumber(value: unknown, fallback: number): number {
@@ -181,7 +192,7 @@ interface DroppedBackupEntry {
 }
 
 /** Parse and validate a backup, also reporting entries that had to be dropped. */
-function parsePayload(raw: string): { document: LibraryExportPayload; dropped: DroppedBackupEntry[] } {
+function parsePayload(raw: string): { document: RestoreDocument; dropped: DroppedBackupEntry[] } {
   if (new TextEncoder().encode(raw).length > MAX_FILE_BYTES) {
     throw new LibraryImportError('backup_too_large');
   }
@@ -203,7 +214,7 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
 
   const dropped: DroppedBackupEntry[] = [];
   const seenSongIds = new Set<string>();
-  const cleanSongs = songs.map((entry) => {
+  const cleanSongs = songs.map((entry): RestoreSong => {
     if (!isPlainObject(entry)) throw new LibraryImportError('invalid_song');
     const song = isPlainObject(entry.metadata) ? entry.metadata : {};
     const id = text(entry.id, 128);
@@ -305,7 +316,9 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
     const mime = text(entry.mime, 100);
     const data = entry.data;
     if (!validSongIds.has(songId) || !mime || typeof data !== 'string' ||
-        seenCoverIds.has(songId) || data.length > Math.ceil(MAX_COVER_BYTES / 3) * 4) {
+        seenCoverIds.has(songId) || data.length === 0 || data.length % 4 !== 0 ||
+        data.length > Math.ceil(MAX_COVER_BYTES / 3) * 4 ||
+        /[^A-Za-z0-9+/=]/.test(data) || /=.{2}/.test(data) || /=[^=]/.test(data)) {
       dropped.push({ kind: 'cover_skip', id: songId || fallbackId, detail: songId || fallbackId });
       return [];
     }
@@ -318,7 +331,7 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
     : undefined;
   return {
     document: {
-      format: parsed.format as LibraryExportPayload['format'],
+      format: parsed.format,
       version,
       exported_at: text(parsed.exported_at, 64),
       song_count: cleanSongs.length,
@@ -327,7 +340,7 @@ function parsePayload(raw: string): { document: LibraryExportPayload; dropped: D
       collections,
       covers,
       ...(coverMode ? { cover_mode: coverMode } : {}),
-    } as unknown as LibraryExportPayload,
+    },
     dropped,
   };
 }
@@ -374,7 +387,7 @@ function canonicalTranslations(value: unknown): string {
   }).sort((a, b) => a.lang.localeCompare(b.lang)));
 }
 
-function checksum(song: LibraryExportPayload['songs'][number]): string {
+function checksum(song: unknown): string {
   // Compare human-corrected fields only: metadata timestamps may differ
   // between a fresh backup and a merged restore without losing work.
   // Both sides of the comparison may carry a JSON column either as raw TEXT
@@ -468,9 +481,15 @@ export function planLibraryImport(
       changes.push({ kind: 'collection_skip', id: col.id, detail: col.name, reason: 'excluded_by_option' });
     }
   }
+  let coversIncluded = 0;
   if (options.includeCovers) {
     for (const cover of document.covers) {
-      changes.push({ kind: 'cover_set', id: cover.song_id, detail: cover.mime, reason: 'included' });
+      if (options.mode === 'merge' && current.has(cover.song_id)) {
+        changes.push({ kind: 'cover_skip', id: cover.song_id, detail: cover.mime, reason: 'merge_keep' });
+      } else {
+        coversIncluded++;
+        changes.push({ kind: 'cover_set', id: cover.song_id, detail: cover.mime, reason: 'included' });
+      }
     }
   } else {
     for (const cover of document.covers) {
@@ -493,7 +512,7 @@ export function planLibraryImport(
       songs_excluded: songsExcluded,
       favorites: options.includeFavorites ? document.favorites.length : 0,
       collections: options.includeFavorites ? document.collections.length : 0,
-      covers: options.includeCovers ? document.covers.length : 0,
+      covers: coversIncluded,
     },
     changes,
     availableSongs,

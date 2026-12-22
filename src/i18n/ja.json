@@ -1072,6 +1072,7 @@
     "restoreFileDropHint": ".json バックアップをここにドロップするか、下に JSON を貼り付けてください。",
     "restoreFileClear": "クリア",
     "restoreFileTooLarge": "バックアップファイルが大きすぎます（最大 50 MB）。",
+    "restoreD1CoverLimit": "この環境で復元できるカバーは一度に合計 4 MiB、1 枚あたり 1.5 MiB までです。曲の選択を減らすか、カバーの復元をオフにしてください。",
     "restoreFileReadFailed": "バックアップファイルを読み込めませんでした。",
     "restoreSongSearchPlaceholder": "曲名または歌手で絞り込み…",
     "restoreMode": "復元モード",

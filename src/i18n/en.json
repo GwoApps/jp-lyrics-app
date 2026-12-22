@@ -1072,6 +1072,7 @@
     "restoreFileDropHint": "Drop a .json backup here, or paste the JSON below.",
     "restoreFileClear": "Clear",
     "restoreFileTooLarge": "Backup file is too large (max 50 MB).",
+    "restoreD1CoverLimit": "This deployment can restore up to 4 MiB of covers at a time and 1.5 MiB per cover. Select fewer songs or turn off cover restore.",
     "restoreFileReadFailed": "Could not read the backup file.",
     "restoreSongSearchPlaceholder": "Filter songs by title or artist…",
     "restoreMode": "Restore mode",

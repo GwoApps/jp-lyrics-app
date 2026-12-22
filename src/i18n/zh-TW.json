@@ -1072,6 +1072,7 @@
     "restoreFileDropHint": "將 .json 備份拖曳至此，或在下方貼上 JSON。",
     "restoreFileClear": "清除",
     "restoreFileTooLarge": "備份檔案過大（上限 50 MB）。",
+    "restoreD1CoverLimit": "此部署每次最多還原 4 MiB 的封面，單張最多 1.5 MiB。請選擇較少的歌曲，或關閉封面還原。",
     "restoreFileReadFailed": "無法讀取備份檔案。",
     "restoreSongSearchPlaceholder": "按曲名或歌手篩選…",
     "restoreMode": "還原模式",
