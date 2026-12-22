@@ -1,4 +1,6 @@
-import * as cheerio from 'cheerio';
+import { parse, type DefaultTreeAdapterTypes } from 'parse5';
+
+type HtmlNode = DefaultTreeAdapterTypes.Node;
 
 const REQUEST_TIMEOUT_MS = 15_000;
 const MAX_RESPONSE_BYTES = 1_000_000;
@@ -30,15 +32,46 @@ export function isLinkcoreLyricsUrl(value: string): boolean {
   }
 }
 
-export function extractLinkcoreLyricsFromHtml(html: string): string {
-  const $ = cheerio.load(html);
-  const lyricText = $('div.lyric_text').first();
-  if (!lyricText.length) return '';
+function* walkHtml(root: HtmlNode): Generator<HtmlNode> {
+  const pending = [root];
+  while (pending.length > 0) {
+    const node = pending.pop()!;
+    yield node;
+    if ('childNodes' in node) {
+      for (let i = node.childNodes.length - 1; i >= 0; i--) {
+        pending.push(node.childNodes[i]);
+      }
+    }
+  }
+}
 
-  const paragraphs = lyricText.find('p').toArray();
+function textContent(root: HtmlNode): string {
+  const chunks: string[] = [];
+  for (const node of walkHtml(root)) {
+    if ('value' in node && node.nodeName === '#text') chunks.push(node.value);
+  }
+  return chunks.join('');
+}
+
+export function extractLinkcoreLyricsFromHtml(html: string): string {
+  let container: DefaultTreeAdapterTypes.Element | undefined;
+  for (const node of walkHtml(parse(html))) {
+    if (!('tagName' in node) || node.tagName !== 'div') continue;
+    const classes = node.attrs.find(({ name }) => name === 'class')?.value;
+    if (classes?.split(/[\t\n\f\r ]+/).includes('lyric_text')) {
+      container = node;
+      break;
+    }
+  }
+  if (!container) return '';
+
+  const paragraphs: string[] = [];
+  for (const node of walkHtml(container)) {
+    if ('tagName' in node && node.tagName === 'p') paragraphs.push(textContent(node).trim());
+  }
   const lines = paragraphs.length > 0
-    ? paragraphs.map((element) => $(element).text().trim())
-    : lyricText.text().split(/\r?\n/).map((line) => line.trim());
+    ? paragraphs
+    : textContent(container).split(/\r?\n/).map((line) => line.trim());
 
   return lines.join('\n')
     .replace(/\r\n?/g, '\n')
