@@ -49,6 +49,20 @@ async function loadExisting(db: unknown): Promise<ExistingSong[]> {
   }));
 }
 
+/**
+ * Row count of a Drizzle `run()` call: libsql returns `{ rowsAffected }`, D1
+ * returns `{ meta: { changes } }`. `undefined` when the driver reports neither.
+ */
+function rowsAffected(result: unknown): number | undefined {
+  const r = result as {
+    rowsAffected?: unknown; changes?: unknown; meta?: { changes?: unknown };
+  } | null | undefined;
+  if (typeof r?.rowsAffected === 'number') return r.rowsAffected;
+  if (typeof r?.changes === 'number') return r.changes;
+  if (typeof r?.meta?.changes === 'number') return r.meta.changes;
+  return undefined;
+}
+
 async function saveSongs(
   tx: unknown,
   plan: LibraryImportPlan,
@@ -111,12 +125,24 @@ async function saveSongs(
     const columns = keys.map((k) => `"${k}"`).join(', ');
     const placeholders = keys.map(() => '?').join(', ');
     const args = Object.values(values);
-    if (mode === 'replace') {
-      const updates = keys.filter((k) => k !== 'id').map((k) => `"${k}" = excluded."${k}"`).join(', ');
-      await run({ sql: `INSERT INTO songs (${columns}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${updates}`, args });
-    } else {
-      await run({ sql: `INSERT INTO songs (${columns}) VALUES (${placeholders}) ON CONFLICT(id) DO NOTHING`, args });
+    // ISSUE #701: merge keeps an existing song row untouched, so its derived
+    // per-language cache has to be kept untouched as well — only a genuinely
+    // new song writes translations. `DO NOTHING` reports 0 changed rows for a
+    // skipped song and 1 for an inserted one; the write for a new song is
+    // still `DO NOTHING` so a concurrent writer's translation is never
+    // overwritten either. Replace rewrites the song, so it rewrites them too.
+    if (mode === 'merge') {
+      const inserted = await run({ sql: `INSERT INTO songs (${columns}) VALUES (${placeholders}) ON CONFLICT(id) DO NOTHING`, args });
+      if (rowsAffected(inserted) === 0) continue;
+      for (const t of song.translations) {
+        await run(sql`INSERT INTO song_translations (song_id, lang, lines, reasoning, updated_at)
+          VALUES (${song.id}, ${t.lang}, ${t.lines}, ${t.reasoning}, ${t.updated_at})
+          ON CONFLICT(song_id, lang) DO NOTHING`);
+      }
+      continue;
     }
+    const updates = keys.filter((k) => k !== 'id').map((k) => `"${k}" = excluded."${k}"`).join(', ');
+    await run({ sql: `INSERT INTO songs (${columns}) VALUES (${placeholders}) ON CONFLICT(id) DO UPDATE SET ${updates}`, args });
     for (const t of song.translations) {
       await run(sql`INSERT INTO song_translations (song_id, lang, lines, reasoning, updated_at)
         VALUES (${song.id}, ${t.lang}, ${t.lines}, ${t.reasoning}, ${t.updated_at})
