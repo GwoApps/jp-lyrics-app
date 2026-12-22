@@ -140,6 +140,18 @@ test('uploaded covers keep large Twitter cards when a site origin is supplied', 
   assert.deepEqual(meta.twitter.images, ['https://i.scdn.co/image/abc']);
 });
 
+test('uploaded covers with a site-relative URL use the absolute cover image (issue #713)', () => {
+  const coverUrl = '/api/songs/with-cover/cover-image?ext=png&v=1785767846178';
+  const meta = buildSongMetadata({
+    id: 'with-cover', title: 'Covered', visible: true,
+    coverUrl, siteOrigin: 'https://lyrics.example',
+  }) as TestMetadata;
+  const cover = `https://lyrics.example${coverUrl}`;
+  assert.deepEqual(meta.openGraph.images, [cover]);
+  assert.deepEqual(meta.twitter.images, [cover]);
+  assert.equal(meta.twitter.card, 'summary_large_image');
+});
+
 test('songs without a cover use the absolute site icon and a summary Twitter card', () => {
   const meta = buildSongMetadata({
     id: 'no-cover', title: 'No Cover', visible: true,

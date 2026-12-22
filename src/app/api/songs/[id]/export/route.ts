@@ -1,11 +1,33 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getDB, schema } from '@/lib/db';
-import { and, eq, ne } from 'drizzle-orm';
+import { eq } from 'drizzle-orm';
 import { getAuthUser } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { normalizeReadingScheme } from '@/lib/lyrics-reading';
-import { buildExport, ExportError, type ExportFormat, type ExportReadingMode, type ExportResult } from '@/lib/lyrics-export';
+import {
+  buildExport,
+  effectiveTranslationLang,
+  ExportError,
+  parseTranslations,
+  type ExportFormat,
+  type ExportReadingMode,
+  type ExportResult,
+} from '@/lib/lyrics-export';
 import { ensureSongTranslations } from '@/lib/song-translations';
+import { asLocale, localeFromLanguages, LOCALE_COOKIE, type Locale } from '@/lib/locale';
+
+/**
+ * Same cookie → Accept-Language precedence as the SSR layout (issue #419),
+ * resolved from the request object so it works in a route handler and in tests.
+ */
+function resolveExportLocale(request: NextRequest): Locale {
+  const chosen = request.cookies?.get(LOCALE_COOKIE)?.value;
+  if (chosen && asLocale(chosen) === chosen) return asLocale(chosen);
+  const header = request.headers?.get('accept-language') ?? null;
+  return localeFromLanguages(header
+    ? header.split(',').map((part: string) => part.split(';')[0].trim()).filter(Boolean)
+    : []);
+}
 
 export async function GET(
   request: NextRequest,
@@ -14,6 +36,7 @@ export async function GET(
   const db = getDB();
   const { id } = await params;
   const user = await getAuthUser(request);
+  const locale = resolveExportLocale(request);
 
   const formatParam = request.nextUrl.searchParams.get('format') || 'text';
   const format: ExportFormat = formatParam === 'lrc' || formatParam === 'html' || formatParam === 'csv' ? formatParam : 'text';
@@ -41,16 +64,26 @@ export async function GET(
     return NextResponse.json({ error: 'song_not_found' }, { status: 404 });
   }
 
+  // Issue #700: a song without a language stamp gets a `zh-CN` row backfilled
+  // from its legacy mirror, so comparing raw tags (`ne(lang, '')`) returned the
+  // mirror itself as an "extra" language and exported it twice. Compare
+  // effective languages instead — an empty stamp means the default language.
+  // Only drop the row when the mirror actually holds that translation; an empty
+  // mirror must still export the stored row.
+  const currentLang = effectiveTranslationLang(song.lyrics_translation_lang).toLowerCase();
+  const mirrorHasContent = parseTranslations(song.lyrics_translation).some((line) => line.trim());
   const allTranslations = (await db.select({
     lang: schema.songTranslations.lang,
     lines: schema.songTranslations.lines,
     reasoning: schema.songTranslations.reasoning,
-  }).from(schema.songTranslations).where(and(
+  }).from(schema.songTranslations).where(
     eq(schema.songTranslations.songId, id),
-    ne(schema.songTranslations.lang, song.lyrics_translation_lang ?? ''),
-  )).all()).map((row: { lang: string; lines: string; reasoning: string | null }) => ({
-    lang: row.lang, lines: row.lines, reasoning: row.reasoning,
-  }));
+  ).all())
+    .filter((row: { lang: string }) =>
+      !(mirrorHasContent && effectiveTranslationLang(row.lang).toLowerCase() === currentLang))
+    .map((row: { lang: string; lines: string; reasoning: string | null }) => ({
+      lang: row.lang, lines: row.lines, reasoning: row.reasoning,
+    }));
 
   const filename = `${song.title}${song.artist ? ` - ${song.artist}` : ''}`;
   let result: ExportResult;
@@ -67,7 +100,7 @@ export async function GET(
         allTranslations,
         reading_scheme: normalizeReadingScheme(song.reading_scheme),
       },
-      { format, includeTranslation, reading },
+      { format, includeTranslation, reading, locale },
     );
   } catch (error) {
     if (error instanceof ExportError) {

@@ -18,13 +18,15 @@ export function useReadingPreferences() {
     'jplrc-reading-mode',
     (raw) => (raw === 'original' ? 'original' : 'furigana'),
   );
-  // Furigana romanization used to be a `jplrc-reading-mode=romaji` value; keep
-  // honouring it so an old profile still reads the way it did.
+  // Furigana romanization used to be a `jplrc-reading-mode=romaji` value. Keep
+  // that legacy value only as a one-time fallback (first access defaults on):
+  // once the new key exists, including an explicit `false` from the toggle, it
+  // is authoritative and the legacy marker is ignored.
+  const [legacyRomaji] = useStoredPreference('jplrc-reading-mode', (raw) => raw === 'romaji');
   const [romanizeFurigana, setRomanizeFurigana] = useStoredPreference(
     'jplrc-romanize-furigana',
-    (raw) => raw === 'true',
+    (raw) => (raw === null ? legacyRomaji : raw === 'true'),
   );
-  const [legacyRomaji] = useStoredPreference('jplrc-reading-mode', (raw) => raw === 'romaji');
   const [showTranslation, setShowTranslation] = useStoredPreference('jplrc-show-translation', (raw) => raw === 'true');
   const [disableVideoPiP, setDisableVideoPiP] = useStoredPreference('jplrc-disable-video-pip', (raw) => raw === 'true');
   const [debug, setDebug] = useState(false);
@@ -32,12 +34,6 @@ export function useReadingPreferences() {
     const size = raw ? parseInt(raw, 10) : NaN;
     return size >= 14 && size <= 32 ? size : 20;
   }, String);
-
-  // A `romaji` reading mode is the pre-existing way to ask for romanization.
-  const romanized = romanizeFurigana || legacyRomaji;
-  useEffect(() => {
-    if (legacyRomaji) setRomanizeFurigana(true);
-  }, [legacyRomaji, setRomanizeFurigana]);
 
   useEffect(() => {
     const onSyncedSetting = (event: Event) => {
@@ -51,7 +47,7 @@ export function useReadingPreferences() {
   return {
     readingMode,
     setReadingMode,
-    romanizeFurigana: romanized,
+    romanizeFurigana,
     setRomanizeFurigana,
     showTranslation,
     setShowTranslation,

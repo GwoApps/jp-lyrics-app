@@ -15,7 +15,14 @@ const nextConfig: NextConfig = {
   // served directly by Cloudflare are covered in public/_headers.
   // CSP is deliberately report-only; see src/lib/security-headers.ts.
   async headers() {
-    return [{ source: '/:path*', headers: SECURITY_HEADERS }];
+    return [
+      // Artist HTML carries first-paint song titles scoped to the current
+      // session. `force-dynamic` alone does not stop a shared CDN/worker cache
+      // from storing that personalized response; the same contract as the
+      // `/api/artists` JSON keeps private titles off shared caches (issue #720).
+      { source: '/artists/:name*', headers: [{ key: 'Cache-Control', value: 'private, no-store' }] },
+      { source: '/:path*', headers: SECURITY_HEADERS },
+    ];
   },
 };
 

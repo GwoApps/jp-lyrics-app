@@ -21,6 +21,14 @@ export const AUTO_CACHE_LYRICS_LS_KEY = 'jplrc-auto-cache-lyrics';
 /** Whether speculative lyric precaching is currently enabled. */
 let precacheEnabled = true;
 
+/**
+ * Issue #707: a page can mount before the server preference is known. Hold
+ * speculative requests until the preference has resolved so a saved `false`
+ * never trails six first-screen prefetches. The default stays `true` when
+ * there is no client document (SSR / direct helper use) and in unit tests.
+ */
+let firstScreenUnlocked = typeof window === 'undefined';
+
 const AUTO_CACHE_EVENT = 'jplrc-auto-cache-lyrics-change';
 
 /** Fire when the preference changes outside the library page (e.g. settings). */
@@ -41,6 +49,15 @@ export function setPrecachingEnabled(enabled: boolean): void {
     queue.length = 0;
     waitingForController.clear();
   }
+}
+
+/**
+ * Release the first-screen hold (issue #707). Called when the server settings
+ * read settles; a `false` preference has already closed the switch, so no
+ * speculative request slips through before the event is handled.
+ */
+export function unlockPrecachingForFirstScreen(): void {
+  firstScreenUnlocked = true;
 }
 
 /** One attempt per song per page session: re-scrolling must not refetch. */
@@ -79,7 +96,7 @@ if (typeof navigator !== 'undefined' && 'serviceWorker' in navigator) {
 }
 
 function precachingIsAllowed(): boolean {
-  if (!precacheEnabled) return false;
+  if (!precacheEnabled || !firstScreenUnlocked) return false;
   if (typeof navigator === 'undefined') return false;
   if (navigator.onLine === false) return false;
   // The offline copy is written by the worker's fetch handler. Without a
@@ -111,7 +128,7 @@ function drain() {
  * the card's hover prefetch, so the two paths can never double-fetch a song.
  */
 export function precacheSongLyrics(id: string): void {
-  if (!id || !precacheEnabled || attempted.has(id)) return;
+  if (!id || !precacheEnabled || !firstScreenUnlocked || attempted.has(id)) return;
   if (!precachingIsAllowed()) {
     // Only defer when the worker has not taken control yet. Offline and
     // Save-Data are hard stops — retrying them later would still waste traffic.

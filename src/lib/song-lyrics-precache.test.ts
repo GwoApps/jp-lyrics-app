@@ -19,7 +19,7 @@ interface Deferred {
   promise: Promise<Response>;
 }
 
-function harness(options: { online?: boolean; saveData?: boolean; controller?: boolean } = {}) {
+function harnessWithCode(codeToRun: string, options: { online?: boolean; saveData?: boolean; controller?: boolean; gateOpen?: boolean } = {}) {
   const requests: string[] = [];
   const deferred: Deferred[] = [];
   const exports: Record<string, unknown> = {};
@@ -99,16 +99,27 @@ function harness(options: { online?: boolean; saveData?: boolean; controller?: b
       return promise;
     },
   };
-  runInNewContext(code, context);
+  runInNewContext(codeToRun, context);
+  // Tests that call the helpers directly have no settings bootstrap; open the
+  // first-screen gate so their original assertions stay meaningful. The
+  // fresh-device regression below closes it again for its own scenario.
+  if (options.gateOpen !== false) {
+    (exports as { unlockPrecachingForFirstScreen: () => void }).unlockPrecachingForFirstScreen();
+  }
   const mod = exports as {
     precacheSongLyrics: (id: string) => void;
     observeVisibleSongs: (container: unknown, onVisible: (id: string) => void) => (() => void) | null;
     setPrecachingEnabled: (enabled: boolean) => void;
     broadcastPrecachingEnabled: (enabled: boolean) => void;
+    unlockPrecachingForFirstScreen: () => void;
     PRECACHE_ROOT_MARGIN: string;
   };
 
   return { mod, requests, deferred, FakeIntersectionObserver, serviceWorker, window, finishAll: () => deferred.forEach((d) => d.resolve()) };
+}
+
+function harness(options: { online?: boolean; saveData?: boolean; controller?: boolean } = {}) {
+  return harnessWithCode(code, options);
 }
 
 test('one precache per song: JSON only, no cover URL, no second fetch', () => {
@@ -213,4 +224,33 @@ test('the settings page toggle takes effect through the change event', () => {
   h.mod.precacheSongLyrics('c');
   assert.deepEqual(h.requests, ['/api/songs/c']);
   h.finishAll();
+});
+
+test('a fresh document holds first-screen precaching until the settings read settles (issue #707)', () => {
+  // Fresh module instance with a client document present: this is the real
+  // fresh-device state, where the gate starts closed until the preference is
+  // resolved. gateOpen:false leaves the module in its just-loaded state with a client
+  // document present and no preference resolved yet.
+  const fresh = harnessWithCode(code, { gateOpen: false });
+  fresh.mod.broadcastPrecachingEnabled(true); // local default is on; gate still closed
+
+  fresh.mod.precacheSongLyrics('first-screen-1');
+  assert.deepEqual(fresh.requests, [], 'no speculative request before the preference is known');
+
+  const cards = [{ dataset: { songCardId: 'first-screen-2' } }];
+  fresh.mod.observeVisibleSongs({ querySelectorAll: () => cards }, (id) => fresh.mod.precacheSongLyrics(id));
+  fresh.FakeIntersectionObserver.instances[0].fire(['first-screen-2']);
+  assert.deepEqual(fresh.requests, [], 'visible-range precache is also held');
+
+  // The server sync event turns the switch off before the hold is released.
+  fresh.mod.broadcastPrecachingEnabled(false);
+  fresh.mod.unlockPrecachingForFirstScreen();
+  fresh.mod.precacheSongLyrics('first-screen-3');
+  fresh.FakeIntersectionObserver.instances[0].fire(['first-screen-2']);
+  assert.deepEqual(fresh.requests, [], 'a saved false keeps the gate closed after resolution');
+
+  fresh.mod.broadcastPrecachingEnabled(true);
+  fresh.mod.precacheSongLyrics('after-resolution');
+  assert.deepEqual(fresh.requests, ['/api/songs/after-resolution'], 'prefetch resumes once enabled');
+  fresh.finishAll();
 });

@@ -21,7 +21,7 @@ import { mergeTranslatedSlice, shouldConfirmRetranslate } from '@/lib/translatio
 import { isImeComposing } from '@/lib/ime';
 import { computeCoverage } from '@/lib/translation-progress';
 import { TRANSLATION_ERROR_KEYS } from '@/lib/translation-errors';
-import { GLOSSARY_LANG, type GlossaryEntry } from '@/lib/lyrics-glossary';
+import { isGlossaryLang, type GlossaryEntry } from '@/lib/lyrics-glossary';
 import type { SongData } from '@/lib/types';
 import { usePublishSongFontTags } from '@/lib/song-font-tags';
 import { fetchMeSettings } from '@/lib/sync-settings';
@@ -89,10 +89,10 @@ export default function TranslationEditPage() {
   // The proofreading editor always works on the effective target language's
   // cache (ISSUE #485). `/api/me/settings` resolves user > admin > default.
   const [targetLang, setTargetLang] = useState<string | null>(null);
-  // #558: only Chinese output consumes the terminology table. For other target
-  // languages the panel is read-only so nobody edits a table that cannot affect
-  // the translations they are proofreading.
-  const glossaryEditable = (targetLang ?? GLOSSARY_LANG).trim() === GLOSSARY_LANG;
+  // #605: every language in GLOSSARY_LANGS has its own table; only unsupported
+  // targets keep the panel read-only. The fallback keeps the default zh-CN table
+  // editable while /api/me/settings is still loading.
+  const glossaryEditable = isGlossaryLang(targetLang ?? 'zh-CN');
   usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url);
   const coverColor = coverTheme.palette;
@@ -129,11 +129,11 @@ export default function TranslationEditPage() {
   }, []);
 
   const applyGlossary = useCallback(() => {
-    if (glossaryEditable) {
+    if (isGlossaryLang(targetLang)) {
       sessionGlossaryRef.current = null;
       sessionGlossaryLangRef.current = null;
     }
-  }, [glossaryEditable]);
+  }, [targetLang]);
 
   const loadSong = useCallback(async () => {
     if (!id) return;

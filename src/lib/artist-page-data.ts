@@ -11,33 +11,66 @@ import { getManagedArtistProfile } from '@/lib/artist-profile-server';
 import { safeArtistExternalHref } from '@/components/artists/profile-presentation';
 import { listVisibleArtistSongs } from '@/lib/artist-library';
 import { buildSsrArtist, type SsrArtistPayload } from '@/lib/ssr-artist';
+import { getAuthUserFromCookies } from '@/lib/auth';
+import type { SongViewer } from '@/lib/song-visibility';
 import type { SongItem } from '@/lib/types';
 
 export interface ArtistPageData {
-  /** Canonical name as credited in the public library (original spelling). */
+  /** Canonical name as credited in the library (original spelling). */
   name: string;
   /** Public http(s) portrait URL for the share card, or null for the icon fallback. */
   imageUrl: string | null;
-  /** Anonymous-safe first-paint payload; null when the artist has no public songs. */
+  /** First-paint payload for the current viewer; null when no matching songs are visible. */
   ssr: SsrArtistPayload | null;
+  /** Share/OG visibility: only anonymous-visible (public) songs count, never private ones. */
+  publicVisible: boolean;
+}
+
+async function loadSongs(viewer: SongViewer | null): Promise<SongItem[]> {
+  return listVisibleArtistSongs(getDB(), viewer);
 }
 
 /**
- * Resolve share metadata and first paint in one ACL-scoped pass. `songs` uses
- * the public (anonymous) viewer only, so private titles never reach HTML. The
- * portrait is public metadata; a failed upstream lookup stays neutral.
+ * First paint uses the current session viewer (the same ACL as
+ * `/api/artists/[name]`), while share/OG metadata stays anonymous-only. React
+ * `cache` dedupes reads within a request: the anonymous read feeds both share
+ * metadata and the portrait, and signed-in viewers trigger one extra
+ * viewer-scoped read. Passing `viewer = null` keeps the anonymous contract for
+ * callers that explicitly opt out of session scoping (e.g. share metadata).
  */
+const loadPublicSongs = cache(() => loadSongs(null));
+const loadViewerSongs = cache(async () => {
+  const viewer = await getAuthUserFromCookies();
+  return viewer ? loadSongs(viewer) : null;
+});
+
 /** Deduped per request: generateMetadata and the page render share one read. */
-export const loadArtistPageData = cache(async (name: string): Promise<ArtistPageData> => {
-  if (!name.trim()) return { name, imageUrl: null, ssr: null };
-  const publicSongs: SongItem[] = await listVisibleArtistSongs(getDB(), null);
-  const ssr = buildSsrArtist({ name, songs: publicSongs });
+export const loadArtistPageData = cache(async (
+  name: string,
+  viewer: SongViewer | null = null,
+): Promise<ArtistPageData> => {
+  if (!name.trim()) return { name, imageUrl: null, ssr: null, publicVisible: false };
+  const [publicSongs, viewerSongs] = await Promise.all([
+    loadPublicSongs(),
+    viewer === null ? Promise.resolve(null) : loadViewerSongs(),
+  ]);
+  const publicSsr = buildSsrArtist({ name, songs: publicSongs });
+  // viewerSongs already passed songVisibilityWhere(viewer), so private rows in
+  // it are visible to this session and must stay in the first paint.
+  const ssr = viewerSongs
+    ? buildSsrArtist({ name, songs: viewerSongs, publicOnly: false })
+    : publicSsr;
   let imageUrl: string | null = null;
-  if (ssr) {
+  if (publicSsr) {
     try {
       const profile = await getManagedArtistProfile(name, publicSongs, null);
       imageUrl = safeArtistExternalHref(profile.imageUrl) ?? null;
     } catch { /* neutral fallback */ }
   }
-  return { name: ssr?.name ?? name, imageUrl, ssr };
+  return {
+    name: ssr?.name ?? publicSsr?.name ?? name,
+    imageUrl,
+    ssr,
+    publicVisible: !!publicSsr,
+  };
 });

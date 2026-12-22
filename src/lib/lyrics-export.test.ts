@@ -525,6 +525,49 @@ test('buildReviewCsvExport keeps one row per source line including blank separat
   assert.equal(rows[3], '"3","明日へ","","Toward tomorrow"');
 });
 
+test('ISSUE #716: CSV headers localize to all four UI locales', () => {
+  const expected: Record<'zh-CN' | 'zh-TW' | 'ja' | 'en', [string, string, string]> = {
+    'zh-CN': ['行号', '原文', '注音'],
+    'zh-TW': ['行號', '原文', '注音'],
+    ja: ['行番号', '原文', 'ふりがな'],
+    en: ['Line', 'Original', 'Furigana'],
+  };
+  for (const [locale, labels] of Object.entries(expected)) {
+    const csv = buildReviewCsvExport(SONG, false, 'none', locale as keyof typeof expected);
+    assert.equal(csv.split('\r\n')[0], `\ufeff"${labels.join('","')}"`, `header for ${locale}`);
+    // Only the header changes: rows, BOM and CRLF stay byte-identical.
+    const rows = csv.split('\r\n').slice(1);
+    assert.deepEqual(rows, buildReviewCsvExport(SONG, false, 'none').split('\r\n').slice(1));
+  }
+  // Default (no locale) keeps the historical English header for existing callers.
+  assert.equal(buildReviewCsvExport(SONG, false, 'none').split('\r\n')[0], '\ufeff"Line","Original","Furigana"');
+});
+
+test('ISSUE #716: CSV reading and translation headers localize too', () => {
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'en-US',
+    allTranslations: [{ lang: 'zh-CN', lines: JSON.stringify(['樱花飞舞', '', '向明天']) }],
+  };
+  const ja = buildReviewCsvExport(song, true, 'romaji', 'ja');
+  assert.equal(ja.split('\r\n')[0], '\ufeff"行番号","原文","ローマ字","翻訳","翻訳 (zh-CN)"');
+  const zhTw = buildReviewCsvExport(song, true, 'furigana', 'zh-TW');
+  assert.equal(zhTw.split('\r\n')[0], '\ufeff"行號","原文","讀音","譯文","譯文 (zh-CN)"');
+  const reading = buildReviewCsvExport(song, false, 'furigana', 'ja');
+  assert.equal(reading.split('\r\n')[0], '\ufeff"行番号","原文","読み"');
+  const en = buildReviewCsvExport(song, false, 'furigana', 'en');
+  assert.equal(en.split('\r\n')[0], '\ufeff"Line","Original","Reading"');
+});
+
+test('ISSUE #716: buildExport passes locale through to CSV headers only', () => {
+  const csv = buildExport(SONG, { format: 'csv', includeTranslation: false, reading: 'none', locale: 'ja' });
+  // buildExport maps reading 'none' to furigana mode for CSV, so the header uses the 'reading' label.
+  assert.equal(csv.body.split('\r\n')[0], '\ufeff"行番号","原文","読み"');
+  // Other formats ignore the locale option entirely.
+  const txt = buildExport(SONG, { format: 'text', includeTranslation: false, reading: 'none', locale: 'ja' });
+  assert.equal(txt.body, buildTextExport(SONG, false, 'none'));
+});
+
 test('buildReviewCsvExport pairs readings with the original source line', () => {
   const furigana = buildReviewCsvExport(SONG, false, 'furigana');
   assert.match(furigana, /"1","桜が舞う","桜\(さくら\)が舞\(ま\)う"/);
@@ -571,4 +614,64 @@ test('ISSUE #538: single-song exports include every stored language', () => {
   const csv = buildReviewCsvExport(song, true, 'none');
   assert.match(csv, /Translation \(zh-CN\)/);
   assert.match(csv, /樱花飞舞/);
+});
+
+test('ISSUE #700: backfilled zh-CN copy of an unstamped translation is not exported twice', () => {
+  // `songs.lyrics_translation_lang` is NULL on historical songs while
+  // `ensureSongTranslations()` backfills a `zh-CN` row from the legacy mirror,
+  // so the same translation arrived as both the mirror and an "extra" language.
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: null,
+    allTranslations: [{ lang: 'zh-CN', lines: SONG.lyrics_translation }],
+  };
+  const txt = buildTextExport(song, true, 'none');
+  assert.equal(txt, buildTextExport({ ...SONG, allTranslations: [] }, true, 'none'));
+  assert.doesNotMatch(txt, /# Translations by language/);
+  assert.equal(txt.match(/Cherry blossoms dance/g)?.length, 1);
+
+  const html = buildHtmlExport(song, true, 'none');
+  assert.doesNotMatch(html, /class="extra-translation"/);
+  // One paragraph per translated source line (2 of the 3 lines are translated).
+  assert.equal(html.match(/class="translation"/g)?.length, 2);
+
+  const csv = buildReviewCsvExport(song, true, 'none');
+  assert.equal(csv.split('\r\n')[0], '\ufeff"Line","Original","Furigana","Translation"');
+
+  const lrc = buildExport(song, { format: 'lrc', includeTranslation: true });
+  assert.equal(
+    lrc.body,
+    `[ti:${SONG.title}]\n[ar:${SONG.artist}]\n[00:01.000]桜が舞う\n[00:01.000]Cherry blossoms dance\n[00:05.000]明日へ\n[00:05.000]Toward tomorrow`,
+  );
+});
+
+test('ISSUE #700: identical content under another language tag is deduplicated', () => {
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'zh-CN',
+    allTranslations: [{ lang: 'zh-TW', lines: SONG.lyrics_translation }],
+  };
+  const txt = buildTextExport(song, true, 'none');
+  assert.doesNotMatch(txt, /# Translations by language/);
+  const csv = buildReviewCsvExport(song, true, 'none');
+  assert.doesNotMatch(csv, /Translation \(zh-TW\)/);
+});
+
+test('ISSUE #700: LRC emits every language in one pass over the original timeline', () => {
+  // Two passes used to treat the already-inserted translation rows as lyrics,
+  // duplicating and shifting every language.
+  const song = {
+    ...SONG,
+    lyrics_translation_lang: 'en-US',
+    allTranslations: [{ lang: 'zh-CN', lines: JSON.stringify(['樱花飞舞', '', '向明天']) }],
+  };
+  const lrc = buildExport(song, { format: 'lrc', includeTranslation: true });
+  assert.equal(
+    lrc.body,
+    `[ti:${SONG.title}]\n[ar:${SONG.artist}]`
+      + '\n[00:01.000]桜が舞う\n[00:01.000]Cherry blossoms dance\n[00:01.000]樱花飞舞'
+      + '\n[00:05.000]明日へ\n[00:05.000]Toward tomorrow\n[00:05.000]向明天',
+  );
+  assert.equal((lrc.body.match(/\[00:01\.000\]/g) ?? []).length, 3);
+  assert.equal((lrc.body.match(/\[00:05\.000\]/g) ?? []).length, 3);
 });

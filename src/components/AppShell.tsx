@@ -11,12 +11,14 @@ import type { Dictionary } from '@/lib/i18n-dictionaries';
 import { ThemeProvider, useTheme } from '@/lib/theme';
 import { useAuthSession } from '@/lib/auth-session';
 import { fetchAndSyncSettings } from '@/lib/sync-settings';
+import { unlockPrecachingForFirstScreen } from '@/lib/song-lyrics-precache';
 import LanguageSwitcher from '@/components/LanguageSwitcher';
 import { APP_REPO_URL } from '@/lib/app-links';
 import { Sun, Moon, Settings } from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
 import AppMetadataSync from '@/components/AppMetadataSync';
 import ServiceWorkerUpdate from '@/components/ServiceWorkerUpdate';
+import { ADMIN_TODO_COUNT_EVENT, type AdminTodoCountDetail, parseAdminTodoCount } from '@/lib/admin-todo-count';
 
 function Nav() {
   const { t } = useI18n();
@@ -29,23 +31,28 @@ function Nav() {
   const showAdmin = spotifyConnected && isAdmin;
 
   // Pending-queue count for the 管理 badge. null = unknown (no badge); the
-  // count refreshes on mount/login and whenever the route changes, so leaving
-  // the admin console updates the badge after queue changes.
+  // count refreshes on route changes and whenever an admin action broadcasts
+  // a new one, so the badge stays current while staying in the console.
   const [todoCount, setTodoCount] = useState<number | null>(null);
   const pathname = usePathname();
   useEffect(() => {
     if (!showAdmin) return;
     let cancelled = false;
     fetch('/api/admin/todo-count')
-      .then((res) => (res.ok ? res.json() as Promise<{ count?: number }> : null))
+      .then((res) => (res.ok ? res.json() as Promise<unknown> : null))
       .then((data) => {
-        if (!cancelled) setTodoCount(typeof data?.count === 'number' ? data.count : null);
+        if (!cancelled) setTodoCount(parseAdminTodoCount(data));
       })
       .catch(() => {
         if (!cancelled) setTodoCount(null);
       });
+    const onAdminCount = (event: Event) => {
+      if (!cancelled) setTodoCount((event as CustomEvent<AdminTodoCountDetail>).detail.count);
+    };
+    window.addEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
     return () => {
       cancelled = true;
+      window.removeEventListener(ADMIN_TODO_COUNT_EVENT, onAdminCount);
     };
   }, [showAdmin, pathname]);
 
@@ -173,7 +180,13 @@ function BootstrapSettingsSync() {
 
   useEffect(() => {
     if (!session?.user) return;
-    void fetchAndSyncSettings({ setTheme, setLocale });
+    // Issue #707: hold speculative precaching until the server preference is
+    // known. A saved `false` closes the switch through the change event before
+    // the hold is released, so no first-screen request can slip through.
+    // fetchAndSyncSettings may return null synchronously (sync disabled), so
+    // wrap it before attaching the release.
+    void Promise.resolve(fetchAndSyncSettings({ setTheme, setLocale }))
+      .finally(unlockPrecachingForFirstScreen);
   }, [session?.user, setTheme, setLocale]);
 
   return null;

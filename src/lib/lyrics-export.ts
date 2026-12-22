@@ -8,6 +8,7 @@
  */
 
 import type { FuriganaLine, FuriganaSegment, ReadingScheme } from './types.ts';
+import type { Locale } from './locale.ts';
 import { applyParticleReadings, normalizeFuriganaSegments, resolveFuriganaReading, romanizeLyricsReading } from './romaji.ts';
 import { parseTranslationCache } from './translation/parse.ts';
 import { LRC_LEADING_TIMESTAMPS_REGEX, extractLrcMetadata, isLrcMetadataLine, stripLrcTimestampsFromLine } from './lrc.ts';
@@ -44,6 +45,9 @@ export interface ExportOptions {
   format: ExportFormat;
   /** When true the translated line is paired with each source line. */
   includeTranslation: boolean;
+  /** UI locale used for CSV headers only (issue #716). When omitted the CSV
+   * keeps its historical English header, so existing callers are unaffected. */
+  locale?: Locale;
   /**
    * Reading mode for `.txt` / `.html` / `.csv`. `.lrc` always emits the raw synced
    * timeline and ignores this option; when `includeTranslation` is set it
@@ -99,20 +103,49 @@ export function parseTranslations(value: string): string[] {
 }
 
 /**
+ * Effective language tag of a stored cache: an unrecorded stamp predates the
+ * column and is treated as the default display language, exactly like the
+ * `song_translations` backfill (issue #700).
+ */
+export function effectiveTranslationLang(lang: string | null | undefined): string {
+  return resolveTranslationLang(lang);
+}
+
+/** Content fingerprint used to drop duplicate translations of one song. */
+function translationSignature(lines: readonly string[]): string {
+  return lines.map((line) => line.trim()).join('\u0000');
+}
+
+/**
  * All languages to embed in an export. The current-language mirror comes first
  * (so single-language files are byte-for-byte unchanged); extra languages
  * follow in DB order. Rows with no non-empty lines are skipped.
+ *
+ * Issue #700: the backfilled `song_translations` row repeats the legacy mirror
+ * (its stamp defaults to `zh-CN` while `songs.lyrics_translation_lang` is still
+ * NULL), so entries are deduplicated by effective language or by content —
+ * otherwise the same translation was exported twice.
  */
 function collectTranslations(song: ExportSongData): Array<{ lang: string; lines: string[]; reasoning?: string | null }> {
   const entries: Array<{ lang: string; lines: string[]; reasoning?: string | null }> = [];
+  const seenLangs = new Set<string>();
+  const seenContent = new Set<string>();
+  const push = (lang: string, lines: string[], reasoning?: string | null) => {
+    const effectiveLang = effectiveTranslationLang(lang);
+    const signature = translationSignature(lines);
+    if (seenLangs.has(effectiveLang) || seenContent.has(signature)) return;
+    seenLangs.add(effectiveLang);
+    seenContent.add(signature);
+    entries.push({ lang, lines, reasoning });
+  };
   const current = parseTranslations(song.lyrics_translation);
   if (current.some((line) => line.trim())) {
-    entries.push({ lang: song.lyrics_translation_lang ?? '', lines: current, reasoning: null });
+    push(song.lyrics_translation_lang ?? '', current, null);
   }
   for (const extra of song.allTranslations ?? []) {
-    if (!extra?.lang || extra.lang === song.lyrics_translation_lang) continue;
+    if (!extra?.lang) continue;
     const lines = parseTranslations(extra.lines);
-    if (lines.some((line) => line.trim())) entries.push({ lang: extra.lang, lines, reasoning: extra.reasoning });
+    if (lines.some((line) => line.trim())) push(extra.lang, lines, extra.reasoning);
   }
   return entries;
 }
@@ -151,8 +184,13 @@ export function renderPlainLineToHtml(line: string): string {
  * lines in order (blank separator lines carry no translation and do not consume
  * a synced row). Rows without a translation are left untouched so no redundant
  * blank line is emitted.
+ *
+ * Issue #700: every language is emitted in this single pass over the original
+ * timeline. Walking an already-translated body once per language treated the
+ * inserted translation rows as lyrics on the second pass, duplicating and
+ * shifting every language.
  */
-function appendLrcTranslations(lyrics: string, translations: string[], rawLyrics: string): string {
+function appendLrcTranslations(lyrics: string, translationsByLang: string[][], rawLyrics: string): string {
   const sourceLineIndexes: number[] = [];
   (rawLyrics ?? '').split('\n').forEach((line, index) => {
     if (line.trim()) sourceLineIndexes.push(index);
@@ -179,10 +217,13 @@ function appendLrcTranslations(lyrics: string, translations: string[], rawLyrics
     lyricRow += 1;
     // An untimed row (unmarkable line) cannot carry a timestamped translation,
     // but it still consumed a source index so later rows stay aligned.
-    if (!prefix) return raw;
-    const translation = sourceIndex != null ? translations[sourceIndex]?.trim() : '';
-    if (!translation) return raw;
-    return `${raw}\n${prefix}${translation}`;
+    if (!prefix || sourceIndex == null) return raw;
+    const emitted = translationsByLang
+      .map((translations) => translations[sourceIndex]?.trim() ?? '')
+      .filter(Boolean)
+      .map((translation) => `\n${prefix}${translation}`)
+      .join('');
+    return `${raw}${emitted}`;
   }).join('\n');
 }
 
@@ -261,6 +302,18 @@ function csvCell(value: string): string {
 }
 
 /**
+ * CSV-only header labels for the four UI locales (issue #716). Kept local so
+ * the user-facing i18n dictionaries and their callers stay untouched; only the
+ * exported header cells change — column order, BOM, CRLF and row content do not.
+ */
+const CSV_HEADER: Record<Locale, Record<'line' | 'original' | 'furigana' | 'romaji' | 'reading' | 'translation', string>> = {
+  'zh-CN': { line: '行号', original: '原文', furigana: '注音', romaji: '罗马字', reading: '读音', translation: '译文' },
+  'zh-TW': { line: '行號', original: '原文', furigana: '注音', romaji: '羅馬字', reading: '讀音', translation: '譯文' },
+  ja: { line: '行番号', original: '原文', furigana: 'ふりがな', romaji: 'ローマ字', reading: '読み', translation: '翻訳' },
+  en: { line: 'Line', original: 'Original', furigana: 'Furigana', romaji: 'Romaji', reading: 'Reading', translation: 'Translation' },
+};
+
+/**
  * Build the review table: one row per `lyrics_raw` line, so blank separator
  * rows stay in place (issue #501) instead of being merged away. The reading
  * column follows the selected mode; CSV rows always carry the original source
@@ -271,6 +324,7 @@ export function buildReviewCsvExport(
   song: ExportSongData,
   includeTranslation: boolean,
   readingMode: ExportReadingMode,
+  locale?: Locale,
 ): string {
   const furiganaLines = parseFuriganaLines(song.lyrics_furigana);
   const translationEntries = includeTranslation ? collectTranslations(song) : [];
@@ -296,9 +350,12 @@ export function buildReviewCsvExport(
     ]);
   });
 
-  const header = ['Line', 'Original', readingMode === 'none' ? 'Furigana' : readingMode === 'romaji' ? 'Romaji' : 'Reading',
+  const labels = locale ? CSV_HEADER[locale] ?? CSV_HEADER.en : CSV_HEADER.en;
+  const header = [labels.line, labels.original,
+    readingMode === 'none' ? labels.furigana : readingMode === 'romaji' ? labels.romaji : labels.reading,
     ...(includeTranslation
-      ? translationEntries.map((entry, i) => (i === 0 ? 'Translation' : `Translation (${translationLabel(entry.lang)})`))
+      ? translationEntries.map((entry, i) =>
+        (i === 0 ? labels.translation : `${labels.translation} (${translationLabel(entry.lang)})`))
       : [])];
   return `\ufeff${[header, ...rows].map((row) => row.map(csvCell).join(',')).join('\r\n')}\r\n`;
 }
@@ -455,7 +512,7 @@ export class ExportError extends Error {
 
 /** Render the export for the given song + options. */
 export function buildExport(song: ExportSongData, options: ExportOptions): ExportResult {
-  const { format, includeTranslation, reading = 'none' } = options;
+  const { format, includeTranslation, reading = 'none', locale } = options;
 
   if (format === 'lrc') {
     let body = song.lyrics_synced ?? '';
@@ -476,8 +533,9 @@ export function buildExport(song: ExportSongData, options: ExportOptions): Expor
     if (song.artist && !existingTags.ar) missingTags.push(`[ar:${song.artist}]`);
     if (missingTags.length > 0) body = `${missingTags.join('\n')}\n${body}`;
     if (includeTranslation) {
-      for (const entry of collectTranslations(song)) {
-        body = appendLrcTranslations(body, entry.lines, song.lyrics_raw);
+      const translations = collectTranslations(song).map((entry) => entry.lines);
+      if (translations.length > 0) {
+        body = appendLrcTranslations(body, translations, song.lyrics_raw);
       }
     }
     return {
@@ -497,7 +555,7 @@ export function buildExport(song: ExportSongData, options: ExportOptions): Expor
 
   if (format === 'csv') {
     return {
-      body: buildReviewCsvExport(song, includeTranslation, reading === 'romaji' ? 'romaji' : 'furigana'),
+      body: buildReviewCsvExport(song, includeTranslation, reading === 'romaji' ? 'romaji' : 'furigana', locale),
       contentType: 'text/csv; charset=utf-8',
       extension: 'csv',
     };

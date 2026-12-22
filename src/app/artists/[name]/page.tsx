@@ -22,23 +22,26 @@ export async function generateMetadata(
   const [name, locale, siteOrigin] = await Promise.all([
     resolveName(params), readRequestLocaleForMetadata(), resolveSiteOrigin(),
   ]);
-  const data = await loadArtistPageData(name);
+  // Metadata is for crawlers/link previews: force the anonymous read even when
+  // the page itself is rendered for a signed-in viewer.
+  const data = await loadArtistPageData(name, null);
   return buildArtistMetadata({
     name: data.name,
     locale,
     imageUrl: data.imageUrl,
     siteOrigin,
-    // No OG/Twitter card when the artist has no public songs (empty/unknown).
-    visible: !!data.ssr,
+    // No OG/Twitter card unless an anonymous visitor could see public songs.
+    // A logged-in viewer's private titles must never leak into share metadata.
+    visible: data.publicVisible,
   });
 }
 
 export default async function Page({ params }: { params: Promise<{ name: string }> }) {
   const name = await resolveName(params);
   const data = await loadArtistPageData(name);
-  // No viewer-visible songs means there is no library to render: a 404, not an
-  // empty 200 page. `loadArtistPageData` already scopes songs to the public
-  // viewer, so this never depends on the session.
+  // 404 only when the current viewer has no visible songs for this artist.
+  // `loadArtistPageData` uses the same session viewer as `/api/artists/[name]`,
+  // so a private artist stays reachable for its owner/admin and hidden for others.
   if (!data.ssr) notFound();
   return (
     <InitialArtistProvider value={data.ssr}>
