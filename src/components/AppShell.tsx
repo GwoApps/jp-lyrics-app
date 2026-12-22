@@ -17,6 +17,7 @@ import { APP_REPO_URL } from '@/lib/app-links';
 import { Sun, Moon, Settings } from 'lucide-react';
 import AppIcon from '@/components/AppIcon';
 import AppMetadataSync from '@/components/AppMetadataSync';
+import GoogleFontsStylesheet from '@/components/GoogleFontsStylesheet';
 import ServiceWorkerUpdate from '@/components/ServiceWorkerUpdate';
 import { ADMIN_TODO_COUNT_EVENT, type AdminTodoCountDetail, parseAdminTodoCount } from '@/lib/admin-todo-count';
 
@@ -155,6 +156,7 @@ export default function AppShell({
   return (
     <ThemeProvider>
       <I18nProvider initialLocale={initialLocale} initialDictionary={initialDictionary}>
+        <GoogleFontsStylesheet />
         <AppMetadataSync />
         <BootstrapSettingsSync />
         <ServiceWorkerUpdate />

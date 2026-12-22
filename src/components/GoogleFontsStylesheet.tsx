@@ -18,12 +18,12 @@ const LINK_ID = 'google-fonts-stylesheet';
  * it is still fetched, just without holding the first paint hostage. The host
  * is unreachable on many mainland networks (issue #409 measured 20 s of blank
  * page), and every family already declares a system fallback, so waiting for it
- * buys no correctness. Once the sheet settles the inline script promotes it to
- * `media="all"`, which is what makes reachable fonts lay out exactly as before.
+ * buys no correctness. Once the sheet loads, promoting it to `media="all"`
+ * lets reachable fonts lay out exactly as before.
  *
- * The promotion is a 6-line inline script rather than an effect so it runs on
- * parse, not after hydration — a sheet that finishes loading first still gets
- * promoted without waiting for React.
+ * The initial link is promoted by the parser-time script without waiting for
+ * hydration. React's load handler promotes replacements, since React-inserted
+ * scripts don't execute like parser-inserted scripts.
  *
  * Issue #466: the server starts with the locale-derived families; after the
  * song loads the client adds whatever languages are actually on screen (source,
@@ -34,39 +34,40 @@ const LINK_ID = 'google-fonts-stylesheet';
  * Issue #607: the zh-CN library routes use a compact weight sheet; the first
  * song page navigated to (or any locale/route outside the library) switches
  * back to the full sheet, which the browser caches under its own URL.
- * Issue #708: the href follows the *live* locale, not the one the server
- * rendered with. The layout sits above `I18nProvider` (it renders `<head>`,
- * the provider lives in `<body>`), so the prop could never update: switching
- * the language from the menu left the first screen on the old sheet. Reading
- * `useI18n()` here re-renders the link on an in-app switch; `locale` stays as
- * the server value for the one render before the provider is reached (and for
- * isolated renders of this component).
+ * Issue #708: render under the shell's I18nProvider so the same locale picks
+ * fonts for the first server render and after an in-app language switch.
  */
-export default function GoogleFontsStylesheet({ locale }: { locale: string }) {
+export default function GoogleFontsStylesheet() {
   const pathname = usePathname();
-  const { locale: activeLocale } = useI18n();
-  const currentLocale = activeLocale ?? locale;
+  const { locale } = useI18n();
   const songTags = useSongFontTags();
   const families = new Set<GoogleFontFamily>([
-    ...fontFamiliesForLocale(currentLocale),
+    ...fontFamiliesForLocale(locale),
     ...(songTags ? fontFamiliesForTags(songTags) : []),
   ]);
-  const compact = isCompactFontPage(currentLocale, pathname, songTags);
+  const compact = isCompactFontPage(locale, pathname, songTags);
   const href = googleFontsHref(families, compact ? 'compact' : 'full');
 
   if (!href) return null;
 
   return (
     <>
-      {/* Keyed by href: a new URL is a fresh stylesheet, so it needs its own
-          promotion script (and the unkeyed noscript link would be reused). */}
-      <link key={href} id={LINK_ID} rel="stylesheet" href={href} media="print" />
+      {/* A new href must start nonblocking; the SSR link may already have
+          been promoted by the time React hydrates. */}
+      <link
+        key={href}
+        id={LINK_ID}
+        rel="stylesheet"
+        href={href}
+        media="print"
+        onLoad={(event) => { event.currentTarget.media = 'all'; }}
+        suppressHydrationWarning
+      />
       {/* No JS: keep the blocking link, the old behaviour. */}
       <noscript>
         <link rel="stylesheet" href={href} />
       </noscript>
       <script
-        key={`promote:${href}`}
         dangerouslySetInnerHTML={{
           __html: `
           (function() {
@@ -74,7 +75,7 @@ export default function GoogleFontsStylesheet({ locale }: { locale: string }) {
             if (!link) return;
             var promote = function() { link.media = 'all'; };
             if (link.sheet) promote();
-            else link.addEventListener('load', promote);
+            else link.addEventListener('load', promote, { once: true });
           })();
         `,
         }}

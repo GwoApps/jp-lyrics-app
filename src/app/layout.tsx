@@ -5,7 +5,6 @@ import { ViewTransitions } from '@/components/navigation/ViewTransitions';
 import AppShell from '@/components/AppShell';
 import { APP_ICON_REVISION } from '@/lib/app-icon';
 import { APP_NAME_NEUTRAL, APP_NAME_SHORT, APP_DESCRIPTION } from '@/lib/app-identity';
-import GoogleFontsStylesheet from '@/components/GoogleFontsStylesheet';
 import { asLocale, LOCALE_COOKIE, localeFromLanguages, type Locale } from '@/lib/locale';
 import { loadDictionary } from '@/lib/i18n-dictionaries';
 
@@ -141,7 +140,6 @@ export default async function RootLayout({
         `}} />
         <link rel="preconnect" href="https://fonts.googleapis.com" />
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
-        <GoogleFontsStylesheet locale={locale} />
       </head>
       <body>
         <ViewTransitions>
