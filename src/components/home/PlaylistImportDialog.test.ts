@@ -63,8 +63,8 @@ function mount(options: { fetchImpl?: typeof fetch; calls?: string[] } = {}) {
     window: { localStorage: { getItem: (key: string) => storage.get(key) ?? null } },
     console,
     process,
-    // Fast-forward the 1.2s×1…5 retry backoff (18s total).
-    setTimeout: (fn: () => void) => setTimeout(fn, 0),
+    // Fast-forward the retry backoff without relying on real timer ordering.
+    setTimeout: (fn: () => void) => queueMicrotask(fn),
     clearTimeout,
     localStorage: {
       getItem: (key: string) => storage.get(key) ?? null,
@@ -144,7 +144,7 @@ test('network failure keeps the resume point and shows the continue hint', async
   await (app.button('home.playlistImportResume').props.onClick as () => Promise<void>)();
   // 6 PUT attempts: 1 initial + 5 retries (issue #723 reproduction);
   // backoff timers are fast-forwarded in the shim above.
-  await new Promise((r) => setTimeout(r, 25));
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(appCalls.filter((c) => c.startsWith('PUT ')).length, 6);
 
   assert.equal(app.writes.includes(null), false, 'resume point must not be cleared on network failure');
@@ -180,7 +180,7 @@ test('job completion still deletes the resume point', async () => {
   });
 
   await (app.button('home.playlistImportResume').props.onClick as () => Promise<void>)();
-  await new Promise((r) => setTimeout(r, 25));
+  await new Promise<void>((resolve) => setImmediate(resolve));
   assert.equal(app.writes.includes(null), true, 'completion clears the resume point');
   assert.equal(app.storage.has(RESUME_KEY), false);
   assert.equal(app.hasResumeHint(), false);
