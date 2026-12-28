@@ -7,6 +7,7 @@ import {
 } from './route-metadata.ts';
 
 const layout = readFileSync(new URL('../app/layout.tsx', import.meta.url), 'utf8');
+const requestMetadata = readFileSync(new URL('./request-metadata.ts', import.meta.url), 'utf8');
 const songLayout = readFileSync(new URL('../app/songs/[id]/layout.tsx', import.meta.url), 'utf8');
 const albumsPage = readFileSync(new URL('../app/albums/page.tsx', import.meta.url), 'utf8');
 const artistsPage = readFileSync(new URL('../app/artists/page.tsx', import.meta.url), 'utf8');
@@ -166,9 +167,10 @@ test('songs without a cover use the absolute site icon and a summary Twitter car
 
 test('root layout sets an env-derived metadataBase; song metadata is absolute from the request', () => {
   assert.match(layout, /metadataBase: configuredOrigin/);
-  assert.match(layout, /process\.env\.JPLRC_SITE_URL/);
-  assert.match(layout, /x-forwarded-host/);
-  assert.match(layout, /host/);
+  assert.match(layout, /import \{ configuredOrigin, readRequestLocaleForMetadata \} from '@\/lib\/request-metadata'/);
+  assert.match(requestMetadata, /process\.env\.JPLRC_SITE_URL/);
+  assert.match(requestMetadata, /x-forwarded-host/);
+  assert.match(requestMetadata, /host/);
   assert.match(songLayout, /resolveSiteOrigin/);
 });
 

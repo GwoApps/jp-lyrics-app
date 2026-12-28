@@ -16,7 +16,7 @@ runInNewContext(ts.transpileModule(source, { compilerOptions: { module: ts.Modul
     if (specifier === '@/components/artists/InitialArtistLibrary') return { InitialArtistProvider: 'artist-provider' };
     // Keep the VM offline: stub all server-facing imports. This test only cares
     // that the raw page segment is decoded exactly once.
-    if (specifier === '@/app/layout') return { readRequestLocaleForMetadata: async () => 'ja', resolveSiteOrigin: async () => null };
+    if (specifier === '@/lib/request-metadata') return { readRequestLocaleForMetadata: async () => 'ja', resolveSiteOrigin: async () => null };
     if (specifier === '@/lib/route-metadata') return { buildArtistMetadata: () => ({}) };
     if (specifier === '@/lib/artist-page-data') return { loadArtistPageData: async (value: string) => ({ name: value, imageUrl: null, ssr: { name: value, songCount: 0, songs: [], truncated: false } }) };
     return require(specifier);

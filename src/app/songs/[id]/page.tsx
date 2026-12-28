@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, useCallback
 import { useRouter, useParams, useSearchParams } from 'next/navigation';
 import { useTransitionRouter } from '@/components/navigation/ViewTransitions';
 import Link from 'next/link';
-import { RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, CornerDownRight, ListOrdered, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
+import { MicVocal, RefreshCw, Bug, Clock3, Pencil, Trash2, ArrowLeft, Minus, Plus, Download, HardDriveDownload, Loader2, ExternalLink, PictureInPicture, Maximize2, Repeat, Copy, Check, Languages, ChevronDown, CornerDownRight, ListOrdered, Share2, Info, X, Palette, SlidersHorizontal, FlaskConical, Tags } from 'lucide-react';
 import ConfirmDialog, { ARTIST_LINK_MARKER, artistLinkedDialogBody } from '@/components/ConfirmDialog';
 import CoverImage from '@/components/CoverImage';
 import FuriganaLineView from '@/components/FuriganaLine';
@@ -845,6 +845,10 @@ export default function SongViewPage() {
     data.showToast(ok ? 'success' : 'error', ok ? t('share.copied') : t('song.copyFailed'));
   };
 
+  const firstSelected = Math.min(...selectedRows);
+  const lastSelected = Math.max(...selectedRows);
+  const continuousSelection = selectedRows.size > 0 && sourceLines.slice(firstSelected, lastSelected + 1)
+    .every((text, index) => !text.trim() || selectedRows.has(firstSelected + index));
   const rangeTranslation = copySelectedLyrics(data.translations, sourceLines, selectedRows);
   const copyRange = async (text: string) => {
     if (!text) return;
@@ -911,6 +915,11 @@ export default function SongViewPage() {
         </button>
         <span className="opacity-40">/</span>
         <span className="text-[var(--foreground)] truncate max-w-[200px] sm:max-w-[320px]">{song.title}</span>
+        {currentUserEmail && (
+          <Link href={`/songs/${id}/practice`} className="song-editor-primary-button ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium">
+            <MicVocal className="size-3.5" />{t('practice.title')}
+          </Link>
+        )}
       </div>
 
       {/* Header */}
@@ -1383,6 +1392,7 @@ export default function SongViewPage() {
                     debugTs={!immersive.active && data.debug && lineTimestamps[i] != null ? lineTimestamps[i] : undefined}
                     timestamp={playbackTimestamps[i] != null ? playbackTimestamps[i] : undefined}
                     onSeek={(simulated || (hasSyncData && spotify?.connected && (isSameSong || (immersive.active && spotify.track && isSameSpotifyTrack(song, spotify.track))))) && playbackTimestamps[i] != null ? () => handleSeek(playbackTimestamps[i]!, i) : undefined}
+                    onPractice={currentUserEmail && !immersive.active ? () => router.push(`/songs/${id}/practice?from=${i}`) : undefined}
                     onCopyLine={immersive.active ? undefined : () => copyLyricLine(line)}
                     onCopyLineNumber={immersive.active ? undefined : () => void copyLineNumber(i)}
                     onCopyLineLink={immersive.active ? undefined : () => void copyLineLink(i)}
@@ -1465,6 +1475,11 @@ export default function SongViewPage() {
             <div className="lyrics-range-actions song-print-hide" role="group" aria-label={t('song.selectLyricRange')}>
               <span role="status" className="text-xs text-[var(--muted-foreground)]">{t('song.lyricRangeCount', { count: selectedRows.size })}</span>
               <div className="flex flex-wrap items-center gap-1.5">
+                {currentUserEmail && continuousSelection && (
+                  <Link className={rangeButton} href={`/songs/${id}/practice?from=${firstSelected}&to=${lastSelected}`}>
+                    <MicVocal className="size-3.5" />{t('practice.useLines')}
+                  </Link>
+                )}
                 <button type="button" className={rangeButton} disabled={!selectedRows.size} onClick={() => void copyRange(copySelectedLyrics(sourceLines, sourceLines, selectedRows))}>{t('song.copyOriginal')}</button>
                 <button type="button" className={rangeButton} disabled={!rangeTranslation} onClick={() => void copyRange(rangeTranslation)}>{t('song.copyTranslation')}</button>
                 <button type="button" className={rangeButton} disabled={!selectedRows.size} onClick={() => router.push(`/songs/${id}/share?${lyricSelectionQuery(selectedRows)}`)}><Share2 aria-hidden="true" className="size-3.5" />{t('song.share')}</button>

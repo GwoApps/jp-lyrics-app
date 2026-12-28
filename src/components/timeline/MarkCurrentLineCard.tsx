@@ -12,7 +12,8 @@ interface MarkCurrentLineCardProps {
   totalLines: number;
   currentLine: TimelineDraftLine | undefined;
   liveProgress: number;
-  canUseSpotifyTime: boolean;
+  canMark: boolean;
+  waitingText: string;
   onMark: () => void;
   onMarkManual: (timeMs: number) => void;
   onSelectPrev: () => void;
@@ -26,7 +27,8 @@ export default function MarkCurrentLineCard({
   totalLines,
   currentLine,
   liveProgress,
-  canUseSpotifyTime,
+  canMark,
+  waitingText,
   onMark,
   onMarkManual,
   onSelectPrev,
@@ -60,9 +62,9 @@ export default function MarkCurrentLineCard({
         </div>
         <button type="button" onClick={onSelectNext} disabled={currentIndex >= totalLines - 1} className="hidden h-10 w-10 items-center justify-center rounded-md text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)] disabled:opacity-30 md:flex" aria-label={t('timelineWorkspace.nextLine')}><ChevronDown className="h-5 w-5" /></button>
       </div>
-      <button type="button" onClick={onMark} disabled={!canUseSpotifyTime} className="song-editor-primary-button mx-auto mt-5 flex min-h-12 w-full max-w-md items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
+      <button type="button" onClick={onMark} disabled={!canMark} className="song-editor-primary-button mx-auto mt-5 flex min-h-12 w-full max-w-md items-center justify-center gap-2 rounded-lg px-5 text-sm font-semibold disabled:cursor-not-allowed disabled:opacity-40">
         <LocateFixed className="h-5 w-5" />
-        {canUseSpotifyTime ? t('timelineWorkspace.markAt', { time: fmtMs(liveProgress) }) : t('timelineWorkspace.waitingSpotify')}
+        {canMark ? t('timelineWorkspace.markAt', { time: fmtMs(liveProgress) }) : waitingText}
       </button>
       <form className="mx-auto mt-3 flex max-w-md items-center gap-2" onSubmit={(event) => { event.preventDefault(); submitManual(); }}>
         <input value={manualDraft} onChange={(event) => { setManualDraft(event.target.value); setManualError(null); }} placeholder={t('timelineWorkspace.manualTimePlaceholder')} className={`h-10 min-w-0 flex-1 rounded-md border bg-[var(--input)] px-3 font-mono text-xs tabular-nums outline-none focus:border-[var(--song-accent)] ${manualError ? 'border-[var(--destructive)]' : 'border-[var(--border)]'}`} aria-label={t('timelineWorkspace.manualTimePlaceholder')} aria-invalid={manualError != null} aria-describedby={manualError ? 'manual-time-error' : undefined} />

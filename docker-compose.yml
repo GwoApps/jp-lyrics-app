@@ -9,6 +9,8 @@ services:
       # HTTP on the compose network — relax the deployment policy for it.
       - LYRICS_PROVIDER_ALLOW_HTTP=true
       - LYRICS_PROVIDER_ALLOW_PRIVATE_NETWORK=true
+      # The existing pitch-trainer container shares the Traefik network.
+      - PITCH_TRAINER_URL=${PITCH_TRAINER_URL:-http://uta-pitch-trainer:8000}
     volumes:
       - jplrc-data:/app/data
     depends_on:

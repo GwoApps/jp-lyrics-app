@@ -4,7 +4,7 @@ import ArtistLinks from '@/components/ArtistLinks';
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { useParams } from 'next/navigation';
+import { useParams, useSearchParams } from 'next/navigation';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -24,6 +24,8 @@ import OffsetControls from '@/components/timeline/OffsetControls';
 import MarkCurrentLineCard from '@/components/timeline/MarkCurrentLineCard';
 import TimelineLineRow from '@/components/timeline/TimelineLineRow';
 import { useCoverTheme } from '@/hooks/useCoverPalette';
+import { usePracticeLibrary } from '@/components/practice/usePracticeLibrary';
+import { trackUrl } from '@/lib/practice/model';
 import { useNowPlaying } from '@/hooks/useNowPlaying';
 import { useUnsavedChangesGuard } from '@/hooks/useUnsavedChangesGuard';
 import { useI18n } from '@/lib/i18n';
@@ -85,7 +87,13 @@ export default function TimelineEditorPage() {
   const [liveProgress, setLiveProgress] = useState(0);
   const rowRefs = useRef<Array<HTMLDivElement | null>>([]);
   const progressAnchor = useRef({ progressMs: 0, receivedAt: 0, playing: false });
-  const nowPlayingHook = useNowPlaying(true);
+  const source = useSearchParams().get('audio');
+  const local = source === 'original' || source === 'backing';
+  const { library, error: audioError } = usePracticeLibrary(id, local);
+  const track = local ? library?.[source] : undefined;
+  const player = useRef<HTMLAudioElement>(null);
+  const [loadedVersion, setLoadedVersion] = useState('');
+  const nowPlayingHook = useNowPlaying(!local);
   const nowPlaying = nowPlayingHook.data;
   usePublishSongFontTags(song);
   const coverTheme = useCoverTheme(song?.cover_url ?? null);
@@ -148,7 +156,7 @@ export default function TimelineEditorPage() {
   }, [fetchSong, applySongResult]);
 
   useEffect(() => {
-    if (!nowPlaying) return;
+    if (local || !nowPlaying) return;
     const nextAnchor = {
       progressMs: nowPlaying.progress_ms || 0,
       receivedAt: Date.now(),
@@ -159,14 +167,17 @@ export default function TimelineEditorPage() {
       setLiveProgress(getAccurateProgress(nextAnchor));
     });
     return () => window.cancelAnimationFrame(frame);
-  }, [nowPlaying]);
+  }, [local, nowPlaying]);
 
+  // LRC timestamps stay on the song clock even when the selected audio
+  // has a longer or shorter intro. Seeking applies the inverse transform.
+  const readProgress = useCallback(() => local
+    ? Math.max(0, Math.round((player.current?.currentTime ?? 0) * 1000) - (track?.offsetMs ?? 0))
+    : getAccurateProgress(progressAnchor.current), [local, track?.offsetMs]);
   useEffect(() => {
-    const timer = window.setInterval(() => {
-      setLiveProgress(getAccurateProgress(progressAnchor.current));
-    }, 100);
+    const timer = window.setInterval(() => setLiveProgress(readProgress()), 100);
     return () => window.clearInterval(timer);
-  }, []);
+  }, [readProgress]);
 
   const serialized = useMemo(() => serializeTimelineDraft(lines), [lines]);
   const dirty = serialized !== initialDraft;
@@ -187,11 +198,14 @@ export default function TimelineEditorPage() {
     && songMatchScore(song, nowPlaying.track) >= 0.5);
   const canUseSpotifyTime = !!(nowPlaying?.connected && nowPlaying.track && spotifyMatches);
 
+  const canMark = local ? loadedVersion === track?.version : canUseSpotifyTime;
+  const returnHref = local ? `/songs/${id}/practice` : `/songs/${id}`;
+
   // Unified unsaved-changes guard covering the back button, breadcrumbs,
   // AppShell navigation, browser back/forward and unload. The dialog is
   // rendered at the bottom of this page.
   const { dialog: unsavedDialog, guard: guardNavigate } = useUnsavedChangesGuard({
-    confirmHref: `/songs/${id}`,
+    confirmHref: returnHref,
     dirty,
   });
 
@@ -221,9 +235,9 @@ export default function TimelineEditorPage() {
   }, [lines, selectLine]);
 
   const markCurrentLine = useCallback(() => {
-    if (!canUseSpotifyTime || !currentLine) return;
-    setLineTime(currentIndex, getAccurateProgress(progressAnchor.current), true);
-  }, [canUseSpotifyTime, currentIndex, currentLine, setLineTime]);
+    if (!canMark || !currentLine) return;
+    setLineTime(currentIndex, readProgress(), true);
+  }, [canMark, currentIndex, currentLine, setLineTime, readProgress]);
 
   const undo = useCallback(() => {
     const result = applyUndo(history, lines);
@@ -294,8 +308,14 @@ export default function TimelineEditorPage() {
     URL.revokeObjectURL(url);
   };
 
-  const seekSpotify = async (positionMs: number) => {
+  const seek = async (positionMs: number) => {
     try {
+      if (local) {
+        if (!track || !player.current || !canMark) return;
+        player.current.currentTime = Math.max(0, (positionMs + track.offsetMs) / 1000);
+        await player.current.play();
+        return;
+      }
       const response = await fetch('/api/spotify/seek', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -404,7 +424,7 @@ export default function TimelineEditorPage() {
   }, [currentIndex, markCurrentLine, save, selectLine, undo]);
 
   const requestLeave = () => {
-    guardNavigate(`/songs/${id}`);
+    guardNavigate(returnHref);
   };
 
   if (loading) {
@@ -443,7 +463,7 @@ export default function TimelineEditorPage() {
     <div className={`song-view song-editor-page fade-in mx-auto max-w-6xl${coverTheme.palette ? ' song-view--accented' : ''}`} style={coverTheme.style}>
       <header className="mb-5 flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between">
         <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={requestLeave} className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]" aria-label={t('timelineWorkspace.backToSong')} title={t('timelineWorkspace.backToSong')}>
+          <button type="button" onClick={requestLeave} className="rounded-md p-2 text-[var(--muted-foreground)] hover:bg-[var(--accent)] hover:text-[var(--foreground)]" aria-label={t(local ? 'practice.title' : 'timelineWorkspace.backToSong')} title={t(local ? 'practice.title' : 'timelineWorkspace.backToSong')}>
             <ArrowLeft className="h-4 w-4" />
           </button>
           <CoverImage src={song.cover_url ?? null} alt={song.title} size="sm" />
@@ -467,6 +487,19 @@ export default function TimelineEditorPage() {
       </header>
 
       <section className="mb-4 grid gap-3 lg:grid-cols-[minmax(0,1fr)_280px]">
+        {local ? (
+          <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--card)] p-4 text-sm">
+            {track ? (
+              <>
+                <p className="truncate">{t(source === 'original' ? 'practice.original' : 'practice.backing')} · {track.name}</p>
+                <audio key={track.version} controls preload="metadata" className="w-full" ref={player} src={trackUrl(id, track)}
+                  onLoadedMetadata={() => setLoadedVersion(track.version)}
+                  onError={() => { setLoadedVersion(''); showToast('error', t('practice.playError')); }} />
+                <p className="text-xs text-[var(--muted-foreground)]">{t('practice.offset')} · {track.offsetMs / 1000} s</p>
+              </>
+            ) : t(audioError || (library ? 'practice.noAudio' : 'common.loading'))}
+          </div>
+        ) : (
         <SpotifyStatusCard
           nowPlaying={nowPlaying}
           liveProgress={liveProgress}
@@ -475,6 +508,7 @@ export default function TimelineEditorPage() {
           syncState={nowPlayingHook.syncState}
           onResume={() => void nowPlayingHook.resumeSync()}
         />
+        )}
 
         <OffsetControls
           offsetDraft={offsetDraft}
@@ -488,7 +522,8 @@ export default function TimelineEditorPage() {
         totalLines={lines.length}
         currentLine={currentLine}
         liveProgress={liveProgress}
-        canUseSpotifyTime={canUseSpotifyTime}
+        canMark={canMark}
+        waitingText={t(local ? 'practice.inputUnavailable' : 'timelineWorkspace.waitingSpotify')}
         onMark={markCurrentLine}
         onMarkManual={(timeMs) => setLineTime(currentIndex, timeMs)}
         onSelectPrev={() => selectLine(currentIndex - 1)}
@@ -535,12 +570,12 @@ export default function TimelineEditorPage() {
               index={index}
               selected={index === currentIndex}
               conflicted={conflictLines.has(index)}
-              canSeek={!!nowPlaying?.connected}
+              canSeek={local ? canMark : !!nowPlaying?.connected}
               registerRow={(el) => { rowRefs.current[index] = el; }}
               onSelect={() => selectLine(index)}
               onSetTime={setLineTime}
               onClearTime={(i) => setLineTime(i, null)}
-              onSeek={seekSpotify}
+              onSeek={seek}
             />
           ))}
         </div>

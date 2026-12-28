@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { notFound } from 'next/navigation';
-import { resolveSiteOrigin } from '@/app/layout';
+import { resolveSiteOrigin } from '@/lib/request-metadata';
 import { getDB } from '@/lib/db';
 import { buildPublicPaths, isSeoEnabled, publicSongsQuery } from '@/lib/seo';
 

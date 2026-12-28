@@ -32,6 +32,7 @@ function compile(path: string) {
   return new Function('exports', 'require', outputText);
 }
 
+const requestMetadataModule = compile('lib/request-metadata.ts');
 const layoutModule = compile('app/layout.tsx');
 const shellModule = compile('components/AppShell.tsx');
 const fontsModule = compile('components/GoogleFontsStylesheet.tsx');
@@ -110,6 +111,7 @@ async function render({
   modules['@/components/GoogleFontsStylesheet'] = evaluate(fontsModule);
   delete modules['react/jsx-runtime'];
   modules['@/components/AppShell'] = evaluate(shellModule);
+  modules['@/lib/request-metadata'] = evaluate(requestMetadataModule);
   const layout = evaluate(layoutModule).default as (props: { children: React.ReactNode }) => Promise<React.ReactElement>;
   const html = renderToStaticMarkup(await layout({ children: 'Page' }));
   // With scripting disabled, parse the real link inside the noscript fallback.

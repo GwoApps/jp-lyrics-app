@@ -1,6 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { notFound } from 'next/navigation';
-import { resolveSiteOrigin } from '@/app/layout';
+import { resolveSiteOrigin } from '@/lib/request-metadata';
 import { buildRobots, isSeoEnabled } from '@/lib/seo';
 
 // Read the switch per request: it must not be frozen into a static build.

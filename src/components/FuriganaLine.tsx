@@ -1,7 +1,7 @@
 'use client';
 
 import { useRef, useEffect, useState } from 'react';
-import { Copy, Hash, Languages, Link2, Share2 } from 'lucide-react';
+import { Copy, Hash, MicVocal, Languages, Link2, Share2 } from 'lucide-react';
 import type { FuriganaLine, ReadingMode, ReadingScheme } from '@/lib/types';
 import { fmtMs } from '@/lib/lrc';
 import {
@@ -27,6 +27,7 @@ export default function FuriganaLineView({
   debugTs,
   timestamp,
   onSeek,
+  onPractice,
   onCopyLine,
   onCopyLineNumber,
   onCopyLineLink,
@@ -48,6 +49,7 @@ export default function FuriganaLineView({
   debugTs?: number | null;
   timestamp?: number | null;
   onSeek?: (positionMs: number) => void;
+  onPractice?: () => void;
   onCopyLine?: () => void;
   onCopyLineNumber?: () => void;
   onCopyLineLink?: () => void;
@@ -177,6 +179,7 @@ export default function FuriganaLineView({
     <ContextMenu>
       <ContextMenuTrigger asChild>{lineContent}</ContextMenuTrigger>
       <ContextMenuContent aria-label={t('song.more')}>
+        {onPractice && <ContextMenuItem onSelect={onPractice}><MicVocal className="size-3.5" />{t('practice.retryLine')}</ContextMenuItem>}
         <ContextMenuItem onSelect={onCopyLine}>
           <Copy className="h-3.5 w-3.5" />
           {t('song.copyOriginal')}

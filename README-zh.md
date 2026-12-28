@@ -6,6 +6,7 @@
 
 ## 功能亮点
 
+- [音准训练](docs/singing-practice.md)支持上传共用原唱和伴奏、选句变速循环、实时音高对照、逐句反馈和重练对比。本机已有 pitch-trainer 时可用 `npm run dev:practice` 同时启动两个服务。
 - 歌词读音模式、逐行操作、播放跟随滚动，以及沉浸式全屏歌词（浏览器支持时进入原生全屏）。
 - Spotify 播放同步、歌单导入、逐行时间轴标注、分享卡片，以及画中画歌词（视浏览器支持情况而定）。
 - OpenAI 兼容、Anthropic 或 Cloudflare Workers AI 驱动的整曲／逐行翻译；SSE 报告准备阶段和完成进度，最终 `done` 事件返回译文；只有 Provider 提供推理内容时才显示思考过程。

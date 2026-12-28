@@ -23,6 +23,7 @@ export const CSP_REPORT_ONLY_VALUE = [
   ].join(' '),
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "img-src 'self' data: blob: https:",
+  "media-src 'self' blob:",
   "font-src 'self' data: https:",
   "connect-src 'self' https:",
   "frame-ancestors 'self'",

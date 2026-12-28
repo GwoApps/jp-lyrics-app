@@ -288,3 +288,28 @@ export const playlistImportTrackResults = sqliteTable('playlist_import_track_res
 }, (t) => [
   sqliteIndex('playlist_import_track_results_job_track_idx').on(t.jobId, t.trackIndex),
 ]);
+
+// A song has at most one shared reference and one accompaniment. Keep audio
+// out of metadata reads and below per-row limits. Deleting a song or replacing
+// a version cascades to every part, including admin/bulk deletions.
+export const practiceTracks = sqliteTable('song_practice_tracks', {
+  songId: text('song_id').notNull().references(() => songs.id, { onDelete: 'cascade' }),
+  kind: text('kind', { enum: ['original', 'backing'] }).notNull(),
+  version: text('version').notNull().unique(),
+  name: text('name').notNull(),
+  mime: text('mime').notNull(),
+  size: integer('size').notNull(),
+  offsetMs: integer('offset_ms').notNull().default(0),
+  alignedWith: text('aligned_with'),
+  status: text('status', { enum: ['idle', 'analyzing', 'ready', 'failed'] }).notNull().default('idle'),
+  progress: integer('progress').notNull().default(0),
+  startedAt: integer('started_at').notNull().default(0),
+  heartbeatAt: integer('heartbeat_at').notNull().default(0),
+  melody: text('melody').notNull().default('[]'),
+}, t => [primaryKey({ columns: [t.songId, t.kind] })]);
+
+export const practiceChunks = sqliteTable('song_practice_chunks', {
+  version: text('version').notNull().references(() => practiceTracks.version, { onDelete: 'cascade' }),
+  part: integer('part').notNull(),
+  data: blob('data').notNull(),
+}, t => [primaryKey({ columns: [t.version, t.part] })]);

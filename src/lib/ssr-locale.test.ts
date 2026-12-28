@@ -11,6 +11,7 @@ import {
 const here = dirname(fileURLToPath(import.meta.url));
 const read = (rel: string) => readFileSync(join(here, '..', rel), 'utf8');
 const layoutSource = read('app/layout.tsx');
+const requestMetadata = read('lib/request-metadata.ts');
 const i18nSource = read('lib/i18n.tsx');
 
 test('the four locales are the ones the switcher and the dictionaries offer', () => {
@@ -55,10 +56,11 @@ test('the locale cookie is the bridge between the client choice and the server r
 });
 
 test('the root layout resolves the locale server-side and renders it in <html lang>', () => {
-  assert.match(layoutSource, /from 'next\/headers'/, 'the layout must read the request to know the locale');
-  assert.match(layoutSource, /cookies\(\)/);
-  assert.match(layoutSource, /cookieStore\.get\(LOCALE_COOKIE\)/, 'the cookie is the recorded choice');
-  assert.match(layoutSource, /accept-language/, 'a first visit has no cookie, only Accept-Language');
+  assert.match(layoutSource, /const locale = await readRequestLocaleForMetadata\(\)/);
+  assert.match(requestMetadata, /from 'next\/headers'/, 'the layout must read the request to know the locale');
+  assert.match(requestMetadata, /cookies\(\)/);
+  assert.match(requestMetadata, /cookieStore\.get\(LOCALE_COOKIE\)/, 'the cookie is the recorded choice');
+  assert.match(requestMetadata, /accept-language/, 'a first visit has no cookie, only Accept-Language');
   assert.match(layoutSource, /<html lang=\{locale\}>/);
   // The layout is async because it awaits the request data.
   assert.match(layoutSource, /export default async function RootLayout/);

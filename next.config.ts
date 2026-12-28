@@ -31,6 +31,7 @@ export default nextConfig;
 // Cloudflare's local workerd bridge is only needed for `next dev`.
 // Loading it during a Linux/Alpine production build attempts to spawn the
 // glibc-targeted workerd binary, which is unavailable in the Docker image.
-if (process.env.NODE_ENV === 'development') {
+// dev:practice uses the same Node SQLite migrations as local production.
+if (process.env.NODE_ENV === 'development' && process.env.JPLRC_LOCAL_PRACTICE !== '1') {
   import('@opennextjs/cloudflare').then((m) => m.initOpenNextCloudflareForDev());
 }

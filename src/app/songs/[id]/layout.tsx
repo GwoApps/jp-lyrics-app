@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/app/layout';
+import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/lib/request-metadata';
 import { getDB, schema } from '@/lib/db';
 import { getAuthUserFromCookies } from '@/lib/auth';
 import { isSongVisibleToUser } from '@/lib/song-visibility';

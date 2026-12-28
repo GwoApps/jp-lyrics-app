@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import ArtistsPage from '@/components/artists/ArtistsPage';
-import { readRequestLocaleForMetadata } from '@/app/layout';
+import { readRequestLocaleForMetadata } from '@/lib/request-metadata';
 import { ARTISTS_DESCRIPTION } from '@/lib/route-metadata';
 
 export async function generateMetadata(): Promise<Metadata> {

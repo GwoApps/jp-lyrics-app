@@ -2,7 +2,7 @@ import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
 import ArtistDetailPage from '@/components/artists/ArtistDetailPage';
 import { InitialArtistProvider } from '@/components/artists/InitialArtistLibrary';
-import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/app/layout';
+import { readRequestLocaleForMetadata, resolveSiteOrigin } from '@/lib/request-metadata';
 import { buildArtistMetadata } from '@/lib/route-metadata';
 import { loadArtistPageData } from '@/lib/artist-page-data';
 
