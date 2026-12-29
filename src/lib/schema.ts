@@ -313,3 +313,11 @@ export const practiceChunks = sqliteTable('song_practice_chunks', {
   part: integer('part').notNull(),
   data: blob('data').notNull(),
 }, t => [primaryKey({ columns: [t.version, t.part] })]);
+
+export const practiceStems = sqliteTable('song_practice_stems', {
+  version: text('version').notNull().references(() => practiceTracks.version, { onDelete: 'cascade' }),
+  attempt: integer('attempt').notNull(),
+  part: integer('part').notNull(),
+  size: integer('size').notNull(),
+  data: blob('data').notNull(),
+}, t => [primaryKey({ columns: [t.version, t.attempt, t.part] })]);

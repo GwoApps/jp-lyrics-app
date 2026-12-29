@@ -26,13 +26,19 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   const blob = new Blob([data], { type: 'audio/wav' });
   const job = await replaceTrack(id, 'original', 'one.wav', blob);
   let calls = 0;
+  let provideStems = false;
+  const mix = data.slice();
+  mix.set(new TextEncoder().encode('ftyp'), 4);
   t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
     if (url.endsWith('/api/upload')) {
       calls++;
       assert.equal(((init.body as FormData).get('file') as File).size, blob.size);
       return Response.json({ file_id: 'a'.repeat(64) });
     }
-    const payload = { done: true, notes: { notes: [{ time: 0, midi: 57, prob: 1 }] } };
+    if (url.includes('/api/stems/')) {
+      return new Response(mix, { headers: { 'Content-Type': 'audio/mp4', 'Content-Length': String(mix.length) } });
+    }
+    const payload = { done: true, notes: { stems: provideStems, notes: [{ time: 0, midi: 57, prob: 1 }] } };
     return new Response('data: ' + JSON.stringify(payload) + '\n\n');
   });
   await analyzeTrack(id, job, blob);
@@ -68,7 +74,24 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   assert.deepEqual((await listTracks(id, true)).original, original);
   assert.deepEqual([...new Uint8Array(await (await audioResponse(id, original, request('bytes=-3'))).arrayBuffer())], [9, 10, 11]);
 
+  assert.equal((await audioResponse(id, original, request('bytes=0-3'), true)).status, 404);
+  provideStems = true;
+  const split = await retryTrack(id, original);
+  assert.ok(split);
+  await analyzeTrack(id, split);
+  assert.ok((await listTracks(id, false)).original?.stems);
+  assert.equal(await retryTrack(id, original), null); // stale editor cannot rerun completed split
+  assert.deepEqual((await listTracks(id, false)).backing, second.backing);
+  const packed = await audioResponse(id, original, request('bytes=524287-524289'), true);
+  assert.equal(packed.status, 206);
+  assert.equal(packed.headers.get('content-type'), 'audio/mp4');
+  assert.deepEqual([...new Uint8Array(await packed.arrayBuffer())], [8, 9, 10]);
+  assert.equal((await audioResponse(id, original, request('bytes=4-7'), true)).status, 206);
+  assert.equal((await audioResponse('another-song', original, request('bytes=0-1'), true)).status, 404);
+  assert.equal((await audioResponse(id, second.backing!, request('bytes=0-1'), true)).status, 404);
+
   const replacement = await replaceTrack(id, 'original', 'two.wav', blob, original);
+  assert.deepEqual(await db.select().from(schema.practiceStems), []);
   await analyzeTrack(id, job, blob); // late completion for a previous file
   const pending = (await listTracks(id, false)).original!;
   assert.equal(pending.status, 'analyzing');
@@ -90,7 +113,9 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   assert.equal((await listTracks(id, true)).original?.status, 'analyzing');
   await analyzeTrack(id, retry); // reassembles the stored chunks without another upload
   assert.equal((await listTracks(id, true)).original?.status, 'ready');
+  assert.ok((await listTracks(id, true)).original?.stems);
   await removeTrack(id, pending);
+  assert.deepEqual(await db.select().from(schema.practiceStems), []);
   assert.equal((await listTracks(id, true)).original, undefined);
   await db.delete(schema.songs).where(eq(schema.songs.id, id)).run();
   assert.deepEqual(await db.select().from(schema.practiceTracks), []);

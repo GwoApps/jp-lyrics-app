@@ -260,3 +260,10 @@
 .pt-sample audio { margin-top: 6px; }
 .pt-untimed { overflow: auto; max-height: 20dvh; margin-top: 6px; }
 .pt-untimed .pt-current { font-size: 18px; }
+
+.pt-page .pt-mix { padding: 10px 12px 4px; margin-bottom: 12px; }
+.pt-mix .pt-tabs { margin-bottom: 4px; }
+.pt-mix .pt-tabs button { flex: 1; padding-inline: 3px; }
+.pt-mix label { display: grid; grid-template-columns: minmax(4em, auto) 1fr 3.5em; gap: 8px; align-items: center; font-size: 13px; }
+.pt-mix label span:last-child { text-align: right; color: var(--pt-soft); }
+.pt-mix input { margin: 0; width: 100%; min-width: 0; height: 42px; touch-action: pan-y; }

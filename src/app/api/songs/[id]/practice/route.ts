@@ -35,7 +35,7 @@ async function handle(request: NextRequest, { params }: Context) {
   const version = query.get('version');
   if (read) {
     if (!version) return error('missing_track', 404);
-    return audioResponse(id, { kind, version }, request);
+    return audioResponse(id, { kind, version }, request, query.get('stems') === '1');
   }
 
   const library = await listTracks(id, canEdit);
@@ -74,7 +74,7 @@ async function handle(request: NextRequest, { params }: Context) {
     }
     if (!await calibrateTrack(id, track, offset, alignedWith)) return error('stale_track', 409);
   } else if (request.method === 'POST') {
-    if (kind !== 'original' || track.status !== 'failed') return error('not_retryable', 409);
+    if (kind !== 'original' || (track.status !== 'failed' && (track.status !== 'ready' || track.stems))) return error('not_retryable', 409);
     const job = await retryTrack(id, track);
     if (!job) return error('stale_track', 409);
     after(() => analyzeTrack(id, job));

@@ -9,6 +9,7 @@ export interface PracticeTrack {
   status: 'idle' | 'analyzing' | 'ready' | 'failed';
   progress: number;
   melody: PitchPoint[];
+  stems?: boolean;
 }
 export interface PracticeLibrary {
   original?: PracticeTrack;

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { readStoredString, writeStoredString } from '@/lib/browser-storage';
 import { mapTimelineTimestamps } from '@/lib/lrc';
 import { parseSharedSourceLine } from '@/lib/shared-line';
+import { StemMixer, type Levels } from '@/lib/practice/mixer';
 import { useSearchParams } from 'next/navigation';
 import type { SongData } from '@/lib/types';
 import {
@@ -32,11 +33,25 @@ export function useTraining(song: SongData, library: PracticeLibrary, track: Pra
   const [draft, setDraft] = useState<number | null>(null);
   const [state, setState] = useState(initialPlayer);
   const audio = useRef<HTMLAudioElement>(null);
+  const mixer = useRef<StemMixer | null>(null);
+  const [levels, setLevels] = useState<Levels | null>(null);
+  const [mixError, setMixError] = useState(false);
   const engine = useRef<PracticePlayer | null>(null);
   useEffect(() => {
     const player = new PracticePlayer(audio.current!, setState, readStoredString('practice:micChecked') !== '1');
     engine.current = player;
-    return () => { player.destroy(); engine.current = null; };
+    const element = audio.current!;
+    const resume = () => {
+      void mixer.current?.resume().catch(() => { player.pause(); setMixError(true); });
+    };
+    element.addEventListener('play', resume);
+    return () => {
+      element.removeEventListener('play', resume);
+      mixer.current?.destroy();
+      mixer.current = null;
+      player.destroy();
+      engine.current = null;
+    };
   }, []);
 
   const lines = useMemo(() => {
@@ -80,6 +95,25 @@ export function useTraining(song: SongData, library: PracticeLibrary, track: Pra
   const current = lines.findIndex(line => line.index === active);
   const running = ['playing', 'scrubbing', 'checking', 'starting', 'rest'].includes(state.state);
 
+  function mix(next: Levels | null) {
+    if (!audio.current) return;
+    try {
+      const bus = mixer.current ??= new StemMixer(audio.current);
+      setMixError(false);
+      void bus.resume().catch(() => { engine.current?.pause(); setMixError(true); });
+      if (!!levels !== !!next) {
+        // Switching files requires a fresh metadata event. Keep the user's
+        // position and selection, and never play the packed channels directly.
+        engine.current?.stop();
+        setSeek(position);
+        setDuration(0);
+        bus.route(next);
+      } else if (next) bus.setLevels(next);
+      setLevels(next);
+    } catch {
+      setMixError(true);
+    }
+  }
   function choose(next: Selection) {
     engine.current?.stop();
     setSelection(next);
@@ -129,7 +163,7 @@ export function useTraining(song: SongData, library: PracticeLibrary, track: Pra
     engine.current?.start({ ...plan, ...clip, segments: [{ ...clip, line: row.line }] }, 'measure');
   }
   return {
-    state, engine, audio, position, range, selection, lines, active, current, plan, settings, duration, running, unaligned,
+    levels, mix, mixError, state, engine, audio, position, range, selection, lines, active, current, plan, settings, duration, running, unaligned,
     invalidRange: duration > 0 && !!selection && !interval,
     choose, configure, start, preview, retry, setDuration, setDraft, finishScrub, skip: nextRange ? skip : null,
     confirmMic() {

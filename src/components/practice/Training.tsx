@@ -13,6 +13,7 @@ import type { UseSongDataReturn } from '@/hooks/useSongData';
 import { lineRange, repeats, rests, speeds, trackUrl, type Interval, type PracticeLibrary, type PracticeTrack, type TrackKind } from '@/lib/practice/model';
 import Dialog from '@/components/ui/dialog';
 import FuriganaLineView from '@/components/FuriganaLine';
+import StemControls from './StemControls';
 import PitchChart from './PitchChart';
 import PracticeSeekBar from './PracticeSeekBar';
 import TakeResults from './TakeResults';
@@ -99,7 +100,7 @@ export default function Training({ song, data, library, track, onSelect, onManag
   const panelTitle = t(panel === 'range' ? 'practice.select' : 'practice.settings');
   return (
     <>
-      <audio ref={audio} src={trackUrl(song.id, track)} preload="metadata"
+      <audio ref={audio} src={trackUrl(song.id, track) + (session.levels ? '&stems=1' : '')} preload="metadata"
         onLoadedMetadata={e => {
           const seconds = e.currentTarget.duration;
           if (Number.isFinite(seconds) && seconds > 0) session.setDuration(Math.round(seconds * 1000));
@@ -107,10 +108,13 @@ export default function Training({ song, data, library, track, onSelect, onManag
       <div className="pt-row pt-sources" data-editor={library.canEdit}>
         <div className="pt-tabs">
           {(['original', 'backing'] as const).map(kind => library[kind] && (
-            <button type="button" key={kind} aria-pressed={track.kind === kind} onClick={() => onSelect(kind)}>
+            <button type="button" key={kind} aria-pressed={track.kind === kind && !session.levels}
+              onClick={() => session.levels && kind === 'original' ? session.mix(null) : onSelect(kind)}>
               {t(kind === 'original' ? 'practice.original' : 'practice.backing')}
             </button>
           ))}
+          {track.stems && <button type="button" aria-pressed={!!session.levels}
+            onClick={() => { if (!session.levels) session.mix([100, 100]); }}>{t('practice.mix')}</button>}
         </div>
         <span className="pt-grow pt-muted pt-track-name">{track.name}</span>
         {library.canEdit && <>
@@ -118,6 +122,12 @@ export default function Training({ song, data, library, track, onSelect, onManag
           <button type="button" className="pt-button" onClick={() => open('manage')}><SlidersHorizontal />{t('practice.manage')}</button>
         </>}
       </div>
+      {session.levels && <StemControls levels={session.levels} onChange={session.mix} />}
+      {session.mixError && <p role="alert" className="pt-error">{t('practice.mixError')}</p>}
+      {original?.status === 'ready' && !original.stems && library.canEdit && (
+        <button type="button" className="pt-button pt-notice" disabled={busy}
+          onClick={() => void change({ action: 'retry', kind: 'original' })}>{t('practice.split')}</button>
+      )}
       {original?.status === 'analyzing' && <div role="status" className="pt-notice">
         <AudioLines /> {t('practice.analyzing', { n: original.progress })}<progress value={original.progress} max={100} />
       </div>}

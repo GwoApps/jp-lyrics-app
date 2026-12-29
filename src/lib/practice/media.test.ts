@@ -75,15 +75,15 @@ test('pitch-trainer SSE adapter handles fresh, cached, interrupted and unusable 
       assert.equal(file.name, 'reference.wav');
       return Response.json({ file_id: fileId });
     }
-    assert.equal(url, root + '/api/extract-melody-progress/' + fileId);
+    assert.equal(url, root + '/api/extract-melody-progress/' + fileId + '?stems=1');
     return new Response(sse);
   });
   const progress: number[] = [];
   const run = () => extractMelody(new Blob(['test'], { type: 'audio/wav' }), async n => { progress.push(n); }, root + '/');
-  assert.deepEqual(await run(), [[125, 57]]);
+  assert.deepEqual((await run()).points, [[125, 57]]);
   assert.deepEqual(progress, [5, 98]);
   sse = frames({ stage: 'cache_hit', done: true, notes });
-  assert.deepEqual(await run(), [[125, 57]]);
+  assert.deepEqual((await run()).points, [[125, 57]]);
   sse = frames({ progress: 30 });
   await assert.rejects(run, /interrupted/);
   sse = frames({ stage: 'error', done: true });

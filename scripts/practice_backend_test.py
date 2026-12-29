@@ -2,10 +2,13 @@
 import unittest
 from unittest.mock import patch
 import wave
+import subprocess
+import shutil
+import soundfile as sf
 
 import numpy as np
 
-from practice_backend import extract, trainer
+from practice_backend import extract, trainer, mix_path
 
 
 class PracticeBackendTest(unittest.TestCase):
@@ -17,6 +20,32 @@ class PracticeBackendTest(unittest.TestCase):
             wav.setparams((1, 2, trainer.SR, 0, "NONE", ""))
             wav.writeframes((samples * 16000).astype("<i2").tobytes())
         return file_id, path, trainer.ProgressTracker()
+
+    @unittest.skipUnless(shutil.which("ffmpeg"), "Install FFmpeg for stem encoding")
+    def test_one_split_two_channels_and_cached_replay(self):
+        seconds = np.arange(2 * trainer.SR) / trainer.SR
+        voice = np.sin(2 * np.pi * 220 * seconds) * 0.4
+        music = np.sin(2 * np.pi * 880 * seconds) * 0.3
+        key, path, tracker = self.upload(voice + music)
+
+        def separate(_source, output, _tracker):
+            sf.write(output, voice * (16000 / 32768), trainer.SR)
+
+        with patch.object(trainer, "separate_vocals", side_effect=separate) as demucs:
+            result = extract(key, tracker, stems=True)
+            self.assertTrue(result["stems"])
+            self.assertGreater(result["count"], 75)
+            self.assertEqual(extract(key, tracker, stems=True), result)
+            demucs.assert_called_once()
+        self.assertFalse(path.exists())
+        decoded = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(mix_path(key)),
+                                           "-f", "f32le", "-ac", "2", "-"])
+        channels = np.frombuffer(decoded, dtype="<f4").reshape(-1, 2)
+        # Ignore AAC padding and check both timing and channel isolation.
+        for index, expected in enumerate((voice, music)):
+            actual = channels[:len(seconds), index]
+            self.assertGreater(np.corrcoef(actual, expected)[0, 1], 0.98)
+            self.assertLess(abs(np.corrcoef(actual, (music, voice)[index])[0, 1]), 0.02)
 
     def test_demo_with_lead_in(self):
         seconds = np.arange(2 * trainer.SR) / trainer.SR

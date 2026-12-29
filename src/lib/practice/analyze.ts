@@ -1,5 +1,5 @@
 import { readSseFrames } from '../sse-reader.ts';
-import type { PitchPoint } from './model.ts';
+import { MAX_AUDIO_BYTES, type PitchPoint } from './model.ts';
 
 // Demucs on a CPU can take longer than the timeout to finish a song.
 // Timeout only a silent service. Both pitch-trainer endpoints stream status
@@ -28,7 +28,7 @@ export function parseMelody(value: unknown): PitchPoint[] {
 export async function extractMelody(
   audio: Blob, onProgress: (progress: number) => Promise<void>,
   base = process.env.PITCH_TRAINER_URL || 'http://127.0.0.1:8123',
-): Promise<PitchPoint[]> {
+): Promise<{ points: PitchPoint[]; stems?: Blob }> {
   const url = base.replace(/\/+$/, '');
   const controller = new AbortController();
   const expire = () => controller.abort();
@@ -44,13 +44,24 @@ export async function extractMelody(
     const { file_id: fileId } = await upload.json();
     if (typeof fileId !== 'string' || !/^[0-9a-f]{64}$/i.test(fileId)) throw new Error('invalid_file_id');
 
-    const response = await fetch(url + '/api/extract-melody-progress/' + fileId, options);
+    const response = await fetch(url + '/api/extract-melody-progress/' + fileId + '?stems=1', options);
     if (!response.ok || !response.body) throw new Error('analysis_unavailable');
     let last = 0;
     for await (const { data } of readSseFrames(response.body)) {
       const event = JSON.parse(data);
       if (event.stage === 'error') throw new Error('analysis_failed');
-      if (event.done) return parseMelody(event.notes?.notes);
+      if (event.done) {
+        const notes = event.notes?.notes;
+        if (!event.notes?.stems) return { points: parseMelody(notes) };
+        const points = Array.isArray(notes) && !notes.length ? [] : parseMelody(notes);
+        const response = await fetch(url + '/api/stems/' + fileId, options);
+        const size = Number(response.headers.get('content-length'));
+        if (!response.ok || response.headers.get('content-type') !== 'audio/mp4'
+          || !Number.isSafeInteger(size) || size < 12 || size > MAX_AUDIO_BYTES) throw new Error('invalid_stems');
+        const stems = await response.blob();
+        if (stems.size !== size || await stems.slice(4, 8).text() !== 'ftyp') throw new Error('invalid_stems');
+        return { points, stems };
+      }
       const progress = Math.min(99, Math.floor(event.progress));
       if (Number.isFinite(progress) && (progress >= last + 5 || Date.now() - lastWrite >= HEARTBEAT_INTERVAL)) {
         clearTimeout(timer);

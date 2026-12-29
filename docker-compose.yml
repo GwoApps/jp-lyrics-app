@@ -9,16 +9,19 @@ services:
       # HTTP on the compose network — relax the deployment policy for it.
       - LYRICS_PROVIDER_ALLOW_HTTP=true
       - LYRICS_PROVIDER_ALLOW_PRIVATE_NETWORK=true
-      # The existing pitch-trainer container shares the Traefik network.
-      - PITCH_TRAINER_URL=${PITCH_TRAINER_URL:-http://uta-pitch-trainer:8000}
+      # The private worker wraps pitch-trainer to retain the separated stems.
+      - PITCH_TRAINER_URL=${PITCH_TRAINER_URL:-http://practice-worker:8000}
     volumes:
       - jplrc-data:/app/data
     depends_on:
       - yt-sidecar
+      - practice-worker
     networks:
+      - practice
       - traefik-net
     labels:
       - "traefik.enable=true"
+      - "traefik.docker.network=${TRAEFIK_NETWORK}"
       - "traefik.http.services.jplrc.loadbalancer.server.port=${JPLRC_PORT}"
       # Main router (auth protected)
       - "traefik.http.routers.jplrc.rule=Host(`${JPLRC_DOMAIN}`)"
@@ -38,6 +41,21 @@ services:
       - "homepage.icon=🎵"
       - "homepage.category=music"
 
+  practice-worker:
+    image: ${PITCH_TRAINER_IMAGE:-uta-pitch-trainer-uta}
+    pull_policy: never
+    restart: unless-stopped
+    working_dir: /tmp
+    command: ["uvicorn", "practice_backend:app", "--app-dir", "/bridge", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      PYTHONPATH: /app/backend
+      PYTHONDONTWRITEBYTECODE: "1"
+      OMP_NUM_THREADS: "2"
+    volumes:
+      - ./scripts/practice_backend.py:/bridge/practice_backend.py:ro
+    networks:
+      - practice
+
   yt-sidecar:
     build: ./yt-sidecar
     container_name: yt-sidecar
@@ -56,6 +74,8 @@ volumes:
   jplrc-data:
 
 networks:
+  practice:
+    internal: true
   traefik-net:
     external: true
     name: ${TRAEFIK_NETWORK}
