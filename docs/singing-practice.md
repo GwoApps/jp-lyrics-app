@@ -7,10 +7,11 @@
 已有歌词应用的登录配置，且两个仓库在同一父目录时，在歌词项目中执行以下命令。
 
 ```bash
+npm run pitch:setup
 npm run dev:practice
 ```
 
-它会启动 Next.js 和仅监听本机的音准服务。按 Ctrl+C 同时退出。使用已有的 `../pitch-trainer/backend/.venv/bin/python`，无需运行 Vue 前端。歌词应用走 Node 数据库和自动迁移，默认使用 `data/local.db`，也支持已有的 `TURSO_URL`。该命令跳过本地 Cloudflare 模拟器。本机练唱命令使用 Webpack 开发模式以避免挂载盘上的热更新循环。原有的 `npm run dev` 保持原行为。
+首次运行 `npm run pitch:setup` 需要 uv 和联网下载。依赖和经 SHA-256 校验的 RMVPE 权重写到 `data/practice-rmvpe/`，不会安装进共享的 Python 虚拟环境。之后只需运行 `npm run dev:practice`，它会启动 Next.js 和仅监听本机的音准服务。按 Ctrl+C 同时退出。使用已有的 `../pitch-trainer/backend/.venv/bin/python`，无需运行 Vue 前端。歌词应用走 Node 数据库和自动迁移，默认使用 `data/local.db`，也支持已有的 `TURSO_URL`。该命令跳过本地 Cloudflare 模拟器。本机练唱命令使用 Webpack 开发模式以避免挂载盘上的热更新循环。原有的 `npm run dev` 保持原行为。
 
 - 如果缺少 Python 环境，先按 pitch-trainer 的说明安装 `backend/requirements.txt`。首次分离人声需要能加载 HTDemucs 模型。
 - 分轨编码和 M4A 解码需要 FFmpeg。系统没有该命令时，可安装 uv 后在歌词项目执行一次 `npm run pitch:codecs`。启动器会使用 `data/practice-codecs/` 中的独立二进制文件。
@@ -19,10 +20,6 @@ npm run dev:practice
 - 手机需要通过 HTTPS 打开歌词应用并允许麦克风。电脑可在 localhost 下使用。手机只访问歌词应用，分析端口无需对外开放。
 
 需要排查本机分析环境时，可运行 `npm run test:pitch`。它用合成音检查静音前奏、音高、缓存和分离失败后的文件清理，不占用麦克风，也不接触歌库。
-
-### Docker
-
-现有 Compose 默认连接同一网络中 pitch-trainer 的 `http://uta-pitch-trainer:8000`，可通过 `.env` 中的 `PITCH_TRAINER_URL` 覆盖。两个项目可独立启动。分析服务未启动时，仍可上传、试听、练习选段、看自己的音高，服务恢复后点「重试」。
 
 本机启动器在临时目录中运行分析，退出时清理。分轨服务成功分析后按文件内容缓存结果供重复请求使用。缓存超过一小时后，在下一次上传时清理。歌曲库中的分轨随原唱替换或删除而清理，手动上传的伴奏独立保留。
 
@@ -35,7 +32,13 @@ docker build -t uta-pitch-trainer-uta ../pitch-trainer
 docker compose up -d --build practice-worker jplrc
 ```
 
-原环境如果配置了 `PITCH_TRAINER_URL=http://uta-pitch-trainer:8000`，请移除覆盖值以使用默认的 `http://practice-worker:8000`。更新桥接脚本后需重建工作容器。分轨服务不可用时仍能播放已有音频，恢复后可重试。
+原环境如果配置了 `PITCH_TRAINER_URL=http://uta-pitch-trainer:8000`，请移除覆盖值以使用默认的 `http://practice-worker:8000`。分轨镜像构建时会安装 RMVPE 并校验模型，运行时无需联网。更新桥接脚本或模型后使用 `docker compose up -d --build practice-worker jplrc` 同时更新两端，旧版应用会丢弃低于 0.5 的神经模型分数。分轨服务不可用时仍能播放已有音频，恢复后可重试。
+
+## 参考音高
+
+新分轨任务默认用 RMVPE 分析已分离的人声。按 10 秒分块，两端各保留至多 1 秒上下文。输出间隔 10 毫秒，静音段不填充。RMVPE 的峰值强度阈值为 0.03，pYIN 有声概率阈值为 0.5。麦克风跟唱仍在浏览器内使用 YIN。
+
+如需固定使用旧算法，将 `PRACTICE_PITCH_ENGINE` 设为 `pyin` 并重启工作服务。本地启动器从进程环境读取配置。模型缺失、推理失败或没有有效音高时会回退到 pYIN。两种引擎使用独立缓存，切换配置不会自动改写已保存的音频与历史曲线。
 
 ## 原曲分轨
 

@@ -42,8 +42,11 @@ services:
       - "homepage.category=music"
 
   practice-worker:
-    image: ${PITCH_TRAINER_IMAGE:-uta-pitch-trainer-uta}
-    pull_policy: never
+    build:
+      context: ./scripts
+      dockerfile: practice.Dockerfile
+      args:
+        TRAINER_IMAGE: ${PITCH_TRAINER_IMAGE:-uta-pitch-trainer-uta}
     restart: unless-stopped
     working_dir: /tmp
     command: ["uvicorn", "practice_backend:app", "--app-dir", "/bridge", "--host", "0.0.0.0", "--port", "8000"]
@@ -51,8 +54,7 @@ services:
       PYTHONPATH: /app/backend
       PYTHONDONTWRITEBYTECODE: "1"
       OMP_NUM_THREADS: "2"
-    volumes:
-      - ./scripts/practice_backend.py:/bridge/practice_backend.py:ro
+      PRACTICE_PITCH_ENGINE: ${PRACTICE_PITCH_ENGINE:-rmvpe}
     networks:
       - practice
 

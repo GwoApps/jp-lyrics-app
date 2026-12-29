@@ -123,3 +123,11 @@ test('a long separation at the same percentage stays alive until the status stre
   assert.equal(signal.aborted, true);
   await job;
 });
+
+test('RMVPE salience uses its own threshold without weakening legacy pYIN filtering', () => {
+  const notes = [0.03, 0.031, 0.49, 0.5, 1, 1.1].map((prob, i) => ({ time: i / 100, midi: 60, prob }));
+  assert.deepEqual(parseMelody(notes, 'rmvpe'), [[10, 60], [20, 60], [30, 60], [40, 60]]);
+  for (const engine of [undefined, 'pyin', 'unknown']) {
+    assert.deepEqual(parseMelody(notes, engine), [[30, 60], [40, 60]]);
+  }
+});

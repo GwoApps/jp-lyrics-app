@@ -1,6 +1,7 @@
 """Local bridge to pitch-trainer. Run through npm run pitch:serve."""
 import asyncio
 import logging
+import os
 import subprocess
 import tempfile
 import time
@@ -11,10 +12,14 @@ from fastapi.responses import StreamingResponse, FileResponse
 import librosa
 import numpy as np
 import soundfile as sf
+from practice_rmvpe import extract_rmvpe
 import main as trainer  # sibling pitch-trainer/backend, supplied by the launcher
 
 # Keep the worker cache separate even when launched from a trainer checkout.
-trainer.CACHE_DIR = Path("cache/practice_mix_v1")
+ENGINE = os.environ.get("PRACTICE_PITCH_ENGINE", "rmvpe")
+if ENGINE not in {"rmvpe", "pyin"}:
+    raise ValueError("PRACTICE_PITCH_ENGINE must be rmvpe or pyin")
+trainer.CACHE_DIR = Path("cache") / ("practice_mix_v2_" + ENGINE)
 trainer.CACHE_DIR.mkdir(parents=True, exist_ok=True)
 trainer.UPLOAD_DIR = Path("uploads/practice_mix_v1")
 trainer.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
@@ -116,6 +121,18 @@ def encode_mix(original, vocal_path, destination):
             result.replace(destination)
 
 
+def reference_pitch(vocal, original, tracker):
+    if ENGINE == "rmvpe":
+        try:
+            notes = extract_rmvpe(vocal, tracker)
+            if notes:
+                return notes, "rmvpe"
+        except Exception:
+            logging.exception("RMVPE unavailable, falling back to pYIN")
+    # Keep the original clean-demo fallback if separation removed a solo voice.
+    return clean_demo(vocal, isolated=True) or clean_demo(original) or [], "pyin"
+
+
 def split_track(path, file_id, tracker):
     with tempfile.TemporaryDirectory() as tmp:
         vocal = Path(tmp) / "vocals.wav"
@@ -124,12 +141,10 @@ def split_track(path, file_id, tracker):
         encode_mix(path, vocal, mix_path(file_id))
         tracker.set(70, "Detecting pitch")
         try:
-            # Very clean solo demos may disappear during separation. Keep
-            # the reference usable without running Demucs a second time.
-            return clean_demo(vocal, isolated=True) or clean_demo(path) or []
+            return reference_pitch(vocal, path, tracker)
         except Exception:
             logging.exception("Pitch unavailable, keeping stems")
-            return []
+            return [], "pyin"
 
 
 def extract(file_id, tracker, stems=False):
@@ -142,13 +157,14 @@ def extract(file_id, tracker, stems=False):
     try:
         tracker.set(5, "Checking input")
         if stems:
-            notes = split_track(path, file_id, tracker)
+            notes, engine = split_track(path, file_id, tracker)
         else:
             notes = clean_demo(path)
             if notes is None:
                 notes = trainer.extract_melody(str(path), tracker)
         result = {"count": len(notes), "notes": notes}
         if stems:
+            result["engine"] = engine
             result["stems"] = True
         if notes or stems:
             trainer.save_cache(file_id, result)

@@ -8,7 +8,8 @@ import soundfile as sf
 
 import numpy as np
 
-from practice_backend import extract, trainer, mix_path
+from practice_backend import extract, trainer, mix_path, reference_pitch
+from practice_rmvpe import predict
 
 
 class PracticeBackendTest(unittest.TestCase):
@@ -46,6 +47,30 @@ class PracticeBackendTest(unittest.TestCase):
             actual = channels[:len(seconds), index]
             self.assertGreater(np.corrcoef(actual, expected)[0, 1], 0.98)
             self.assertLess(abs(np.corrcoef(actual, (music, voice)[index])[0, 1]), 0.02)
+
+    def test_chunk_boundaries_and_silence(self):
+        class Detector:
+            def predict(self, chunk, sr):
+                n = len(chunk) // 160 + 1
+                return None, np.full(n, 220.), np.full(n, .1), None
+
+        sample = np.ones(16000 * 21 + 15, dtype=np.float32)
+        notes = predict(sample, Detector())
+        self.assertEqual([p["time"] for p in notes], [i / 100 for i in range(2101)])
+        self.assertTrue(all(p["midi"] == 57 for p in notes))
+        self.assertEqual(predict(sample * 0, Detector()), [])
+
+    def test_neural_pitch_and_fallback(self):
+        expected = [{"time": 0., "midi": 57., "prob": .1}]
+        with patch("practice_backend.ENGINE", "rmvpe"), \
+                patch("practice_backend.extract_rmvpe", return_value=expected) as neural, \
+                patch("practice_backend.clean_demo", return_value=expected) as legacy:
+            self.assertEqual(reference_pitch("vocal", "mix", None), (expected, "rmvpe"))
+            legacy.assert_not_called()
+            neural.side_effect = FileNotFoundError()
+            with self.assertLogs(level="ERROR"):
+                self.assertEqual(reference_pitch("vocal", "mix", None), (expected, "pyin"))
+            legacy.assert_called_once_with("vocal", isolated=True)
 
     def test_demo_with_lead_in(self):
         seconds = np.arange(2 * trainer.SR) / trainer.SR
