@@ -1,23 +1,24 @@
 services:
   jplrc:
-    build: .
+    build:
+      context: .
+      args:
+        HIBIKI_IMAGE: ${HIBIKI_IMAGE:-hibiki-edge:1.1}
     container_name: jplrc
     restart: unless-stopped
     env_file: .env
     environment:
       # The bundled yt-sidecar plugin (ytmusic-sidecar row) speaks plaintext
       # HTTP on the compose network — relax the deployment policy for it.
+      - HIBIKI_HOME=/app
+      - PITCH_TRAINER_PYTHON=/usr/local/bin/python
       - LYRICS_PROVIDER_ALLOW_HTTP=true
       - LYRICS_PROVIDER_ALLOW_PRIVATE_NETWORK=true
-      # The private worker wraps pitch-trainer to retain the separated stems.
-      - PITCH_TRAINER_URL=${PITCH_TRAINER_URL:-http://practice-worker:8000}
     volumes:
       - jplrc-data:/app/data
     depends_on:
       - yt-sidecar
-      - practice-worker
     networks:
-      - practice
       - traefik-net
     labels:
       - "traefik.enable=true"
@@ -41,23 +42,6 @@ services:
       - "homepage.icon=🎵"
       - "homepage.category=music"
 
-  practice-worker:
-    build:
-      context: ./scripts
-      dockerfile: practice.Dockerfile
-      args:
-        TRAINER_IMAGE: ${PITCH_TRAINER_IMAGE:-uta-pitch-trainer-uta}
-    restart: unless-stopped
-    working_dir: /tmp
-    command: ["uvicorn", "practice_backend:app", "--app-dir", "/bridge", "--host", "0.0.0.0", "--port", "8000"]
-    environment:
-      PYTHONPATH: /app/backend
-      PYTHONDONTWRITEBYTECODE: "1"
-      OMP_NUM_THREADS: "2"
-      PRACTICE_PITCH_ENGINE: ${PRACTICE_PITCH_ENGINE:-rmvpe}
-    networks:
-      - practice
-
   yt-sidecar:
     build: ./yt-sidecar
     container_name: yt-sidecar
@@ -76,8 +60,6 @@ volumes:
   jplrc-data:
 
 networks:
-  practice:
-    internal: true
   traefik-net:
     external: true
     name: ${TRAEFIK_NETWORK}

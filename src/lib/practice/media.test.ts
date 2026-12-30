@@ -2,7 +2,9 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { readUpload, requestedBytes } from './media.ts';
 import { MAX_AUDIO_BYTES } from './model.ts';
-import { ANALYSIS_TIMEOUT, extractMelody, parseMelody } from './analyze.ts';
+import { spawn } from 'node:child_process';
+import { PracticeWorker } from './worker.ts';
+import { parseMelody } from './analyze.ts';
 
 function request(data: Uint8Array, size = data.length) {
   return new Request('https://example.invalid/', {
@@ -61,67 +63,54 @@ test('single byte ranges include suffixes and reject unsatisfiable or multipart 
   }
 });
 
-test('pitch-trainer SSE adapter handles fresh, cached, interrupted and unusable analyses', async t => {
-  const fileId = '1'.repeat(64);
-  const root = 'https://pitch.invalid';
+test('pitch filtering rejects empty melodies and drops duplicate timestamps', () => {
   const note = { time: 0.125, midi: 57.001, prob: 0.8 };
-  const notes = { count: 1, notes: [note] };
-  const frames = (...items: unknown[]) => items.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join('');
-  let sse = frames({ progress: 1 }, { progress: 5 }, { progress: 7 }, { progress: 98 }, { done: true, notes });
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url === root + '/api/upload') {
-      assert.equal(init.method, 'POST');
-      const file = (init.body as FormData).get('file') as File;
-      assert.equal(file.name, 'reference.wav');
-      return Response.json({ file_id: fileId });
-    }
-    assert.equal(url, root + '/api/extract-melody-progress/' + fileId + '?stems=1');
-    return new Response(sse);
-  });
-  const progress: number[] = [];
-  const run = () => extractMelody(new Blob(['test'], { type: 'audio/wav' }), async n => { progress.push(n); }, root + '/');
-  assert.deepEqual((await run()).points, [[125, 57]]);
-  assert.deepEqual(progress, [5, 98]);
-  sse = frames({ stage: 'cache_hit', done: true, notes });
-  assert.deepEqual((await run()).points, [[125, 57]]);
-  sse = frames({ progress: 30 });
-  await assert.rejects(run, /interrupted/);
-  sse = frames({ stage: 'error', done: true });
-  await assert.rejects(run, /analysis_failed/);
   assert.throws(() => parseMelody([{ ...note, prob: 0.45 }, { ...note, time: -1 }]), /no_vocals/);
   assert.deepEqual(parseMelody([note, note, { ...note, time: 0.1 }, { ...note, midi: NaN }]), [[125, 57]]);
 });
 
-test('a long separation at the same percentage stays alive until the status stream goes silent', async t => {
-  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
-  const settle = () => new Promise<void>(resolve => setImmediate(resolve));
-  let stream!: ReadableStreamDefaultController<Uint8Array>;
-  let signal!: AbortSignal;
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url.endsWith('/api/upload')) return Response.json({ file_id: 'c'.repeat(64) });
-    signal = init.signal!;
-    return new Response(new ReadableStream<Uint8Array>({
-      start(controller) {
-        stream = controller;
-        signal.addEventListener('abort', () => controller.error(new Error('test_timeout')));
-      },
-    }));
+test('IPC serializes concurrent requests and reuses a worker after successful jobs', async t => {
+  let launches = 0;
+  const queue = new PracticeWorker(() => {
+    launches++;
+    return spawn(process.execPath, ['-e', `
+      const fs = require('node:fs'), path = require('node:path');
+      let busy = false;
+      require('node:readline').createInterface({input:process.stdin}).on('line', line => {
+        if (busy) process.exit(2);
+        busy = true;
+        const {dir,id} = JSON.parse(line);
+        const data = fs.readFileSync(path.join(dir,'reference.wav'));
+        console.log(JSON.stringify({id,progress:55}));
+        setTimeout(() => {
+          fs.writeFileSync(path.join(dir,'mix.m4a'),data);
+          busy = false;
+          console.log(JSON.stringify({id, done:true, engine:'pyin', notes:[]}));
+        }, 30);
+      });
+    `], { stdio: ['pipe','pipe','inherit'] });
   });
+  t.after(() => queue.close());
   const progress: number[] = [];
-  const job = assert.rejects(extractMelody(new Blob(), async n => { progress.push(n); }), /test_timeout/);
-  await settle();
-  const frame = new TextEncoder().encode('data: {"progress":55}\n\n');
-  for (let i = 0; i < 20; i++) {
-    t.mock.timers.tick(60_000);
-    stream.enqueue(frame);
-    await settle();
-  }
-  assert.equal(progress.length, 20);
-  assert.equal(progress.at(-1), 55);
-  assert.equal(signal.aborted, false);
-  t.mock.timers.tick(ANALYSIS_TIMEOUT);
-  assert.equal(signal.aborted, true);
-  await job;
+  const run = async (value: string) => {
+    const result = await queue.run(new Blob([value]), async n => { progress.push(n); });
+    return result.mix?.text();
+  };
+  assert.deepEqual(await Promise.all([run('one'), run('two')]), ['one','two']);
+  assert.equal(launches, 1);
+  assert.deepEqual(progress, [0,55,0,55]);
+});
+
+test('worker crash and silence reject the current job and allow restart', async t => {
+  let launches = 0;
+  const queue = new PracticeWorker(() => spawn(process.execPath,
+    ['-e', launches++ ? 'process.stdin.resume()' : 'process.exit(1)'],
+    { stdio: ['pipe','pipe','inherit'] }), 1500);
+  t.after(() => queue.close());
+  const run = () => queue.run(new Blob(['x']), async () => {});
+  await assert.rejects(run, /analysis_interrupted/);
+  await assert.rejects(run, /analysis_timeout/);
+  assert.equal(launches, 2);
 });
 
 test('RMVPE salience uses its own threshold without weakening legacy pYIN filtering', () => {

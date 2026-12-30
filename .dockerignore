@@ -6,3 +6,9 @@ data
 *.md
 .env
 .env.*
+*.log
+**/*.onnx*
+**/*.safetensors
+**/*.pth
+**/*.pt
+hibiki-edge-*.tar*

@@ -306,7 +306,16 @@ export const practiceTracks = sqliteTable('song_practice_tracks', {
   startedAt: integer('started_at').notNull().default(0),
   heartbeatAt: integer('heartbeat_at').notNull().default(0),
   melody: text('melody').notNull().default('[]'),
+  analysisKey: text('analysis_key').notNull().default('legacy'),
+  analysisError: text('analysis_error'),
 }, t => [primaryKey({ columns: [t.songId, t.kind] })]);
+
+export const practiceResults = sqliteTable('song_practice_results', {
+  version: text('version').notNull().references(() => practiceTracks.version, { onDelete: 'cascade' }),
+  cacheKey: text('cache_key').notNull(),
+  attempt: integer('attempt').notNull(),
+  melody: text('melody').notNull(),
+}, t => [primaryKey({ columns: [t.version, t.cacheKey] })]);
 
 export const practiceChunks = sqliteTable('song_practice_chunks', {
   version: text('version').notNull().references(() => practiceTracks.version, { onDelete: 'cascade' }),

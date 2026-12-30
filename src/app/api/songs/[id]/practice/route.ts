@@ -6,7 +6,7 @@ import { alignmentKey } from '@/lib/practice/model';
 import { readUpload } from '@/lib/practice/media';
 import {
   analyzeTrack, audioResponse, calibrateTrack, listTracks, PRIVATE_HEADERS,
-  removeTrack, replaceTrack, retryTrack,
+  removeTrack, replaceTrack, retryTrack, selectAnalysis,
 } from '@/lib/practice/store';
 
 type Context = { params: Promise<{ id: string }> };
@@ -49,7 +49,9 @@ async function handle(request: NextRequest, { params }: Context) {
     const audio = await readUpload(request);
     const mime = { 'audio/mpeg': '.mp3', 'audio/mp4': '.m4a', 'audio/wav': '.wav' };
     if (!audio || !name.toLowerCase().endsWith(mime[audio.type as keyof typeof mime])) return error('invalid_audio', 400);
-    const job = await replaceTrack(id, kind, name, audio, track).catch(async failure => {
+    const mode = query.get('mode') ?? 'auto';
+    if (mode !== 'auto' && mode !== 'direct') return error('invalid_mode', 400);
+    const job = await replaceTrack(id, kind, name, audio, track, mode).catch(async failure => {
       // Another editor may have finished a replacement during this upload.
       const latest = (await listTracks(id, canEdit))[kind];
       if (latest?.version !== track?.version) return null;
@@ -73,6 +75,19 @@ async function handle(request: NextRequest, { params }: Context) {
       alignedWith = body.confirm;
     }
     if (!await calibrateTrack(id, track, offset, alignedWith)) return error('stale_track', 409);
+  } else if (request.method === 'POST' && query.has('mode')) {
+    const mode = query.get('mode');
+    if (kind !== 'original' || (mode !== 'auto' && mode !== 'direct' && mode !== 'paired')) {
+      return error('invalid_mode', 400);
+    }
+    if (query.get('attempt') !== String(track.attempt)) return error('stale_track', 409);
+    const backing = mode === 'paired' ? library.backing?.version : undefined;
+    if (mode === 'paired' && (!backing || backing !== query.get('backing'))) return error('stale_track', 409);
+    if (mode !== track.mode || track.status === 'failed') {
+      const selection = await selectAnalysis(id, track, mode, backing);
+      if (!selection) return error('stale_track', 409);
+      if (!selection.cached) after(() => analyzeTrack(id, selection.job));
+    }
   } else if (request.method === 'POST') {
     if (kind !== 'original' || (track.status !== 'failed' && (track.status !== 'ready' || track.stems))) return error('not_retryable', 409);
     const job = await retryTrack(id, track);

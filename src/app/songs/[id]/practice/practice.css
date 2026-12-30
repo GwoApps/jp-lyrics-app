@@ -181,6 +181,13 @@
 .pt-slots audio { width: 100%; height: 42px; }
 .pt-slot { background: var(--background); border-radius: 12px; border: 1px solid var(--border); padding: 16px; min-width: 0; }
 .pt-slot .pt-muted { margin-top: 3px; font-size: 12px; }
+.pt-modes { display: grid; gap: 6px; }
+.pt-modes button { text-align: start; padding: 8px 12px; border: 1px solid transparent; border-radius: 8px; cursor: pointer; }
+.pt-modes button[aria-pressed="true"] { background: var(--accent); border-color: var(--primary); }
+.pt-modes button:hover:enabled { background: var(--accent); }
+.pt-modes button:disabled { opacity: .6; cursor: default; }
+.pt-modes svg { display: inline; margin-inline-start: 6px; color: var(--primary); }
+.pt-modes span { display: block; font-size: 12px; margin-top: 3px; color: var(--muted-foreground); }
 .pt-slot .pt-button { flex-shrink: 0; }
 .pt-file-icon { color: var(--pt-accent); display: grid; place-items: center; width: 40px; height: 40px; border-radius: 12px; background: var(--pt-tint); }
 .pt-file-icon svg { width: 20px; height: 20px; }

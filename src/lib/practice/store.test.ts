@@ -1,23 +1,22 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import * as schema from '../schema.ts';
-import { createTestDb } from '../test-db.ts';
 import { alignmentKey, isAligned } from './model.ts';
 import { ANALYSIS_TIMEOUT } from './analyze.ts';
 
 test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges and cascading deletion', async t => {
-  const { path, client } = createTestDb(t, 'practice', schema);
-  // Import the production migrator only after pointing it at this file.
+  // Share the schema across migration transactions without locking a temp file on Windows.
   const previous = process.env.TURSO_URL;
-  process.env.TURSO_URL = 'file:' + path;
+  process.env.TURSO_URL = 'file::memory:?cache=shared';
   t.after(() => {
     if (previous == null) delete process.env.TURSO_URL;
     else process.env.TURSO_URL = previous;
   });
   const { getDB, eq } = await import('../db.ts');
-  const { listTracks, replaceTrack, removeTrack, calibrateTrack, audioResponse, analyzeTrack, retryTrack } = await import('./store.ts');
+  const { listTracks, replaceTrack, removeTrack, calibrateTrack, audioResponse, analyzeTrack, retryTrack, selectAnalysis } = await import('./store.ts');
   const db = getDB();
-  t.after(() => db.$client.close());
+  const client = db.$client;
+  t.after(() => client.close());
   const id = 'test-song';
   await db.insert(schema.songs).values({ id, title: 'test' }).run();
   const boundary = 512 * 1024;
@@ -29,17 +28,21 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   let provideStems = false;
   const mix = data.slice();
   mix.set(new TextEncoder().encode('ftyp'), 4);
-  t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
-    if (url.endsWith('/api/upload')) {
-      calls++;
-      assert.equal(((init.body as FormData).get('file') as File).size, blob.size);
-      return Response.json({ file_id: 'a'.repeat(64) });
-    }
-    if (url.includes('/api/stems/')) {
-      return new Response(mix, { headers: { 'Content-Type': 'audio/mp4', 'Content-Length': String(mix.length) } });
-    }
-    const payload = { done: true, notes: { stems: provideStems, notes: [{ time: 0, midi: 57, prob: 1 }] } };
-    return new Response('data: ' + JSON.stringify(payload) + '\n\n');
+  const { worker, previewWorker } = await import('./worker.ts');
+  t.mock.method(previewWorker, 'run', async () => ({
+    notes: [{ time: 0, midi: 55, prob: 1 }], engine: 'rmvpe',
+  }));
+  t.mock.method(worker, 'run', async (input: Blob) => {
+    calls++;
+    const preview = (await listTracks(id, false)).original!;
+    assert.equal(preview.status, 'analyzing');
+    assert.deepEqual(preview.melody, [[0, 55]]);
+    assert.equal(input.size, blob.size);
+    return {
+      notes: [{ time: 0, midi: 57, prob: 1 }],
+      engine: 'pyin',
+      mix: provideStems ? new Blob([mix], { type: 'audio/mp4' }) : undefined,
+    };
   });
   await analyzeTrack(id, job, blob);
   const owner = await listTracks(id, true), reader = await listTracks(id, false);
@@ -114,7 +117,33 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   await analyzeTrack(id, retry); // reassembles the stored chunks without another upload
   assert.equal((await listTracks(id, true)).original?.status, 'ready');
   assert.ok((await listTracks(id, true)).original?.stems);
+  const current = async () => (await listTracks(id, true)).original!;
+  const auto = await current();
+  const direct = await selectAnalysis(id, auto, 'direct');
+  assert.ok(direct?.cached);
+  assert.equal((await current()).stems, false);
+  assert.deepEqual((await current()).melody, [[0, 55]]);
+  assert.equal(await selectAnalysis(id, auto, 'paired', second.backing!.version), null);
+  assert.equal(await selectAnalysis(id, await current(), 'paired', 'old-backing'), null);
+  const pair = await selectAnalysis(id, await current(), 'paired', second.backing!.version);
+  assert.ok(pair && !pair.cached);
+  await analyzeTrack(id, pair.job);
+  assert.ok((await current()).stems);
+  const before = calls;
+  assert.ok((await selectAnalysis(id, await current(), 'auto'))?.cached);
+  assert.equal((await current()).attempt, auto.attempt);
+  assert.ok((await selectAnalysis(id, await current(), 'paired', second.backing!.version))?.cached);
+  assert.equal((await current()).attempt, pair.job.startedAt);
+  assert.equal(calls, before);
+  await removeTrack(id, second.backing!);
+  assert.equal((await current()).mode, 'direct');
+  assert.equal((await current()).status, 'ready');
+  assert.equal((await current()).stems, false);
+  assert.deepEqual((await current()).melody, [[0, 55]]);
+  assert.ok((await selectAnalysis(id, await current(), 'auto'))?.cached);
+  assert.ok((await current()).stems);
   await removeTrack(id, pending);
+  assert.deepEqual(await db.select().from(schema.practiceResults), []);
   assert.deepEqual(await db.select().from(schema.practiceStems), []);
   assert.equal((await listTracks(id, true)).original, undefined);
   await db.delete(schema.songs).where(eq(schema.songs.id, id)).run();

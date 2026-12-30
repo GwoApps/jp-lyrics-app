@@ -124,17 +124,20 @@ export default function Training({ song, data, library, track, onSelect, onManag
       </div>
       {session.levels && <StemControls levels={session.levels} onChange={session.mix} />}
       {session.mixError && <p role="alert" className="pt-error">{t('practice.mixError')}</p>}
-      {original?.status === 'ready' && !original.stems && library.canEdit && (
+      {original?.status === 'ready' && !original.mode && !original.stems && library.canEdit && (
         <button type="button" className="pt-button pt-notice" disabled={busy}
           onClick={() => void change({ action: 'retry', kind: 'original' })}>{t('practice.split')}</button>
       )}
+      {original?.status === 'ready' && original.mode && (
+        <p className="pt-muted" role="status">{t(original.mode === 'auto' ? 'practice.autoReady' : original.mode === 'direct' ? 'practice.directReady' : 'practice.pairedReady')}</p>
+      )}
       {original?.status === 'analyzing' && <div role="status" className="pt-notice">
-        <AudioLines /> {t('practice.analyzing', { n: original.progress })}<progress value={original.progress} max={100} />
+        <AudioLines /> {t(original.melody.length ? 'practice.refining' : 'practice.analyzing', { n: original.progress })}<progress value={original.progress} max={100} />
       </div>}
       {original?.status === 'failed' && <div role="alert" className="pt-notice">
-        <span className="pt-grow">{t('practice.failed')}</span>
+        <span className="pt-grow">{t(original.mismatch ? 'practice.pairMismatch' : original.melody.length ? 'practice.previewKept' : 'practice.failed')}</span>
         {library.canEdit && <button type="button" className="pt-button" disabled={busy}
-          onClick={() => void change({ action: 'retry', kind: 'original' })}>{t('song.retry')}</button>}
+          onClick={() => void change({ action: 'analyze', kind: 'original', mode: original.mode ?? 'auto' })}>{t('song.retry')}</button>}
       </div>}
       {!original && <p className="pt-notice">{t('practice.missing')}</p>}
       {unaligned && <div className="pt-notice">

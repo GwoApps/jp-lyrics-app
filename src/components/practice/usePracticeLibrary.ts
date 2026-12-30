@@ -1,10 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { alignmentKey, type PracticeLibrary, type TrackKind } from '@/lib/practice/model';
+import { alignmentKey, type AnalysisMode, type PracticeLibrary, type TrackKind } from '@/lib/practice/model';
 
 type Change =
-  | { kind: TrackKind; action: 'upload'; file: File }
+  | { kind: TrackKind; action: 'upload'; file: File; mode?: 'auto' | 'direct' }
+  | { kind: 'original'; action: 'analyze'; mode: AnalysisMode }
   | { kind: TrackKind; action: 'remove' | 'retry' }
   | { kind: TrackKind; action: 'save'; offsetMs: number; confirm: boolean };
 
@@ -66,8 +67,13 @@ export function usePracticeLibrary(id: string, enabled = true) {
     const current = library[kind];
     const query = new URLSearchParams({ kind });
     if (current) query.set('version', current.version);
-    const init: RequestInit = { method: { upload: 'PUT', save: 'PATCH', remove: 'DELETE', retry: 'POST' }[action] };
-    if (input.action === 'upload') {
+    const init: RequestInit = { method: { upload: 'PUT', save: 'PATCH', remove: 'DELETE', retry: 'POST', analyze: 'POST' }[action] };
+    if (input.action === 'analyze' && current) {
+      query.set('mode', input.mode);
+      query.set('attempt', String(current.attempt));
+      if (input.mode === 'paired' && library.backing) query.set('backing', library.backing.version);
+    } else if (input.action === 'upload') {
+      if (input.mode) query.set('mode', input.mode);
       init.headers = { 'x-audio-name': encodeURIComponent(input.file.name) };
       init.body = input.file;
     } else if (input.action === 'save' && current) {

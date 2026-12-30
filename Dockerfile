@@ -1,18 +1,26 @@
-FROM node:22-alpine AS deps
+ARG HIBIKI_IMAGE=hibiki-edge:1.1
+FROM ${HIBIKI_IMAGE} AS hibiki
+
+FROM node:22-bookworm-slim AS deps
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci
 
-FROM node:22-alpine AS builder
+FROM node:22-bookworm-slim AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build
 
-FROM node:22-alpine AS runner
+FROM hibiki AS runner
+USER root
+ENTRYPOINT []
 WORKDIR /app
-ENV NODE_ENV=production
-ENV NEXT_TELEMETRY_DISABLED=1
+ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
+ENV PITCH_TRAINER_PYTHON=/usr/local/bin/python HIBIKI_HOME=/app
+COPY --from=builder /usr/local/bin/node /usr/local/bin/node
+RUN pip install --no-cache-dir imageio-ffmpeg==0.6.0 && ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+COPY scripts/edge_worker.py ./scripts/
 
 RUN addgroup --system --gid 1001 nodejs && \
     adduser --system --uid 1001 nextjs

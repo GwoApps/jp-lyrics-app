@@ -63,7 +63,7 @@ function SongPractice({ id }: { id: string }) {
           </section>
         ) : (
           <>
-            <Training key={[track.version, track.offsetMs, track.alignedWith, library.original?.version, library.original?.offsetMs].join(':')}
+            <Training key={[track.version, track.offsetMs, track.alignedWith, library.original?.version, library.original?.offsetMs, library.original?.attempt].join(':')}
               song={song} data={data} library={library} track={track} onSelect={select}
               onManage={(next, sample) => { setSample(sample); setDialog(next); }} busy={busy} change={change} />
             <Dialog open={dialog != null} title={title} onClose={close} dismissible={!busy} className="pt-dialog">

@@ -23,6 +23,7 @@ function TrackSlot({ kind, library, change, busy, onSaved }: TrackProps & { kind
   const [invalid, setInvalid] = useState(false);
   const [ready, setReady] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [mode, setMode] = useState<'auto' | 'direct'>('auto');
   const original = kind === 'original';
 
   useEffect(() => {
@@ -80,9 +81,15 @@ function TrackSlot({ kind, library, change, busy, onSaved }: TrackProps & { kind
               }}
               onError={() => setInvalid(true)} />
           )}
+          {original && <label className="pt-row">{t('practice.analysisMode')}
+            <select className="pt-button" value={mode} onChange={e => setMode(e.target.value === 'direct' ? 'direct' : 'auto')}>
+              <option value="auto">{t('practice.autoMode')}</option>
+              <option value="direct">{t('practice.directMode')}</option>
+            </select>
+          </label>}
           <p>{t('practice.shared')}</p>
           <button type="button" className="pt-button pt-primary" disabled={!ready || invalid} onClick={async () => {
-            if (await change({ action: 'upload', kind, file })) onSaved(kind);
+            if (await change({ action: 'upload', kind, file, mode })) onSaved(kind);
           }}>
             {busy ? <Loader2 className="animate-spin" /> : <Check />}{t(track ? 'practice.confirmReplace' : 'practice.confirmUpload')}
           </button>
@@ -99,6 +106,24 @@ export default function TrackManager(props: TrackProps) {
     <div className="pt-slots">
       {(['original', 'backing'] as const).map(kind =>
         <TrackSlot {...props} key={kind + (props.library[kind]?.version ?? '')} kind={kind} />)}
+      {props.library.canEdit && props.library.original && (
+        <fieldset className="pt-slot pt-modes" disabled={props.busy}>
+          <legend>{t('practice.analysisMode')}</legend>
+          {(['auto', 'direct', 'paired'] as const).map(mode => {
+            const active = props.library.original?.mode === mode && props.library.original.status !== 'failed';
+            return (
+              <button type="button" key={mode} aria-pressed={active} disabled={mode === 'paired' && !props.library.backing}
+                onClick={async () => {
+                  if (!active && await props.change({ action: 'analyze', kind: 'original', mode })) props.onSaved('original');
+                }}>
+                <strong>{t(mode === 'auto' ? 'practice.autoMode' : mode === 'direct' ? 'practice.directMode' : 'practice.pairedMode')}</strong>
+                {active && <Check size={16} />}
+                <span>{t(mode === 'auto' ? 'practice.autoHint' : mode === 'direct' ? 'practice.directHint' : 'practice.pairedHint')}</span>
+              </button>
+            );
+          })}
+        </fieldset>
+      )}
       <p className="pt-muted">{t('practice.formats', { size: MAX_AUDIO_BYTES / 1024 ** 2 })}</p>
     </div>
   );

@@ -9,7 +9,6 @@
     "dev": "next dev",
     "dev:practice": "node scripts/practice-service.mjs --dev",
     "pitch:setup": "node scripts/practice-service.mjs --setup",
-    "pitch:serve": "node scripts/practice-service.mjs",
     "pitch:codecs": "uv pip install --target data/practice-codecs --no-deps imageio-ffmpeg==0.6.0",
     "test:pitch": "node scripts/practice-service.mjs --test",
     "start": "next start",

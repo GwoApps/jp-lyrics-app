@@ -2,43 +2,49 @@
 
 从现有歌曲的「音准训练」进入，也可以在歌词行菜单点「只练这句」，或选连续几行后点「练这几句」。功能范围见 [P0 需求](singing-practice-prd.md)。
 
-## 本机启动
+## 音高提取方式
 
-已有歌词应用的登录配置，且两个仓库在同一父目录时，在歌词项目中执行以下命令。
+在「管理音频」上传原唱。歌曲编辑者可切换三种模式，选择会影响同一首歌的所有练习者。
 
-```bash
-npm run pitch:setup
-npm run dev:practice
-```
+- **自动精修**（默认）先用 RMVPE INT8 处理原唱，第一版曲线写入后即可练习。后台继续用 Hibiki Edge 1.1 的混合 INT8 Mel-Band RoFormer 分离人声，窗口重叠 25%，再用 RMVPE 分析人声。练习页在前台每两秒查询进度，新曲线就绪后更新参考线，无需刷新。精修失败时保留快速曲线。
+- **快速提取**仅提取原唱音高，适合不需要分轨的场景。
+- **原唱 + 伴奏**先分别上传原唱和同一母版的纯伴奏，再打开「管理音频」选择此项。可在上传原唱时先选快速提取以跳过自动分离。程序检查两份文件的时长、多个位置的相关性和偏移稳定性，自动校正固定延迟、极性和音量后相减，再从剩余人声提取音高。时长差超过一秒、明显变速或内容不匹配时会提示重新选曲。不同混音、压缩或母带处理可能导致残留。此步骤与练习播放的歌词校时互相独立。
 
-首次运行 `npm run pitch:setup` 需要 uv 和联网下载。依赖和经 SHA-256 校验的 RMVPE 权重写到 `data/practice-rmvpe/`，不会安装进共享的 Python 虚拟环境。之后只需运行 `npm run dev:practice`，它会启动 Next.js 和仅监听本机的音准服务。按 Ctrl+C 同时退出。使用已有的 `../pitch-trainer/backend/.venv/bin/python`，无需运行 Vue 前端。歌词应用走 Node 数据库和自动迁移，默认使用 `data/local.db`，也支持已有的 `TURSO_URL`。该命令跳过本地 Cloudflare 模拟器。本机练唱命令使用 Webpack 开发模式以避免挂载盘上的热更新循环。原有的 `npm run dev` 保持原行为。
+每份文件最长 15 分钟。RMVPE 每 10 毫秒输出一帧，原唱的置信阈值为 0.2，人声为 0.03。麦克风跟唱仍在浏览器内使用 YIN。音高点数量不代表准确度。
 
-- 如果缺少 Python 环境，先按 pitch-trainer 的说明安装 `backend/requirements.txt`。首次分离人声需要能加载 HTDemucs 模型。
-- 分轨编码和 M4A 解码需要 FFmpeg。系统没有该命令时，可安装 uv 后在歌词项目执行一次 `npm run pitch:codecs`。启动器会使用 `data/practice-codecs/` 中的独立二进制文件。
-- 两个仓库不相邻时，可用 `PITCH_TRAINER_DIR=/实际路径/pitch-trainer npm run dev:practice`。也可通过 `PITCH_TRAINER_PYTHON` 指定解释器绝对路径，或用 `PITCH_TRAINER_PORT` 改本机端口。
-- 如需单独启动分析，运行 `npm run pitch:serve`。使用外部服务时，设置 `PITCH_TRAINER_URL` 指向带有分轨接口的可信服务，原唱会发到该服务。旧版 pitch-trainer 只能返回旋律，无法提供分轨。
-- 手机需要通过 HTTPS 打开歌词应用并允许麦克风。电脑可在 localhost 下使用。手机只访问歌词应用，分析端口无需对外开放。
+数据库按原唱文件版本、Edge 版本和模式保存结果，配对模式另含伴奏版本。切换回已有结果无需再次推理。替换或删除伴奏时只清理对应的配对缓存，正在使用的配对结果回到已缓存的快速曲线。替换原唱会清空旧版本的派生结果。切换到新模型时需同步修改缓存键和失效触发器。
 
-需要排查本机分析环境时，可运行 `npm run test:pitch`。它用合成音检查静音前奏、音高、缓存和分离失败后的文件清理，不占用麦克风，也不接触歌库。
+## Docker 部署
 
-本机启动器在临时目录中运行分析，退出时清理。分轨服务成功分析后按文件内容缓存结果供重复请求使用。缓存超过一小时后，在下一次上传时清理。歌曲库中的分轨随原唱替换或删除而清理，手动上传的伴奏独立保留。
+Next.js 和两个按需启动的常驻 Python 进程运行在同一个 Linux amd64 容器。快速提取有独立队列，长时间的分离任务不会挡住后续歌曲的预览。任务和进度通过标准输入输出传递。只有 Next.js 监听 HTTP 端口。
 
-### Docker
-
-Compose 中的 `practice-worker` 在私有网络上运行项目自带的 `scripts/practice_backend.py`，复用本机 pitch-trainer 镜像中的依赖、模型和分离代码。独立的 pitch-trainer 应用无需修改。首次启动前确认本地存在 `uta-pitch-trainer-uta` 镜像，或将 `PITCH_TRAINER_IMAGE` 设成本机实际构建的镜像名。也可以在两个仓库同级时执行以下命令。
+模型通过单独保管的 Hibiki Edge 1.1 离线包分发，Git 仓库中只包含适配器、版本和校验信息。构建前需要有权使用的离线包或已验证的本地镜像。先按项目说明配置 .env、数据卷和网络，在迁移已有实例前备份数据库。
 
 ```sh
-docker build -t uta-pitch-trainer-uta ../pitch-trainer
-docker compose up -d --build practice-worker jplrc
+node scripts/load-hibiki.mjs /path/to/hibiki-edge-1.1-linux-amd64.tar
+docker compose build jplrc
+docker compose up -d jplrc
 ```
 
-原环境如果配置了 `PITCH_TRAINER_URL=http://uta-pitch-trainer:8000`，请移除覆盖值以使用默认的 `http://practice-worker:8000`。分轨镜像构建时会安装 RMVPE 并校验模型，运行时无需联网。更新桥接脚本或模型后使用 `docker compose up -d --build practice-worker jplrc` 同时更新两端，旧版应用会丢弃低于 0.5 的神经模型分数。分轨服务不可用时仍能播放已有音频，恢复后可重试。
+导入脚本用 SHA-256 检查发行包、压缩镜像及本地镜像 ID，发现同名异版时会停止。默认镜像为 `hibiki-edge:1.1`。若使用私有镜像仓库，可把 `HIBIKI_IMAGE` 设为已验证的完整镜像地址和 digest。构建时安装 FFmpeg，推理时离线使用镜像内的 `/app/edge` 和 `/app/models`。模型来源见镜像内的 `/app/THIRD_PARTY.md`。使用者应独立保存发行包，单独克隆歌词仓库无法还原模型。
 
-## 参考音高
+## 本机开发
 
-新分轨任务默认用 RMVPE 分析已分离的人声。按 10 秒分块，两端各保留至多 1 秒上下文。输出间隔 10 毫秒，静音段不填充。RMVPE 的峰值强度阈值为 0.03，pYIN 有声概率阈值为 0.5。麦克风跟唱仍在浏览器内使用 YIN。
+在 Windows x64 或 Linux x64 上准备 Node.js、uv 和 FFmpeg。将 `HIBIKI_HOME` 环境变量指向包含 `edge/` 和 `models/` 的 Edge 1.1 目录，默认使用 `data/hibiki`。仅有离线包时，先用上面的命令加载镜像，再从容器复制这两个目录。以下是 shell 示例。
 
-如需固定使用旧算法，将 `PRACTICE_PITCH_ENGINE` 设为 `pyin` 并重启工作服务。本地启动器从进程环境读取配置。模型缺失、推理失败或没有有效音高时会回退到 pYIN。两种引擎使用独立缓存，切换配置不会自动改写已保存的音频与历史曲线。
+```sh
+mkdir -p data/hibiki
+id=$(docker create hibiki-edge:1.1)
+docker cp "$id:/app/edge" data/hibiki/
+docker cp "$id:/app/models" data/hibiki/
+docker rm "$id"
+npm ci
+npm run pitch:setup
+npm run test:pitch
+npm run dev:practice -- -H 127.0.0.1
+```
+
+首次安装创建 Python 3.12 的 `data/venv`。可用 `PITCH_TRAINER_PYTHON` 指定专用解释器。没有 FFmpeg 时可运行 `npm run pitch:codecs`。测试用合成信号检查对齐、错误配对和音高检测。手机需要 HTTPS 和麦克风权限，电脑可在 localhost 下使用。
 
 ## 原曲分轨
 
@@ -46,7 +52,7 @@ docker compose up -d --build practice-worker jplrc
 
 - 「纯人声」用来听咬字和换气。「纯伴奏」可直接跟唱。「弱人声」将人声降至 25%，伴奏保持 100%。「双轨」将两路恢复至 100%。
 - 拖动人声和伴奏音量时播放不会中断。两路共用原唱的歌词偏移、循环范围、播放速度和音高参考，无需另做伴奏校准。切换原唱与分轨会暂停，保留当前位置。
-- 每首歌只做一次 Demucs 推理，使用分离的人声提取音高，用原曲减去人声得到伴奏。为保证同步，播放器通过 Web Audio 拆分一个双声道 AAC 文件，每轨为单声道，居中输出。192 kbps 约增加 1.44 MB/分钟，实际大小受音频内容影响。原曲保留原始声道。音量调节不改写歌曲文件。
+- 自动和配对模式均用原曲减去提取的人声得到伴奏。为保证同步，播放器通过 Web Audio 拆分一个双声道 AAC 文件，每轨为单声道，居中输出。192 kbps 约增加 1.44 MB/分钟，实际大小受音频内容影响。原曲保留原始声道。音量调节不改写歌曲文件。
 - 纯人声可能残留乐器，纯伴奏也可能残留和声。想使用独立制作的立体声伴奏，仍可通过「管理音频」上传并校时。
 
 ## 练一句

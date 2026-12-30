@@ -56,3 +56,11 @@ __pycache__/
 yt-music-oauth.json
 .dev.vars*
 !.dev.vars.example
+
+# Local inference assets
+*.onnx
+*.onnx.data
+*.safetensors
+*.pth
+*.pt
+hibiki-edge-*.tar*

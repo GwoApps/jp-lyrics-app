@@ -1,3 +1,4 @@
+export type AnalysisMode = 'auto' | 'direct' | 'paired';
 export type TrackKind = 'original' | 'backing';
 export type PitchPoint = [timeMs: number, midi: number];
 export interface PracticeTrack {
@@ -10,6 +11,9 @@ export interface PracticeTrack {
   progress: number;
   melody: PitchPoint[];
   stems?: boolean;
+  mode?: AnalysisMode;
+  attempt?: number;
+  mismatch?: boolean;
 }
 export interface PracticeLibrary {
   original?: PracticeTrack;
