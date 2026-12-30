@@ -6,7 +6,7 @@ A web reader for Japanese and Cantonese lyrics, with furigana/Jyutping, AI trans
 
 ## Highlights
 
-- [Singing practice](docs/singing-practice.md) with shared vocal and backing tracks, looping by lyric, live pitch comparison and per-line retries. Run `npm run dev:practice` with a local pitch-trainer checkout.
+- [Singing practice](docs/singing-practice.md) with shared vocal and backing tracks, looping by lyric, live pitch comparison and per-line retries. The default Docker build needs no model access. Enable the optional Hibiki Edge overlay for pitch extraction and stem separation.
 - Lyrics reading modes, per-line actions, synced follow-scroll, and a full-screen immersive lyrics view (browser full-screen where supported).
 - Spotify playback sync, playlist import, timestamp editing, share cards, and picture-in-picture lyrics (browser support varies).
 - Whole-song and per-line AI translation via OpenAI-compatible, Anthropic, or Cloudflare Workers AI. SSE reports stages and completion progress; the final `done` event contains the translated lines. Reasoning is displayed only when the provider supplies it.

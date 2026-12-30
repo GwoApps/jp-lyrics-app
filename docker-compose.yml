@@ -3,9 +3,7 @@ services:
     build:
       context: .
       args:
-        HIBIKI_IMAGE: ${HIBIKI_IMAGE:-hub}
-      secrets:
-        - hf_token
+        HIBIKI_IMAGE: ${HIBIKI_IMAGE:-plain}
     container_name: jplrc
     restart: unless-stopped
     env_file: .env
@@ -57,10 +55,6 @@ services:
     env_file: .env
     networks:
       - traefik-net
-
-secrets:
-  hf_token:
-    file: ${HF_TOKEN_FILE:-${HOME:-${USERPROFILE:-/root}}/.cache/huggingface/token}
 
 volumes:
   jplrc-data:

@@ -719,6 +719,7 @@ export default function SongViewPage() {
   // Derived state
   const { song, furiganaLines, syncLines, lineTimestamps } = data;
   const canEdit = song?.permissions?.can_edit === true;
+  const canPractice = !!currentUserEmail || song.permissions?.guest_practice === true;
   const glossary = parseLyricsGlossary(song?.lyrics_glossary, glossaryLangOf(data.targetLang) ?? undefined);
   // Issue #420: branch on the lyric text, never on `furiganaLines.length` —
   // `createdPlainFuriganaLines('')` yields one empty line, so an empty song used
@@ -915,7 +916,7 @@ export default function SongViewPage() {
         </button>
         <span className="opacity-40">/</span>
         <span className="text-[var(--foreground)] truncate max-w-[200px] sm:max-w-[320px]">{song.title}</span>
-        {currentUserEmail && (
+        {canPractice && (
           <Link href={`/songs/${id}/practice`} className="song-editor-primary-button ml-auto inline-flex min-h-8 shrink-0 items-center gap-1.5 rounded-lg px-3 text-xs font-medium">
             <MicVocal className="size-3.5" />{t('practice.title')}
           </Link>
@@ -1392,7 +1393,7 @@ export default function SongViewPage() {
                     debugTs={!immersive.active && data.debug && lineTimestamps[i] != null ? lineTimestamps[i] : undefined}
                     timestamp={playbackTimestamps[i] != null ? playbackTimestamps[i] : undefined}
                     onSeek={(simulated || (hasSyncData && spotify?.connected && (isSameSong || (immersive.active && spotify.track && isSameSpotifyTrack(song, spotify.track))))) && playbackTimestamps[i] != null ? () => handleSeek(playbackTimestamps[i]!, i) : undefined}
-                    onPractice={currentUserEmail && !immersive.active ? () => router.push(`/songs/${id}/practice?from=${i}`) : undefined}
+                    onPractice={canPractice && !immersive.active ? () => router.push(`/songs/${id}/practice?from=${i}`) : undefined}
                     onCopyLine={immersive.active ? undefined : () => copyLyricLine(line)}
                     onCopyLineNumber={immersive.active ? undefined : () => void copyLineNumber(i)}
                     onCopyLineLink={immersive.active ? undefined : () => void copyLineLink(i)}
@@ -1475,7 +1476,7 @@ export default function SongViewPage() {
             <div className="lyrics-range-actions song-print-hide" role="group" aria-label={t('song.selectLyricRange')}>
               <span role="status" className="text-xs text-[var(--muted-foreground)]">{t('song.lyricRangeCount', { count: selectedRows.size })}</span>
               <div className="flex flex-wrap items-center gap-1.5">
-                {currentUserEmail && continuousSelection && (
+                {canPractice && continuousSelection && (
                   <Link className={rangeButton} href={`/songs/${id}/practice?from=${firstSelected}&to=${lastSelected}`}>
                     <MicVocal className="size-3.5" />{t('practice.useLines')}
                   </Link>

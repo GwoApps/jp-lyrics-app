@@ -13,6 +13,12 @@ type Child = ChildProcessByStdio<Writable, Readable, null>;
 type Result = { notes: unknown; engine: string; mix?: Blob };
 type Progress = (value: number) => Promise<void>;
 
+export function hasPracticeModels() {
+  const home = process.env.HIBIKI_HOME || join(process.cwd(), 'data/hibiki');
+  return existsSync(join(home, 'edge/core.py')) && existsSync(join(home, 'edge/pitch.py'))
+    && existsSync(join(home, 'models/mixed/manifest.json')) && existsSync(join(home, 'models/pitch/rmvpe-int8.onnx'));
+}
+
 function launch() {
   const root = process.cwd();
   const win = process.platform === 'win32';

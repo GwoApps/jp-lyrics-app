@@ -1,4 +1,6 @@
-ARG HIBIKI_IMAGE=hub
+ARG HIBIKI_IMAGE=plain
+FROM node:22-bookworm-slim AS plain
+
 FROM python:3.12-slim-bookworm AS fetch
 RUN pip install --no-cache-dir huggingface_hub==2.9.0
 COPY scripts/fetch-hibiki.py /fetch-hibiki.py
@@ -33,7 +35,10 @@ WORKDIR /app
 ENV NODE_ENV=production NEXT_TELEMETRY_DISABLED=1
 ENV PITCH_TRAINER_PYTHON=/usr/local/bin/python HIBIKI_HOME=/app
 COPY --from=builder /usr/local/bin/node /usr/local/bin/node
-RUN pip install --no-cache-dir imageio-ffmpeg==0.6.0 && ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg
+RUN if [ -f /app/edge/core.py ]; then \
+      pip install --no-cache-dir imageio-ffmpeg==0.6.0 && \
+      ln -s "$(python -c 'import imageio_ffmpeg;print(imageio_ffmpeg.get_ffmpeg_exe())')" /usr/local/bin/ffmpeg; \
+    fi
 COPY scripts/edge_worker.py ./scripts/
 
 RUN addgroup --system --gid 1001 nodejs && \

@@ -81,7 +81,7 @@ function TrackSlot({ kind, library, change, busy, onSaved }: TrackProps & { kind
               }}
               onError={() => setInvalid(true)} />
           )}
-          {original && <label className="pt-row">{t('practice.analysisMode')}
+          {original && library.canAnalyze && <label className="pt-row">{t('practice.analysisMode')}
             <select className="pt-button" value={mode} onChange={e => setMode(e.target.value === 'direct' ? 'direct' : 'auto')}>
               <option value="auto">{t('practice.autoMode')}</option>
               <option value="direct">{t('practice.directMode')}</option>
@@ -106,7 +106,8 @@ export default function TrackManager(props: TrackProps) {
     <div className="pt-slots">
       {(['original', 'backing'] as const).map(kind =>
         <TrackSlot {...props} key={kind + (props.library[kind]?.version ?? '')} kind={kind} />)}
-      {props.library.canEdit && props.library.original && (
+      {props.library.canAnalyze === false && <p className="pt-muted">{t('practice.noModel')}</p>}
+      {props.library.canAnalyze && props.library.canEdit && props.library.original && (
         <fieldset className="pt-slot pt-modes" disabled={props.busy}>
           <legend>{t('practice.analysisMode')}</legend>
           {(['auto', 'direct', 'paired'] as const).map(mode => {

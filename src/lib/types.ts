@@ -34,7 +34,7 @@ export interface Song {
 }
 
 /** Song detail as returned by the API: DB model minus internal `created_by`, plus per-user permissions. */
-export type SongData = Omit<Song, 'created_by'> & { permissions?: { can_edit: boolean } };
+export type SongData = Omit<Song, 'created_by'> & { permissions?: { can_edit: boolean; guest_practice?: boolean } };
 
 export interface FuriganaSegment {
   text: string;

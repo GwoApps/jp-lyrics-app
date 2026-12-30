@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
+import { guestPracticeEnabled } from './practice/guest.ts';
 import { applyManualPins, glossaryLangOf, validateGlossaryInput } from './lyrics-glossary.ts';
 
 const ROUTE = 'src/app/api/songs/[id]/route.ts';
@@ -97,6 +98,7 @@ function loadPut() {
       if (name === 'drizzle-orm') return { and: () => ({}), eq: () => ({}) };
       if (name === '@/lib/auth') return { getAuthUser: async () => ({ id: 'user-1', isAdmin: false }) };
       if (name === '@/lib/offline-identity') return { withOfflineIdentity: async (r: Response) => r };
+      if (name === '@/lib/practice/guest') return { guestPracticeEnabled };
       if (name === '@/lib/song-visibility') return { isSongVisibleToUser: () => true };
       if (name === '@/lib/lrc') return { findLrcConflicts: () => [], resolveTimelineSave: () => ({ ok: true }) };
       if (name === '@/lib/song-update') return { buildSongUpdateSet: (existing: unknown, body: Record<string, unknown>) => ({ __body: body, existing }) };

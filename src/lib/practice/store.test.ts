@@ -146,6 +146,18 @@ test('A01/A08 · shared tracks, atomic uploads, stale jobs, retry, byte ranges a
   assert.deepEqual(await db.select().from(schema.practiceResults), []);
   assert.deepEqual(await db.select().from(schema.practiceStems), []);
   assert.equal((await listTracks(id, true)).original, undefined);
+  // A deployment without the models keeps uploads playable. Adding the
+  // optional runtime later should allow analysis using the original bytes.
+  await replaceTrack(id, 'original', 'offline.wav', blob, undefined, 'auto', false);
+  const idle = await current();
+  assert.equal(idle.status, 'idle');
+  assert.equal(idle.mode, undefined);
+  assert.deepEqual(idle.melody, []);
+  assert.equal((await audioResponse(id, idle, request('bytes=0-3'))).status, 206);
+  const enabled = await selectAnalysis(id, idle, 'direct');
+  assert.ok(enabled && !enabled.cached);
+  await analyzeTrack(id, enabled.job);
+  assert.deepEqual((await current()).melody, [[0, 55]]);
   await db.delete(schema.songs).where(eq(schema.songs.id, id)).run();
   assert.deepEqual(await db.select().from(schema.practiceTracks), []);
   assert.deepEqual(await db.select().from(schema.practiceChunks), []);

@@ -2,7 +2,9 @@ import { after, type NextRequest } from 'next/server';
 import { getAuthUser } from '@/lib/auth';
 import { eq, getDB, schema } from '@/lib/db';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
+import { guestPracticeEnabled } from '@/lib/practice/guest';
 import { alignmentKey } from '@/lib/practice/model';
+import { hasPracticeModels } from '@/lib/practice/worker';
 import { readUpload } from '@/lib/practice/media';
 import {
   analyzeTrack, audioResponse, calibrateTrack, listTracks, PRIVATE_HEADERS,
@@ -15,22 +17,23 @@ function error(code: string, status: number) {
   return Response.json({ error: code }, { status, headers: PRIVATE_HEADERS });
 }
 
-/** Same visibility as a song, with an additional login requirement for audio
- * and analysis. Only song editors may change shared files or corrections. */
+/** Guests may opt into read-only practice on public songs. */
 async function handle(request: NextRequest, { params }: Context) {
   const user = await getAuthUser(request);
-  if (!user) return error('login_required', 401);
+  const read = request.method === 'GET' || request.method === 'HEAD';
+  if (!user && (!read || !guestPracticeEnabled())) return error('login_required', 401);
   const { id } = await params;
   const { songs } = schema;
   const song = await getDB().select({ isPublic: songs.isPublic, createdBy: songs.createdBy })
     .from(songs).where(eq(songs.id, id)).get();
   if (!song || !isSongVisibleToUser(song, user)) return error('song_not_found', 404);
-  const canEdit = user.isAdmin || song.createdBy === user.id;
-  const read = request.method === 'GET' || request.method === 'HEAD';
+  const canEdit = !!user && (user.isAdmin || song.createdBy === user.id);
+  const canAnalyze = hasPracticeModels();
+  const state = async () => ({ ...await listTracks(id, canEdit), canAnalyze });
   if (!read && !canEdit) return error('forbidden', 403);
   const query = request.nextUrl.searchParams;
   const kind = query.get('kind');
-  if (read && !kind) return Response.json(await listTracks(id, canEdit), { headers: PRIVATE_HEADERS });
+  if (read && !kind) return Response.json(await state(), { headers: PRIVATE_HEADERS });
   if (kind !== 'original' && kind !== 'backing') return error('invalid_track', 400);
   const version = query.get('version');
   if (read) {
@@ -41,6 +44,7 @@ async function handle(request: NextRequest, { params }: Context) {
   const library = await listTracks(id, canEdit);
   const track = library[kind];
   if ((track?.version ?? null) !== version) return error('stale_track', 409);
+  if (!canAnalyze && request.method === 'POST') return error('analysis_unavailable', 503);
   if (request.method === 'PUT') {
     let name: string;
     try { name = decodeURIComponent(request.headers.get('x-audio-name') ?? '').trim(); }
@@ -51,14 +55,14 @@ async function handle(request: NextRequest, { params }: Context) {
     if (!audio || !name.toLowerCase().endsWith(mime[audio.type as keyof typeof mime])) return error('invalid_audio', 400);
     const mode = query.get('mode') ?? 'auto';
     if (mode !== 'auto' && mode !== 'direct') return error('invalid_mode', 400);
-    const job = await replaceTrack(id, kind, name, audio, track, mode).catch(async failure => {
+    const job = await replaceTrack(id, kind, name, audio, track, mode, canAnalyze).catch(async failure => {
       // Another editor may have finished a replacement during this upload.
       const latest = (await listTracks(id, canEdit))[kind];
       if (latest?.version !== track?.version) return null;
       throw failure;
     });
     if (!job) return error('stale_track', 409);
-    if (kind === 'original') after(() => analyzeTrack(id, job, audio));
+    if (kind === 'original' && canAnalyze) after(() => analyzeTrack(id, job, audio));
   } else if (!track) {
     return error('missing_track', 404);
   } else if (request.method === 'DELETE') {
@@ -94,7 +98,7 @@ async function handle(request: NextRequest, { params }: Context) {
     if (!job) return error('stale_track', 409);
     after(() => analyzeTrack(id, job));
   }
-  return Response.json(await listTracks(id, canEdit), { headers: PRIVATE_HEADERS });
+  return Response.json(await state(), { headers: PRIVATE_HEADERS });
 }
 
 export { handle as GET, handle as PUT, handle as PATCH, handle as DELETE, handle as POST };

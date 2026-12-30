@@ -16,6 +16,7 @@ export interface PracticeTrack {
   mismatch?: boolean;
 }
 export interface PracticeLibrary {
+  canAnalyze?: boolean;
   original?: PracticeTrack;
   backing?: PracticeTrack;
   canEdit: boolean;

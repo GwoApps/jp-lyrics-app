@@ -21,6 +21,7 @@
     "addHint": "上傳一次原唱，即可產生人聲、伴奏和參考音高。選幾句開始跟唱。",
     "original": "原唱",
     "backing": "伴奏",
+    "noModel": "此服務未啟用音高擷取。仍可播放音訊、跟唱和使用已有的音高曲線。",
     "analysisMode": "音高擷取方式",
     "autoMode": "自動精修",
     "directMode": "快速擷取",

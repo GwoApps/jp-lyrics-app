@@ -2,6 +2,12 @@
 
 从现有歌曲的「音准训练」进入，也可以在歌词行菜单点「只练这句」，或选连续几行后点「练这几句」。功能范围见 [P0 需求](singing-practice-prd.md)。
 
+## 游客练习
+
+默认要求登录。在服务端环境配置 `ALLOW_GUEST_PRACTICE=true` 并重新创建容器即可开放游客练习。改为 `false` 后重新创建容器即可关闭，无需重新构建。标准 Compose 使用 `.env`，Windows 本地部署使用 `.env.local`。
+
+开启后，能访问服务的游客可以读取所有公开歌曲的音频文件（含原唱、伴奏及分轨）和参考音高，并在浏览器里跟唱、选句、循环和评分。音频可以被保存，请仅在允许这些访问的环境中启用。私有歌曲仍需相应权限。上传、删除、校时和触发分析仍限已登录的歌曲编辑者。
+
 ## 音高提取方式
 
 在「管理音频」上传原唱。歌曲编辑者可切换三种模式，选择会影响同一首歌的所有练习者。
@@ -18,16 +24,29 @@
 
 Next.js 和两个按需启动的常驻 Python 进程运行在同一个 Linux amd64 容器。快速提取有独立队列，长时间的分离任务不会挡住后续歌曲的预览。任务和进度通过标准输入输出传递。只有 Next.js 监听 HTTP 端口。
 
-### 默认从 Hugging Face 构建
+### 默认部署（无模型）
 
-构建需要 [Siubeng/Hibiki-Edge](https://huggingface.co/Siubeng/Hibiki-Edge) 私有模型库的读取权限。先配置项目的 .env、数据卷和网络，升级已有实例前备份数据库。开发机可用 `hf auth login` 登录。Compose 默认读取当前用户目录下的 `.cache/huggingface/token`，也可在环境变量 `HF_TOKEN_FILE` 指定仓库外的令牌文件绝对路径。在构建机上建议使用只读、仅限此模型的令牌。不要把令牌内容写入 .env、构建参数或 Git。
+默认镜像只需 Node.js，不需要 Hugging Face 权限、Python 或模型文件。先按项目说明配置 .env、数据卷和网络，升级已有实例前备份数据库。
 
 ```sh
 docker compose build jplrc
 docker compose up -d jplrc
 ```
 
-直接构建可运行 `docker build --secret id=hf_token,src="$HOME/.cache/huggingface/token" -t jplrc:edge .`。使用 BuildKit 构建密钥，凭证仅在下载步骤可见。Hub 缓存放在临时挂载中，最终镜像只复制校验过的模型、推理代码和授权文件。**成品镜像包含私有权重，请勿推送到公开镜像库。** 运行时使用本地文件，无需 Hugging Face 账号或令牌。
+也可直接使用 `docker build -t jplrc:base .`。无模型时仍可上传和播放原唱及伴奏、校时、使用麦克风跟唱，并使用已有的音高与分轨。新上传的原唱保持待分析状态，接口返回 `canAnalyze: false`，页面隐藏提取操作。重新启用模型后可在「管理音频」选择模式，无需再次上传。切换版本时保留原来的数据库卷。
+
+### 可选的 Hibiki Edge 1.1
+
+叠加 `compose.hibiki.yml` 后启用上文的两条分析队列和三种提取模式。
+
+构建需要 [Siubeng/Hibiki-Edge](https://huggingface.co/Siubeng/Hibiki-Edge) 私有模型库的读取权限。开发机可用 `hf auth login` 登录。Compose 默认读取当前用户目录下的 `.cache/huggingface/token`，也可在环境变量 `HF_TOKEN_FILE` 指定仓库外的令牌文件绝对路径。在构建机上建议使用只读、仅限此模型的令牌。不要把令牌内容写入 .env、构建参数或 Git。
+
+```sh
+docker compose -f docker-compose.yml -f compose.hibiki.yml build jplrc
+docker compose -f docker-compose.yml -f compose.hibiki.yml up -d jplrc
+```
+
+直接构建可运行 `docker build --build-arg HIBIKI_IMAGE=hub --secret id=hf_token,src="$HOME/.cache/huggingface/token" -t jplrc:edge .`。使用 BuildKit 构建密钥，凭证仅在下载步骤可见。Hub 缓存放在临时挂载中，最终镜像只复制校验过的模型、推理代码和授权文件。**成品镜像包含私有权重，请勿推送到公开镜像库。** 运行时使用本地文件，无需 Hugging Face 账号或令牌。
 
 `scripts/fetch-hibiki.py` 固定到 v1.1.0 对应的提交和 SHA256SUMS 摘要。升级时核对新版本并同时更新两个值，检查 Python 依赖及数据库缓存版本。更换令牌不会使 BuildKit 缓存失效，可用 `docker build --no-cache-filter fetch` 配合上述密钥参数强制重新验证下载。
 
@@ -69,7 +88,7 @@ npm run dev:practice -- -H 127.0.0.1
 
 ## 练一句
 
-1. **上传一次。** 歌曲创建者或管理员可上传一份原唱或示范录音，可另加同调、同速的伴奏。支持 MP3、M4A（AAC）和 WAV（PCM），每份最多 100 MiB。登录后能查看该歌曲的人都可以使用已有文件和参考旋律。游客只能读公开歌词。
+1. **上传一次。** 歌曲创建者或管理员可上传一份原唱或示范录音，可另加同调、同速的伴奏。支持 MP3、M4A（AAC）和 WAV（PCM），每份最多 100 MiB。登录后能查看该歌曲的人都可以使用已有文件和参考旋律。游客访问取决于「游客练习」配置。
 2. **校准时间。** 在「歌词校时」试听段首和段尾。例如伴奏比原唱多 2.4 秒前奏，就把伴奏偏移调到 +2.4。首次跟手动上传的伴奏评分前，先听两条音轨并勾选确认。换文件或改变偏移后需要重新确认。遇到速度漂移或不同调，换回原唱。
 3. **选段。** 点歌词试听，打开选段面板选择首句、末句，或手设 A、B。没有行时间时可以先练 A–B，也可进「编辑时间轴」播放当前音频打点。编辑器保存时会扣除此音轨的偏移。
 4. **戴耳机试唱。** 首次开麦先发一个长音，看到音高后开始。实线是参考，虚线是自己。默认跟唱三遍，间隔两秒。「听唱交替」先听示范，再静音独唱。降八度仅改变参考和评分，音频保持原调。整条实唱线稳定滞后时可在设置里微调本设备的麦克风延迟。

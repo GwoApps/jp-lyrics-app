@@ -1,0 +1,11 @@
+# Optional overlay for private Hibiki Edge builds.
+services:
+  jplrc:
+    build:
+      args:
+        HIBIKI_IMAGE: hub
+      secrets:
+        - hf_token
+secrets:
+  hf_token:
+    file: ${HF_TOKEN_FILE:-${HOME:-${USERPROFILE:-/root}}/.cache/huggingface/token}

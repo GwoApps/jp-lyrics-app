@@ -34,7 +34,7 @@ function matchVersion(songId: string, track: Pick<PracticeTrack, 'kind' | 'versi
 
 /** The replacement and all its chunks commit in one SQLite batch. A conflicting
  * insert rolls the batch back, retaining the working audio and its analysis. */
-export async function replaceTrack(songId: string, kind: TrackKind, name: string, audio: Blob, previous?: PracticeTrack, mode: AnalysisMode = 'auto') {
+export async function replaceTrack(songId: string, kind: TrackKind, name: string, audio: Blob, previous?: PracticeTrack, mode: AnalysisMode = 'auto', analyze = true) {
   const db = getDB();
   const version = randomId();
   const startedAt = Date.now();
@@ -42,8 +42,8 @@ export async function replaceTrack(songId: string, kind: TrackKind, name: string
   if (previous) batch.push(db.delete(tracks).where(matchVersion(songId, previous)));
   batch.push(db.insert(tracks).values({
     songId, kind, version, name, mime: audio.type, size: audio.size,
-    analysisKey: kind === 'original' ? keyFor(mode) : 'legacy',
-    status: kind === 'original' ? 'analyzing' : 'idle', startedAt,
+    analysisKey: kind === 'original' && analyze ? keyFor(mode) : 'legacy',
+    status: kind === 'original' && analyze ? 'analyzing' : 'idle', startedAt,
   }));
   for (let pos = 0; pos < audio.size; pos += CHUNK_BYTES) {
     const data = await audio.slice(pos, pos + CHUNK_BYTES).arrayBuffer();

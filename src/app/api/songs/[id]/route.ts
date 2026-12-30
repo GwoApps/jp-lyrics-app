@@ -5,6 +5,7 @@ import type { CoverPaletteJson, Song, SongData } from '@/lib/types';
 import { getAuthUser } from '@/lib/auth';
 import { withOfflineIdentity } from '@/lib/offline-identity';
 import { cleanupSongCover } from '@/lib/song-cover-cleanup';
+import { guestPracticeEnabled } from '@/lib/practice/guest';
 import { isSongVisibleToUser } from '@/lib/song-visibility';
 import { findLrcConflicts, resolveTimelineSave } from '@/lib/lrc';
 import { buildSongUpdateSet } from '@/lib/song-update';
@@ -15,7 +16,10 @@ import { clearSongTranslations, listSongTranslationLangs, readSongTranslation } 
 function sanitizeSong(song: Song, canEdit: boolean): SongData {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const { created_by, ...rest } = song;
-  return { ...rest, permissions: { can_edit: canEdit } };
+  return { ...rest, permissions: {
+    can_edit: canEdit,
+    ...(song.is_public === 1 && guestPracticeEnabled() ? { guest_practice: true } : {}),
+  } };
 }
 
 /** Parse the stored cover_palette TEXT into an object, or null when absent/invalid. */

@@ -21,6 +21,7 @@
     "addHint": "Upload a song to get vocals, backing and reference pitch. Pick a few lines to sing.",
     "original": "Vocals",
     "backing": "Backing",
+    "noModel": "Pitch extraction is disabled on this server. Playback, singing practice and saved pitch curves are still available.",
     "analysisMode": "Pitch analysis",
     "autoMode": "Automatic",
     "directMode": "Quick",
