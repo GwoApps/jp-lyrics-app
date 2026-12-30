@@ -18,15 +18,27 @@
 
 Next.js 和两个按需启动的常驻 Python 进程运行在同一个 Linux amd64 容器。快速提取有独立队列，长时间的分离任务不会挡住后续歌曲的预览。任务和进度通过标准输入输出传递。只有 Next.js 监听 HTTP 端口。
 
-模型通过单独保管的 Hibiki Edge 1.1 离线包分发，Git 仓库中只包含适配器、版本和校验信息。构建前需要有权使用的离线包或已验证的本地镜像。先按项目说明配置 .env、数据卷和网络，在迁移已有实例前备份数据库。
+### 默认从 Hugging Face 构建
+
+构建需要 [Siubeng/Hibiki-Edge](https://huggingface.co/Siubeng/Hibiki-Edge) 私有模型库的读取权限。先配置项目的 .env、数据卷和网络，升级已有实例前备份数据库。开发机可用 `hf auth login` 登录。Compose 默认读取当前用户目录下的 `.cache/huggingface/token`，也可在环境变量 `HF_TOKEN_FILE` 指定仓库外的令牌文件绝对路径。在构建机上建议使用只读、仅限此模型的令牌。不要把令牌内容写入 .env、构建参数或 Git。
 
 ```sh
-node scripts/load-hibiki.mjs /path/to/hibiki-edge-1.1-linux-amd64.tar
 docker compose build jplrc
 docker compose up -d jplrc
 ```
 
-导入脚本用 SHA-256 检查发行包、压缩镜像及本地镜像 ID，发现同名异版时会停止。默认镜像为 `hibiki-edge:1.1`。若使用私有镜像仓库，可把 `HIBIKI_IMAGE` 设为已验证的完整镜像地址和 digest。构建时安装 FFmpeg，推理时离线使用镜像内的 `/app/edge` 和 `/app/models`。模型来源见镜像内的 `/app/THIRD_PARTY.md`。使用者应独立保存发行包，单独克隆歌词仓库无法还原模型。
+直接构建可运行 `docker build --secret id=hf_token,src="$HOME/.cache/huggingface/token" -t jplrc:edge .`。使用 BuildKit 构建密钥，凭证仅在下载步骤可见。Hub 缓存放在临时挂载中，最终镜像只复制校验过的模型、推理代码和授权文件。**成品镜像包含私有权重，请勿推送到公开镜像库。** 运行时使用本地文件，无需 Hugging Face 账号或令牌。
+
+`scripts/fetch-hibiki.py` 固定到 v1.1.0 对应的提交和 SHA256SUMS 摘要。升级时核对新版本并同时更新两个值，检查 Python 依赖及数据库缓存版本。更换令牌不会使 BuildKit 缓存失效，可用 `docker build --no-cache-filter fetch` 配合上述密钥参数强制重新验证下载。
+
+### 已有离线模型时
+
+```sh
+node scripts/load-hibiki.mjs /path/to/hibiki-edge-1.1-linux-amd64.tar
+docker build --build-arg HIBIKI_IMAGE=hibiki-edge:1.1 -t jplrc:edge .
+```
+
+导入脚本会校验发行包、压缩镜像和本地镜像 ID。指定已有模型镜像可跳过 Hub 下载，应用的其他依赖仍需联网或已有构建缓存。部署后无需单独运行 Python 服务。
 
 ## 本机开发
 

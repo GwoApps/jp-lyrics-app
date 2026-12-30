@@ -1,4 +1,18 @@
-ARG HIBIKI_IMAGE=hibiki-edge:1.1
+ARG HIBIKI_IMAGE=hub
+FROM python:3.12-slim-bookworm AS fetch
+RUN pip install --no-cache-dir huggingface_hub==2.9.0
+COPY scripts/fetch-hibiki.py /fetch-hibiki.py
+RUN --mount=type=secret,id=hf_token,required=true \
+    --mount=type=tmpfs,target=/tmp \
+    HF_HOME=/tmp/hf HF_HUB_DISABLE_TELEMETRY=1 HF_HUB_DISABLE_XET=1 python /fetch-hibiki.py
+
+FROM python:3.12-slim-bookworm AS hub
+WORKDIR /app
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=2 MKL_NUM_THREADS=2
+COPY scripts/practice-requirements.txt .
+RUN pip install --only-binary=:all: --no-cache-dir --timeout 90 -r practice-requirements.txt
+COPY --from=fetch /release/ /app/
+
 FROM ${HIBIKI_IMAGE} AS hibiki
 
 FROM node:22-bookworm-slim AS deps
